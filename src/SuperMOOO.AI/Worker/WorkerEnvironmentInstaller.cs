@@ -118,7 +118,7 @@ public sealed class WorkerEnvironmentInstaller(IProcessRunner runner, IHttpClien
                 ["-c", "import os, sys; v='.'.join(map(str, sys.version_info[:3])); print((v == sys.argv[3] or sys.argv[3] == '3.14' and sys.version_info[:2] == (3, 14)) and os.path.normcase(sys.prefix) == os.path.normcase(sys.argv[1]) and (not sys.argv[2] or os.path.normcase(sys.base_prefix) == os.path.normcase(sys.argv[2])))", expectedPrefix, expectedBasePrefix ?? "", version]), null, ct);
             return result.ExitCode == 0 && result.OutputTail.Any(line => line.Trim() == "True");
         }
-        catch (Win32Exception) { return false; }
+        catch (Exception ex) when (ex is Win32Exception or FileNotFoundException or IOException) { return false; }
     }
 
     private async Task RunCheckedAsync(string executable, IReadOnlyList<string> arguments, IProgress<string> progress, CancellationToken ct, bool heavy = false)

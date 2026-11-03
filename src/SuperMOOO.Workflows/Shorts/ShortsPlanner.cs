@@ -69,8 +69,7 @@ public sealed class ShortsPlanner(LlmProviderRegistry llm)
 
     internal static List<ShortClip> Parse(string raw, IReadOnlyList<SubtitleEntry> entries, double duration, int count, double min, double max)
     {
-        var json = raw.Trim();
-        if (json.StartsWith("```", StringComparison.Ordinal)) json = json[(json.IndexOf('\n') + 1)..].TrimEnd('`', '\n', '\r', ' ');
+        var json = Review.StoryboardService.CleanJson(raw);
         var clips = new List<ShortClip>();
         try
         {

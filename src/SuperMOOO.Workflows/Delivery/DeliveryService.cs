@@ -194,12 +194,14 @@ public sealed class DeliveryService(PublicationService publications, IPublicatio
             }
             return due;
         }
-        while (true)
+        var limit = Math.Max(1, pacing.DailyLimit);
+        for (var guard = 0; guard < 400; guard++)
         {
             var window = taken.Where(t => t > due.AddDays(-1) && t <= due).ToList();
-            if (window.Count < pacing.DailyLimit) return due;
+            if (window.Count < limit) return due;
             due = window[0].AddDays(1).AddSeconds(1);
         }
+        return due;
     }
 
     private static string Cut(string text, int max) => text.Length > max ? text[..max] : text;

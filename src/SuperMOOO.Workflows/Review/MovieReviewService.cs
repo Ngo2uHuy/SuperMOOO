@@ -114,8 +114,7 @@ public sealed class MovieReviewService(LlmProviderRegistry llm, AsrService asr, 
     /// <summary>Chấp nhận cả JSON {"scenes":[...]} lẫn danh sách đánh số mỗi dòng một cảnh (model không tuân thủ JSON).</summary>
     internal static IEnumerable<string> ParseLines(string raw)
     {
-        var json = raw.Trim();
-        if (json.StartsWith("```", StringComparison.Ordinal)) json = json[(json.IndexOf('\n') + 1)..].TrimEnd('`', '\n', '\r', ' ');
+        var json = StoryboardService.CleanJson(raw);
         try
         {
             using var doc = JsonDocument.Parse(json);

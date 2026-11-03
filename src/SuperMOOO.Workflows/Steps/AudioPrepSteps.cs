@@ -157,7 +157,8 @@ public sealed class SeparateVocalsStep(FfmpegRunner ffmpeg, AudioCleanupService 
         }
         finally
         {
-            File.Delete(input);
+            try { File.Delete(input); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* file tạm, không che lỗi gốc */ }
         }
     }
 

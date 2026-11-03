@@ -355,7 +355,10 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
     private static string Next(string start, int seconds)
     {
         var p = start.Split(':');
-        var total = int.Parse(p[0], CultureInfo.InvariantCulture) * 3600 + int.Parse(p[1], CultureInfo.InvariantCulture) * 60 + (int)double.Parse(p[2], CultureInfo.InvariantCulture) + seconds;
+        // Mốc cảnh trước do người dùng tự gõ; sai định dạng thì tính từ 0 thay vì làm nút "Thêm cảnh" không phản hồi.
+        var total = p.Length == 3 && int.TryParse(p[0], CultureInfo.InvariantCulture, out var h) && int.TryParse(p[1], CultureInfo.InvariantCulture, out var m)
+            && double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var s)
+            ? h * 3600 + m * 60 + (int)s + seconds : seconds;
         return $"{total / 3600:00}:{total / 60 % 60:00}:{total % 60:00}";
     }
 

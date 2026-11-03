@@ -35,11 +35,10 @@ public sealed class SystemHealthService(IEnumerable<ICapabilityReporter> reporte
     public Task<SystemStats> GetStatsAsync(CancellationToken ct = default)
     {
         using var process = Process.GetCurrentProcess();
-        var root = Path.GetPathRoot(paths.DataRoot)!;
         return Task.FromResult(new SystemStats(Environment.ProcessorCount,
             GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024),
             process.WorkingSet64 / (1024 * 1024),
-            new DriveInfo(root).AvailableFreeSpace / (1024 * 1024),
+            Math.Max(0, DriveFreeMb()),
             RuntimeInformation.OSDescription));
     }
 
@@ -67,7 +66,20 @@ public sealed class SystemHealthService(IEnumerable<ICapabilityReporter> reporte
 
     private CapabilityItem CheckDisk()
     {
-        var free = new DriveInfo(Path.GetPathRoot(paths.DataRoot)!).AvailableFreeSpace / (1024 * 1024);
-        return new CapabilityItem("Dung lượng đĩa dữ liệu", free >= MinFreeMb, $"{free:N0} MB trống");
+        var free = DriveFreeMb();
+        return free >= 0
+            ? new CapabilityItem("Dung lượng đĩa dữ liệu", free >= MinFreeMb, $"{free:N0} MB trống")
+            : new CapabilityItem("Dung lượng đĩa dữ liệu", true, "Không đo được (ổ mạng/UNC)");
+    }
+
+    private long DriveFreeMb()
+    {
+        try
+        {
+            if (Path.GetPathRoot(paths.DataRoot) is { Length: > 0 } root)
+                return new DriveInfo(root).AvailableFreeSpace / (1024 * 1024);
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
+        return -1;
     }
 }

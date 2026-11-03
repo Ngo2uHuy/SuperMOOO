@@ -231,7 +231,7 @@ public sealed partial class AiWorkerHost : IAiWorkerHost, IDisposable
         if (process is null) return;
         try
         {
-            if (!process.HasExited)
+            if (!process.HasExited && _invoker is not null)
             {
                 try
                 {

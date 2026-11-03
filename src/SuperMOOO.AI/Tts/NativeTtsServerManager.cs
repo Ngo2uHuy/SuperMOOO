@@ -449,7 +449,9 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
         }
         finally
         {
-            File.Delete(temporary);
+            // Xoá lỗi (Defender/indexer giữ file) không được chặn Release, nếu không model kẹt vĩnh viễn.
+            try { File.Delete(temporary); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             server.Infer.Release();
         }
     }

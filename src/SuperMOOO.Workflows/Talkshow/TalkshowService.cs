@@ -20,7 +20,7 @@ public static partial class TalkshowScript
     private static partial Regex Marker();
 
     /// <summary>Mỗi đoạn một người nói, bắt đầu bằng "MC:" hoặc "KHÁCH:"; dòng ngắt giữa chừng thuộc về lượt trước.</summary>
-    public static IReadOnlyList<TalkshowTurn> Parse(string text)
+    public static IReadOnlyList<TalkshowTurn> Parse(string text, bool validate = true)
     {
         var turns = new List<TalkshowTurn>();
         foreach (var raw in text.Split('\n'))
@@ -33,7 +33,7 @@ public static partial class TalkshowScript
             else throw new FormatException("Mỗi lượt thoại phải bắt đầu bằng MC: hoặc KHÁCH:");
         }
 
-        Validate(turns);
+        if (validate) Validate(turns);
         return turns;
     }
 
@@ -130,9 +130,11 @@ public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor sta
                 "Khách kể ở ngôi thứ nhất, tự xưng tôi; MC xưng tôi và gọi khách là bạn. Câu văn tự nhiên khi đọc, ngắt đoạn mỗi 2 đến 4 câu. " +
                 (context.Length > 0 ? "Các đoạn gần nhất để nối mạch:\n" + context[^Math.Min(3500, context.Length)..] : "");
             var text = (await provider.CompleteAsync(new LlmRequest([new ChatMessage(ChatRole.User, instruction)], Model: model, MaxTokens: 8192, Temperature: 0.8), ct)).Text;
-            turns.AddRange(TalkshowScript.Parse(text));
+            turns.AddRange(TalkshowScript.Parse(text, validate: false));
             if (turns.Count > TalkshowScript.MaxTurns) throw new FormatException($"Kịch bản vượt {TalkshowScript.MaxTurns} lượt thoại; giảm thời lượng.");
         }
+
+        TalkshowScript.Validate(turns);
 
         return turns;
     }

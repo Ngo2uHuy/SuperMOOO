@@ -163,9 +163,17 @@ public sealed class App(IHost host, SmokeOptions? smoke, bool background = false
     private async void OnMainWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         e.Cancel = true;
-        var settings = host.Services.GetRequiredService<ISettingsStore>();
-        if (settings.Get<BackgroundSettings>("background").RunInBackground) await HideToTrayAsync(settings);
-        else await ExitAsync();
+        try
+        {
+            var settings = host.Services.GetRequiredService<ISettingsStore>();
+            if (settings.Get<BackgroundSettings>("background").RunInBackground) await HideToTrayAsync(settings);
+            else await ExitAsync();
+        }
+        catch (Exception ex)
+        {
+            host.Services.GetRequiredService<ILogger<App>>().LogError(ex, "Lỗi khi xử lý đóng cửa sổ");
+            Shutdown();
+        }
     }
 
     private async Task HideToTrayAsync(ISettingsStore settings)

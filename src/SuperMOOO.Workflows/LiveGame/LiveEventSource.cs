@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -78,7 +79,7 @@ public sealed partial class TikFinityEventSource(LiveGameSettings settings, ILog
                 log.LogWarning("TikFinity im lặng quá {Minutes} phút (lần nối {Attempt}); đóng và nối lại", idle.TotalMinutes, attempt);
                 status($"Mất kết nối TikFinity · không nhận gói nào trong {idle.TotalMinutes:0} phút, đang nối lại");
             }
-            catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException)
+            catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or SocketException or HttpRequestException)
             {
                 log.LogWarning(ex, "Mất kết nối TikFinity (lần nối {Attempt}); thử lại sau {Delay}s", attempt, delay);
                 status($"Mất kết nối TikFinity · thử lại sau {delay} giây");

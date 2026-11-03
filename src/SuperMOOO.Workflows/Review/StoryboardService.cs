@@ -121,13 +121,27 @@ public sealed class StoryboardService(LlmProviderRegistry llm)
         return picks;
     }
 
+    /// <summary>Model hay bọc JSON trong ``` hoặc thêm lời dẫn dù đã dặn chỉ trả JSON: bỏ rào ở đầu rồi lấy từ ngoặc mở đầu tiên tới ngoặc đóng cuối.</summary>
+    internal static string CleanJson(string raw)
+    {
+        var json = raw.Trim();
+        // Chỉ bỏ rào ở đầu chuỗi, không tìm ``` ở giữa vì chữ trong JSON có thể chứa ```.
+        if (json.StartsWith("```", StringComparison.Ordinal))
+        {
+            var newline = json.IndexOf('\n');
+            json = (newline >= 0 ? json[(newline + 1)..] : json.TrimStart('`')).TrimEnd('`', '\n', '\r', ' ');
+        }
+        var first = json.IndexOfAny(['{', '[']);
+        var last = json.LastIndexOfAny(['}', ']']);
+        return first >= 0 && last > first ? json[first..(last + 1)] : json;
+    }
+
     internal static List<(int Index, string Narration)> Parse(string raw, int windowCount)
     {
         const string Invalid = "AI trả kịch bản không hợp lệ; chưa áp dụng thay đổi.";
         try
         {
-            var json = raw.Trim();
-            if (json.StartsWith("```", StringComparison.Ordinal)) json = json[(json.IndexOf('\n') + 1)..].TrimEnd('`', '\n', '\r', ' ');
+            var json = CleanJson(raw);
             using var doc = JsonDocument.Parse(json);
             var rows = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement : doc.RootElement.GetProperty("scenes");
             if (rows.GetArrayLength() is < 1 or > MaxScenes) throw new InvalidDataException(Invalid);

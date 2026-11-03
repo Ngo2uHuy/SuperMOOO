@@ -121,9 +121,13 @@ public sealed class PublishPreRunCheck(IPublishSettingsStore settings, ICircuitB
             ? v : DefaultMinFreeMb;
         if (minFreeMb > 0 && Path.GetPathRoot(paths.DataRoot) is { Length: > 0 } root)
         {
-            var free = new DriveInfo(root).AvailableFreeSpace / (1024 * 1024);
-            if (free < minFreeMb)
-                return new JobPreRunDecision(now + TimeSpan.FromMinutes(10), $"Ổ dữ liệu còn {free} MB (tối thiểu {minFreeMb} MB); tạm dừng upload.");
+            try
+            {
+                var free = new DriveInfo(root).AvailableFreeSpace / (1024 * 1024);
+                if (free < minFreeMb)
+                    return new JobPreRunDecision(now + TimeSpan.FromMinutes(10), $"Ổ dữ liệu còn {free} MB (tối thiểu {minFreeMb} MB); tạm dừng upload.");
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException) { }
         }
         return null;
     }

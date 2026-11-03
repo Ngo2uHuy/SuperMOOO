@@ -59,7 +59,10 @@ public sealed class LlmTranslator(LlmProviderRegistry llm) : ITranslator
         {
             var json = raw.Trim();
             if (json.StartsWith("```", StringComparison.Ordinal))
-                json = json[(json.IndexOf('\n') + 1)..].TrimEnd('`', '\n', '\r', ' ');
+            {
+                var firstNl = json.IndexOf('\n');
+                json = (firstNl >= 0 ? json[(firstNl + 1)..] : json.TrimStart('`')).TrimEnd('`', '\n', '\r', ' ');
+            }
             using var doc = JsonDocument.Parse(json);
             var rows = doc.RootElement.GetProperty("translations");
             if (rows.GetArrayLength() != expected) return false;

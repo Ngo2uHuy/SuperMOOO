@@ -190,6 +190,7 @@ internal sealed class TestDialogs : IDialogService
     public Task<bool> ConfirmAsync(string title, string message, string confirmText = "", string cancelText = "") => Task.FromResult(Confirm);
     public Task ShowTextAsync(string title, string text) => Task.CompletedTask;
     public string? OpenFile(string title, string filter) => null;
+    public string[] OpenFiles(string title, string filter) => [];
     public string? SaveFile(string title, string filter, string defaultName) => null;
     public string? PickFolder(string title) => null;
 }

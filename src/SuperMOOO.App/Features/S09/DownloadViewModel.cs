@@ -416,7 +416,7 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
                     gate.Release();
                 }
             }
-            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or NotSupportedException or IOException or InvalidOperationException or FormatException)
             {
                 // thiếu thumbnail không ảnh hưởng việc tải
             }

@@ -187,7 +187,14 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
         {
             try
             {
-                var rule = Parse((await store.GetRuleAsync(item.RuleId, ct))!);
+                var ruleRecord = await store.GetRuleAsync(item.RuleId, ct);
+                if (ruleRecord is null)
+                {
+                    await store.UpdateItemAsync(item.Id, ReupItemStatus.Ignored, null, null, "Luồng đã bị xoá.", ct: ct);
+                    continue;
+                }
+
+                var rule = Parse(ruleRecord);
                 var video = ParseVideo(item);
                 string jobId;
                 // Vòng lặp nền không mang ngữ cảnh màn, nên tự gắn owner để job hiện ở khung tác vụ của S08.
@@ -250,7 +257,14 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
 
     private async Task FinishAsync(ReupItemRecord item, ReupVideo video, JobSnapshot job, CancellationToken ct)
     {
-        var rule = Parse((await store.GetRuleAsync(item.RuleId, ct))!);
+        var ruleRecord = await store.GetRuleAsync(item.RuleId, ct);
+        if (ruleRecord is null)
+        {
+            await store.UpdateItemAsync(item.Id, ReupItemStatus.Ignored, null, null, "Luồng đã bị xoá.", ct: ct);
+            return;
+        }
+
+        var rule = Parse(ruleRecord);
         var path = PipelineResult.Value(job.Result, "video") ?? PipelineResult.Value(job.Result, "source");
         if (path is null || !File.Exists(path)) throw new InvalidOperationException("Video đã xử lý không còn trên máy.");
         video = video with { OutputPath = path };
@@ -277,7 +291,14 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
 
     private async Task RetryOrFailAsync(ReupItemRecord item, string error, CancellationToken ct)
     {
-        var rule = Parse((await store.GetRuleAsync(item.RuleId, ct))!);
+        var ruleRecord = await store.GetRuleAsync(item.RuleId, ct);
+        if (ruleRecord is null)
+        {
+            await FailAsync(item, "Luồng đã bị xoá.", ct);
+            return;
+        }
+
+        var rule = Parse(ruleRecord);
         var attempts = item.Attempts + 1;
         if (attempts > rule.Retries) await FailAsync(item, error, ct, attempts);
         else await store.UpdateItemAsync(item.Id, ReupItemStatus.Pending, attempts, DateTimeOffset.UtcNow.AddSeconds(Math.Min(3600, 60 * Math.Pow(2, attempts))),

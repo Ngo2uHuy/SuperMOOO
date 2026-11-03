@@ -67,6 +67,6 @@ public sealed class ProcessRunner(IRuntimeResources? resources = null) : IProces
     private static void TryKillTree(Process process)
     {
         try { process.Kill(entireProcessTree: true); }
-        catch (InvalidOperationException) { /* đã thoát */ }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { /* đã thoát */ }
     }
 }
