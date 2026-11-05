@@ -20,11 +20,7 @@ public sealed class DynamicOperationForm : UserControl
     public DynamicOperationForm()
     {
         _general.SetResourceReference(StyleProperty, "ErrorText");
-        Content = new ScrollViewer
-        {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = new StackPanel { Margin = new Thickness(0, 0, 12, 0), Children = { _panel, _general } }
-        };
+        Content = new StackPanel { Children = { _panel, _general } };
     }
 
     public FormModel? Model { get; private set; }

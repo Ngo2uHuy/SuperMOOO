@@ -137,8 +137,11 @@ public sealed partial class NetworkViewModel : ObservableObject
     [RelayCommand]
     private Task RefreshVpnsAsync() => Guard(async () =>
     {
+        var selected = SelectedVpn;
+        var names = await _vpn.ListAsync();
         Vpns.Clear();
-        foreach (var name in await _vpn.ListAsync()) Vpns.Add(name);
+        foreach (var name in names) Vpns.Add(name);
+        SelectedVpn = selected is not null && Vpns.Contains(selected) ? selected : Vpns.FirstOrDefault();
     });
 
     [RelayCommand]
@@ -148,6 +151,20 @@ public sealed partial class NetworkViewModel : ObservableObject
         await _router.ConnectVpnAsync(SelectedVpn);
         Status = $"Đã nối VPN {SelectedVpn}.";
     });
+
+    [RelayCommand]
+    private void OpenWindowsVpnSettings()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:network-vpn") { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Status = "Không thể mở Cài đặt VPN Windows.";
+            _dialogs.Error($"{Status} {ex.Message}");
+        }
+    }
 
     private async Task ReloadProfilesAsync()
     {

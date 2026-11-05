@@ -52,6 +52,13 @@ public sealed class AnalyticsSyncJobHandler(
         var analyticsEnabled = await PlatformFlags.YouTubeAnalyticsEnabledAsync(settings, ct);
         var definitions = await analytics.ListDefinitionsAsync(ct);
 
+        if (await ConnectionModes.GetAsync(settings, connection.Id, ct) == ConnectionModes.WebSession)
+        {
+            await WriteUnavailableAsync(destination, targets.Pending, payload.IncludeChannel, definitions, analyticsEnabled, MetricStatus.NotAvailable,
+                "Chưa có adapter thống kê cho phiên web; không dùng token OAuth của phương án khác.", now, ct);
+            return null;
+        }
+
         if (connection.ApiStatus != ApiStatus.Connected)
         {
             // Mục ConnectionNeedsReauth đã do nơi đánh dấu hỏng tạo: ở đây chỉ ghi lý do vào số liệu, không báo thêm.

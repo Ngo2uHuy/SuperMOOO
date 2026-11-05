@@ -18,6 +18,11 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     private readonly List<TimelineProject> _redo = [];
     private TimelineProject _saved;
     private string? _preview;
+    private bool _sourcePreview;
+    private TimelineProject? _renderedProject;
+    private string? _renderedPreview;
+    private string? _renderedSources;
+    public bool IsPreviewCurrent { get; private set; }
 
     public TimelineViewModel(IMediaProbe probe, TimelineRenderer renderer, AppPaths paths, JobTracker tracker, IDialogService dialogs)
         : base(tracker, dialogs)
@@ -47,7 +52,7 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     [ObservableProperty] public partial string Aspect { get; set; } = "16:9";
     [ObservableProperty] public partial int Height { get; set; } = 720;
     [ObservableProperty] public partial string? ProjectPath { get; set; }
-    [ObservableProperty] public partial string PreviewStatus { get; set; } = "Tạo preview để xem hình, âm thanh và phụ đề đồng bộ.";
+    [ObservableProperty] public partial string PreviewStatus { get; set; } = "Thêm video để xem ngay. Xem bản dựng để kiểm tra các chỉnh sửa.";
     public bool CanEdit => !IsRunning;
     public bool HasSelection => SelectedClip is not null;
     public bool NoSelection => SelectedClip is null;
@@ -62,6 +67,7 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     public string Timing => $"{TimeSpan.FromSeconds(Math.Max(0, Playhead)):hh\\:mm\\:ss\\.fff} / {TimeSpan.FromSeconds(Duration):hh\\:mm\\:ss\\.fff}";
     public event EventHandler<string>? PreviewReady;
     public event EventHandler? PreviewInvalidated;
+    public event EventHandler? PreviewStale;
     public event EventHandler? SeekRequested;
 
     partial void OnPlayheadChanged(double value) => OnPropertyChanged(nameof(Timing));
@@ -85,7 +91,7 @@ public sealed partial class TimelineViewModel : JobViewModelBase
         ProjectName = Project.Name; Aspect = Project.Aspect; Height = Project.Height;
         Playhead = Math.Clamp(Playhead, 0, Duration);
         foreach (var name in new[] { nameof(Duration), nameof(IsDirty), nameof(ProjectTitle), nameof(Timing) }) OnPropertyChanged(name);
-        ClearPreview();
+        UpdatePreview();
     }
 
     private void Commit(TimelineProject next, Guid? selection = null)
@@ -107,13 +113,49 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     private void ClearPreview()
     {
         PreviewInvalidated?.Invoke(this, EventArgs.Empty);
-        if (_preview is { } path)
+        _preview = null;
+        _sourcePreview = false;
+        IsPreviewCurrent = false;
+    }
+
+    private void UpdatePreview()
+    {
+        if (Project.Clips.Count == 0)
         {
-            try { File.Delete(path); }
-            catch (IOException) { Status = "Preview cũ còn được sử dụng; cache sẽ được dọn sau."; }
-            _preview = null;
+            ClearPreview();
+            PreviewStatus = "Thêm video để xem ngay. Xem bản dựng để kiểm tra các chỉnh sửa.";
+            return;
         }
-        PreviewStatus = "Preview cần cập nhật — bấm Tạo preview sau khi chỉnh sửa.";
+        if (CanReuseRender())
+        {
+            IsPreviewCurrent = true;
+            _sourcePreview = false;
+            if (_preview != _renderedPreview)
+            {
+                _preview = _renderedPreview;
+                PreviewReady?.Invoke(this, _preview!);
+            }
+            PreviewStatus = "Bản dựng đã cập nhật · 360p";
+            return;
+        }
+        if (Project.Clips.Count == 1 && Project.Clips[0] is { Track: TimelineTrack.Video, Start: 0, In: 0, Muted: false, Volume: 1 } clip
+            && Math.Abs(clip.Out - clip.SourceDuration) < 0.001 && File.Exists(clip.Path))
+        {
+            IsPreviewCurrent = true;
+            if (!_sourcePreview || _preview != clip.Path)
+            {
+                _preview = clip.Path;
+                _sourcePreview = true;
+                PreviewReady?.Invoke(this, clip.Path);
+            }
+            PreviewStatus = "Đang xem video gốc · Xem bản dựng để kiểm tra tỉ lệ và thiết lập xuất.";
+            return;
+        }
+        IsPreviewCurrent = false;
+        PreviewStale?.Invoke(this, EventArgs.Empty);
+        PreviewStatus = _preview is null
+            ? "Bấm Xem bản dựng để xem hình, âm thanh và phụ đề đã ghép."
+            : "Có chỉnh sửa mới · Khung đang giữ bản xem trước; bấm Xem bản dựng để cập nhật.";
     }
 
     public void Seek(double seconds)
@@ -122,11 +164,22 @@ public sealed partial class TimelineViewModel : JobViewModelBase
         SeekRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    private bool CanReuseRender() => ReferenceEquals(Project, _renderedProject) && File.Exists(_renderedPreview)
+        && _renderedSources == SourceStamp(Project);
+
+    private static string SourceStamp(TimelineProject project) => string.Join("|", project.Clips
+        .Where(c => c.Track != TimelineTrack.Subtitle).Select(c => c.Path).Distinct(StringComparer.OrdinalIgnoreCase)
+        .Select(path => { var file = new FileInfo(path); return file.Exists ? $"{file.Length}:{file.LastWriteTimeUtc.Ticks}" : "missing"; }));
+
     public async Task<bool> ReplaceProjectAsync(TimelineProject project, bool saved = true)
     {
         if (IsRunning) { Dialogs.Error("Chờ tác vụ timeline hoàn tất hoặc huỷ trước."); return false; }
         TimelineEditing.Validate(project);
         if (IsDirty && !await Dialogs.ConfirmAsync("Thay dự án timeline?", "Dự án đang có thay đổi chưa lưu. Thay bằng dự án mới?", "Thay dự án")) return false;
+        ClearPreview();
+        _renderedProject = null;
+        _renderedPreview = null;
+        _renderedSources = null;
         Project = project; _saved = saved ? project : TimelineProject.Empty; ProjectPath = null; _undo.Clear(); _redo.Clear(); Playhead = 0; Refresh();
         return true;
     }
@@ -284,12 +337,23 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     [RelayCommand] private async Task PreviewAsync()
     {
         if (IsRunning) return;
-        ClearPreview();
+        if (CanReuseRender())
+        {
+            UpdatePreview();
+            PreviewReady?.Invoke(this, _renderedPreview!);
+            return;
+        }
         var path = Path.Combine(_paths.CacheDir("preview"), "timeline-preview-" + Guid.NewGuid().ToString("N") + ".mp4");
         var snapshot = Project;
-        if (await RunDirectAsync((p, ct) => _renderer.RenderAsync(snapshot, path, true, p, ct), "Tạo preview timeline…"))
+        var sources = SourceStamp(snapshot);
+        if (await RunDirectAsync((p, ct) => _renderer.RenderAsync(snapshot, path, true, p, ct), "Tạo bản dựng xem trước…"))
         {
-            _preview = path; PreviewStatus = "Preview đã cập nhật · 360p"; PreviewReady?.Invoke(this, path); Status = "Preview sẵn sàng.";
+            _sourcePreview = false;
+            IsPreviewCurrent = true;
+            _renderedProject = snapshot;
+            _renderedPreview = path;
+            _renderedSources = sources;
+            _preview = path; PreviewStatus = "Bản dựng đã cập nhật · 360p"; PreviewReady?.Invoke(this, path); Status = "Bản dựng xem trước sẵn sàng.";
         }
     }
 

@@ -24,8 +24,23 @@
       </DockPanel>
     </ui:Card>
     <ui:Card Grid.Column="2" Style="{StaticResource Section}" Margin="0">
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
         <TextBlock Style="{StaticResource CardTitle}" Text="Thông tin đăng nhập" />
+        <c:Field Header="Nền tảng">
+          <ComboBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" IsTextSearchEnabled="True" IsEditable="True" IsReadOnly="True" />
+        </c:Field>
+        <c:Field Header="Email / số điện thoại / tên đăng nhập">
+          <ui:TextBox Text="{Binding LoginUsername, UpdateSourceTrigger=PropertyChanged}" />
+        </c:Field>
+        <c:Field Header="Mật khẩu" Hint="Không lưu mật khẩu. Hoàn tất CAPTCHA/2FA trong Edge.">
+          <PasswordBox x:Name="LoginPassword" />
+        </c:Field>
+        <WrapPanel>
+          <ui:Button Content="Lấy thông tin" Click="OnCollectLogin" Margin="0,0,8,8" />
+          <ui:Button Content="Dừng lấy thông tin" Command="{Binding CollectLoginCancelCommand}" Margin="0,0,0,8" />
+        </WrapPanel>
+        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12" Text="Tự lấy phiên YouTube/Facebook/TikTok. Cookie được lưu vào nền tảng đang chọn; token phiên lưu mã hoá nếu có. Không tự cấp API key hay token OAuth. Tuyến mạng quản lý qua tài khoản ‘Cài đặt nền tảng’ ở S23." />
         <TextBlock Style="{StaticResource Hint}" Margin="0,-6,0,12"
                    Text="Cookie / token / API key của nền tảng đang chọn; chỉ lưu mã hoá, không hiện lại." />
         <c:Field Header="Loại thông tin">
@@ -41,6 +56,7 @@
         </WrapPanel>
         <TextBlock Style="{StaticResource Hint}" Text="{Binding Status}" Margin="0,4,0,0" />
       </StackPanel>
+      </ScrollViewer>
     </ui:Card>
   </Grid>
 </UserControl>

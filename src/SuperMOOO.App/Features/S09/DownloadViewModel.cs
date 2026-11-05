@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using System.Collections.ObjectModel;
 using System.Net.Http;
 using System.Windows.Media;
@@ -80,7 +80,7 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
         new("toutiao", "Toutiao / Xigua", "https://www.ixigua.com/…\nhttps://www.toutiao.com/video/…", "Link dạng ixigua.com/… hoặc toutiao.com/video/…."),
         new("mgtv", "Mango TV", "https://www.mgtv.com/b/…/….html", "Link dạng mgtv.com/b/…/….html; chỉ tải được nội dung xem miễn phí, công khai."),
         new("acfun", "AcFun", "https://www.acfun.cn/v/ac…", "Link dạng acfun.cn/v/ac…."),
-        new("hongguo", "Hongguo (红果短剧)", "", "", Disabled: true)
+        new("hongguo", "Hongguo (红果短剧)", "https://hongguoduanju.com/detail?series_id=…", "Xem thông tin để chọn tập có video công khai trên web. Chưa hỗ trợ tập chỉ mở trong ứng dụng.")
     ];
 
     public IReadOnlyList<PlatformCard> GlobalPlatforms { get; } =
@@ -90,8 +90,8 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
         new("facebook", "Facebook", "https://www.facebook.com/watch/?v=…\nhttps://fb.watch/…", "Link dạng facebook.com/watch/?v=…, /reel/… hoặc fb.watch/….", NeedsCookie: true),
         new("instagram", "Instagram", "https://www.instagram.com/reel/…\nhttps://www.instagram.com/p/…", "Link dạng instagram.com/reel/… hoặc /p/….", NeedsCookie: true),
         new("other", "Khác", DefaultPlaceholder, "Dán link của bất kỳ trang nào yt-dlp hỗ trợ."),
-        new("reelshort", "ReelShort", "", "", Disabled: true),
-        new("plex", "Plex", "", "", Disabled: true)
+        new("reelshort", "ReelShort", "https://www.reelshort.com/movie/…", "Dán link phim hoặc tập. Xem thông tin liệt kê tập công khai; không tải tập khóa."),
+        new("plex", "Plex", "http://127.0.0.1:32400/library/metadata/123", "Thư viện Plex Media Server cá nhân có quyền tải. Lưu server bên dưới; nhập token tại Cài đặt → Nền tảng → Plex. Không hỗ trợ phim của dịch vụ plex.tv.")
     ];
 
     public ObservableCollection<CatalogRow> Entries { get; } = [];
@@ -150,6 +150,7 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
 
     private void Apply(PlatformCard card)
     {
+        IsPlex = card.Id == "plex";
         if (card.Disabled)
         {
             _platform = null;
@@ -192,8 +193,23 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
     [ObservableProperty]
     public partial HistoryRow? Selected { get; set; }
 
+    [ObservableProperty]
+    public partial bool IsPlex { get; set; }
+
+    [ObservableProperty]
+    public partial string PlexServerUrl { get; set; } = "http://127.0.0.1:32400";
+
+    [RelayCommand]
+    private Task SavePlexServerAsync() => Guard(async () =>
+    {
+        var server = PlexSource.ValidateServer(PlexServerUrl);
+        await settings.SetAsync("download.plex", new PlexDownloadSettings { ServerUrl = server.AbsoluteUri });
+        dialogs.Info("Plex", "Đã lưu địa chỉ server. Nhập token riêng tại Cài đặt → Nền tảng → Plex.");
+    });
+
     public async Task LoadAsync()
     {
+        PlexServerUrl = settings.Get<PlexDownloadSettings>("download.plex").ServerUrl;
         var defaults = settings.Get<DownloadSettings>("download");
         SelectedFormat = defaults.Format;
         NoWatermark = defaults.NoWatermark;
@@ -266,7 +282,7 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
         try
         {
             var items = await catalog.ListAsync(url, VideoCatalogService.MaxEntries, CancellationToken.None, detailed: HasCatalogFilter);
-            if (items.Count > 1 || HasCatalogFilter)
+            if (items.Count > 1 || HasCatalogFilter || PlexSource.Handles(url) || ReelShortSource.Handles(url) || HongguoSource.Handles(url))
             {
                 _catalogUrl = url;
                 _catalogSearchPlatform = null;
@@ -530,7 +546,8 @@ public sealed partial class DownloadViewModel(BatchDownloadService batch, UrlLis
             await action();
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or DownloadException or IOException or InvalidDataException
-            or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
+            or UnauthorizedAccessException or System.Net.Http.HttpRequestException or OperationCanceledException or System.Text.Json.JsonException
+            or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.ExternalException)
         {
             Status = null;
             dialogs.Error(ex.Message);

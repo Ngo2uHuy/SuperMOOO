@@ -18,6 +18,10 @@ public partial class PublishingSettingsSection : UserControl, IAsyncScreen
 
     private PublishingSettingsViewModel ViewModel => (PublishingSettingsViewModel)DataContext;
 
+    public event EventHandler? OpenNetworkRequested;
+
+    private void OnOpenNetwork(object sender, RoutedEventArgs e) => OpenNetworkRequested?.Invoke(this, EventArgs.Empty);
+
     public Task WhenLoadedAsync() => _load;
 
     private async void OnLoaded(object sender, RoutedEventArgs e)

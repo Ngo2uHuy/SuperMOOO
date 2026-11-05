@@ -28,6 +28,7 @@ public sealed class ScreenRegistry
         ("S03", "Video YouTube & Talkshow", Creative, "Dựng video YouTube và talkshow từ kịch bản.", SymbolRegular.VideoPerson24),
         ("S04", "Review & tóm tắt phim", Editing, "Tóm tắt và review phim tự động.", SymbolRegular.MoviesAndTv24),
         ("S05", "Phòng thu giọng", Creative, "Đọc văn bản thành giọng nói, clone giọng và xử lý audio.", SymbolRegular.Mic24),
+        ("S25", "Nhạc AI & Playlist", Creative, "Tạo nhạc, ghép playlist mượt, dựng video và xếp lịch đăng.", SymbolRegular.MusicNote224),
         ("S06", "Reup Studio", Editing, "Biến đổi video (khung hình, hiệu ứng, logo, giọng đọc, phụ đề) rồi xuất.", SymbolRegular.VideoClipMultiple24),
         ("S17", "Dựng video / Timeline", Editing, "Dựng clip, voiceover, nhạc và phụ đề; lưu dự án và xuất video.", SymbolRegular.VideoClipMultiple24),
         ("S07", "Auto A→Z", Workflow, "Chạy trọn quy trình từ nguồn đến video hoàn chỉnh.", SymbolRegular.Flowchart24),

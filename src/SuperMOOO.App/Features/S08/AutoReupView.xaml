@@ -12,8 +12,9 @@
 
     <c:SplitView PrimaryRatio="1.05">
       <c:SplitView.Primary>
-        <DockPanel>
-          <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}" Margin="0,0,16,12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+          <ui:Card Style="{StaticResource Section}" Margin="0,0,16,12">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Luồng đang có" Margin="0" VerticalAlignment="Center" />
@@ -38,13 +39,9 @@
               </Grid>
             </DockPanel>
           </ui:Card>
-
-          <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,16,0" />
-          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,12,16,0" Text="{Binding Status}" />
-
           <TabControl>
             <TabItem Header="Nguồn &amp; bộ lọc">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -62,9 +59,10 @@
                           <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{x:Static local:AutoReupViewModel.Platforms}" SelectedItem="{Binding Platform}" />
                         </c:Field>
                       </Grid>
-                      <c:Field Header="Địa chỉ trang cá nhân / kênh" Hint="Ví dụ https://www.tiktok.com/@abc. Đổi nguồn của luồng đã lưu thì phải tạo luồng mới.">
-                        <ui:TextBox Text="{Binding SourceUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="https://www.tiktok.com/@ten-kenh" />
+                      <c:Field Header="Địa chỉ trang cá nhân / kênh" Hint="Đổi nguồn của luồng đã lưu thì phải tạo luồng mới.">
+                        <ui:TextBox Text="{Binding SourceUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{Binding SourceExample}" />
                       </c:Field>
+                      <TextBlock Text="{Binding SourceHint}" Style="{StaticResource Hint}" Margin="0,0,0,8" />
                       <c:Field Header="Mạng khi quét nguồn" Margin="0"
                                Hint="Tuyến của màn Tài khoản &amp; kênh (S23), vd VPN cùng quốc gia với kênh nguồn. Tuyến chưa sẵn sàng thì bỏ lần quét đó và thử lại sau vài phút.">
                         <ComboBox ItemsSource="{Binding SourceRoutes}" SelectedValuePath="Value" DisplayMemberPath="Name" SelectedValue="{Binding SourceRouteId}"
@@ -136,11 +134,11 @@
                     </StackPanel>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="Xử lý &amp; đăng">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -328,10 +326,13 @@
                     </c:Field>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
           </TabControl>
-        </DockPanel>
+          <TextBlock Style="{StaticResource Hint}" Margin="0,12,16,0" Text="{Binding Status}" />
+          <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,16,0" />
+          </StackPanel>
+        </ScrollViewer>
       </c:SplitView.Primary>
 
       <c:SplitView.Secondary>

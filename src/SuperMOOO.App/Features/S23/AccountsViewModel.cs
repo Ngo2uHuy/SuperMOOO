@@ -25,6 +25,7 @@ public sealed partial class AccountRow(string id, string platform, string name, 
     public string Display => $"{Platform} · {Name}";
     public int? DailyLimit { get; init; }
     public bool IsConnected { get; init; }
+    public string ConnectionMode { get; init; } = ConnectionModes.OAuth;
     [ObservableProperty] public partial string TodayCount { get; set; } = "0";
     [ObservableProperty] public partial string NextRun { get; set; } = "—";
     [ObservableProperty] public partial bool IsUploading { get; set; }
@@ -66,6 +67,7 @@ public sealed partial class AccountsViewModel : ObservableObject
     private readonly IPublishSettingsStore _publishSettings;
     private readonly IActionRequiredRepository _actions;
     private readonly OAuthConnectService _oauth;
+    private readonly WebAccountSessions _webSessions;
     private readonly NetworkRouteBroker _broker;
     private readonly ProxyProfileService _proxies;
     private readonly WindowsVpnService _vpn;
@@ -84,7 +86,7 @@ public sealed partial class AccountsViewModel : ObservableObject
     public AccountsViewModel(IConnectionRepository connections, IPublicationRepository publications, IPublishSettingsStore publishSettings,
         IActionRequiredRepository actions, OAuthConnectService oauth, NetworkRouteBroker broker,
         ProxyProfileService proxies, WindowsVpnService vpn, AccountBrowser browser, ISettingsStore settings, IDialogService dialogs, ShellService shell,
-        IClock clock, IpCountryGuard ipGuard)
+        IClock clock, IpCountryGuard ipGuard, WebAccountSessions webSessions)
     {
         _ipGuard = ipGuard;
         _connections = connections;
@@ -92,6 +94,7 @@ public sealed partial class AccountsViewModel : ObservableObject
         _publishSettings = publishSettings;
         _actions = actions;
         _oauth = oauth;
+        _webSessions = webSessions;
         _broker = broker;
         _proxies = proxies;
         _vpn = vpn;
@@ -311,6 +314,11 @@ public sealed partial class AccountsViewModel : ObservableObject
         IsBusy = true;
         try
         {
+            if (await ConnectionModes.GetAsync(_publishSettings, a.Id, CancellationToken.None) == ConnectionModes.WebSession)
+            {
+                await LoginWebAsync(a, false, CancellationToken.None);
+                return;
+            }
             var start = await _oauth.StartAsync(new StartOAuthConnectRequest(a.Id, OAuthFlows.Loopback), CancellationToken.None);
             var conn = await _connections.GetAsync(a.Id, CancellationToken.None);
             var launch = _browser.Open(a.Id, AccountIpPolicy.FromJson(conn?.IpPolicyJson), start.AuthorizeUrl);
@@ -345,6 +353,15 @@ public sealed partial class AccountsViewModel : ObservableObject
     private Task DisconnectCoreAsync(bool revoke) => Guard(async () =>
     {
         var a = Require();
+        if (await ConnectionModes.GetAsync(_publishSettings, a.Id, CancellationToken.None) == ConnectionModes.WebSession)
+        {
+            if (revoke) throw new InvalidOperationException("Phiên web: thu hồi phiên tại mục Bảo mật của nền tảng. Ngắt kết nối chỉ xoá bản lưu trên máy.");
+            if (!await _dialogs.ConfirmAsync("Ngắt phiên web", $"Xoá phiên web và bản ghi luồng nháp của \"{a.Name}\" trên máy? Thông tin OAuth vẫn được giữ.")) return;
+            await _webSessions.ClearAsync(a.Id, CancellationToken.None);
+            await ReloadAccountsAsync(a.Id);
+            Status = "Đã xoá phiên web trên máy.";
+            return;
+        }
         var text = revoke ? $"Thu hồi quyền của \"{a.Name}\" tại nền tảng và xoá token trên máy?" : $"Xoá token của \"{a.Name}\" trên máy? Bài đang chờ sẽ tạm dừng.";
         if (!await _dialogs.ConfirmAsync(revoke ? "Thu hồi quyền" : "Ngắt kết nối", text)) return;
         await _oauth.DisconnectAsync(new DisconnectConnectionRequest(a.Id, revoke), CancellationToken.None);
@@ -356,6 +373,8 @@ public sealed partial class AccountsViewModel : ObservableObject
     private Task SyncAsync() => Guard(async () =>
     {
         var a = Require();
+        if (await ConnectionModes.GetAsync(_publishSettings, a.Id, CancellationToken.None) == ConnectionModes.WebSession)
+            throw new InvalidOperationException("Đồng bộ kênh bằng phiên web cần adapter của nền tảng; dữ liệu kênh OAuth cũ không được coi là kênh của phiên web.");
         IsBusy = true;
         try
         {
@@ -371,6 +390,14 @@ public sealed partial class AccountsViewModel : ObservableObject
 
     private async Task OpenAccountBrowserAsync(AccountRow a)
     {
+        if (await ConnectionModes.GetAsync(_publishSettings, a.Id, CancellationToken.None) == ConnectionModes.WebSession)
+        {
+            if (IsBusy) return;
+            IsBusy = true;
+            try { await LoginWebAsync(a, false, CancellationToken.None); }
+            finally { IsBusy = false; }
+            return;
+        }
         var conn = await _connections.GetAsync(a.Id, CancellationToken.None) ?? throw new InvalidOperationException("Không tìm thấy tài khoản.");
         var url = string.IsNullOrWhiteSpace(conn.HomeUrl) ? "https://www.google.com" : conn.HomeUrl;
         var r = _browser.Open(a.Id, AccountIpPolicy.FromJson(conn.IpPolicyJson), url);
@@ -391,15 +418,21 @@ public sealed partial class AccountsViewModel : ObservableObject
         var warnings = await AccountWarningsAsync(connections, routes);
         foreach (var c in connections)
         {
+            var mode = await ConnectionModes.GetAsync(_publishSettings, c.Id, CancellationToken.None);
+            var web = mode == ConnectionModes.WebSession;
+            var hasWebSession = web && await _webSessions.HasSessionAsync(c.Id, CancellationToken.None);
             var policy = AccountIpPolicy.FromJson(c.IpPolicyJson);
             var route = policy is null ? "Tuyến chung của app" : routes.FirstOrDefault(r => r.Id == policy.RouteId)?.Name ?? "(tuyến đã xoá)";
             var limits = $"Tối đa {(c.MaxPostsPerDay is { } m ? m.ToString() : "mặc định nền tảng")} bài/ngày · cách nhau tối thiểu {(c.MinGapMinutes is { } g ? g + " phút" : "mặc định")}";
-            rows.Add(new AccountRow(c.Id, c.Platform.ToString(), c.DisplayName, StatusText(c), TokenText(c), limits, route)
+            rows.Add(new AccountRow(c.Id, c.Platform.ToString(), c.DisplayName,
+                web ? hasWebSession ? "Đã lưu phiên web" : "Chưa lưu phiên web" : StatusText(c),
+                web ? ConnectionModes.WebUploadPending : TokenText(c), limits, route)
             {
+                ConnectionMode = mode,
                 IsChecked = checkedIds.Contains(c.Id),
                 BrowserChecked = browserCheckedIds.Contains(c.Id),
                 DailyLimit = c.MaxPostsPerDay,
-                IsConnected = c.ApiStatus == ApiStatus.Connected,
+                IsConnected = !web && c.ApiStatus == ApiStatus.Connected,
                 Warning = warnings.GetValueOrDefault(c.Id)
             });
         }
@@ -495,6 +528,7 @@ public sealed partial class AccountsViewModel : ObservableObject
         PendingApproval = null;
         PendingCountry = null;
         if (a is null) return;
+        SelectedConnectionMode = a.ConnectionMode;
 
         var posts = _publicationRows.Where(x => ShowAllAccountActivity || x.ConnectionId == a.Id).ToList();
         foreach (var row in posts.Where(x => x.Publication.Status is PublicationStatus.Scheduled or PublicationStatus.RetryScheduled or PublicationStatus.Uploading or PublicationStatus.Processing)
@@ -530,10 +564,11 @@ public sealed partial class AccountsViewModel : ObservableObject
         await LoadIpHistoryAsync(a);
         if (SelectedAccount?.Id != a.Id) return;
 
-        foreach (var d in await _oauth.ListDestinationsAsync(new ListDestinationsRequest(a.Id), CancellationToken.None))
-            Destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Không còn trên nền tảng" : d.Enabled ? "Đang bật" : "Đang tắt",
-                string.Join("; ", d.Capabilities.Select(c => $"{c.Capability}: {c.Status}{(string.IsNullOrEmpty(c.Note) ? "" : $" ({c.Note})")}")),
-                d.AutoPublishBlockedReason));
+        if (a.ConnectionMode == ConnectionModes.OAuth)
+            foreach (var d in await _oauth.ListDestinationsAsync(new ListDestinationsRequest(a.Id), CancellationToken.None))
+                Destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Không còn trên nền tảng" : d.Enabled ? "Đang bật" : "Đang tắt",
+                    string.Join("; ", d.Capabilities.Select(c => $"{c.Capability}: {c.Status}{(string.IsNullOrEmpty(c.Note) ? "" : $" ({c.Note})")}")),
+                    d.AutoPublishBlockedReason));
 
         var ask = (await _actions.ListOpenByKindAsync(ActionKinds.RouteFailoverAsk, CancellationToken.None)).FirstOrDefault(x => x.RefId == a.Id);
         PendingApproval = ask?.Detail;

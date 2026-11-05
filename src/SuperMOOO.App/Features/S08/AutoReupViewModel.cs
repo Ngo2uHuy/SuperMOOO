@@ -97,7 +97,9 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     // --- Biên tập luồng ---
     [ObservableProperty] public partial string? EditingId { get; set; }
     [ObservableProperty] public partial string RuleName { get; set; } = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IntervalHint))] public partial string Platform { get; set; } = "tiktok";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IntervalHint), nameof(SourceHint), nameof(SourceExample))] public partial string Platform { get; set; } = "tiktok";
+    public string SourceHint => ReupRuleConfig.SourceHint(Platform);
+    public string SourceExample => ReupRuleConfig.SourceExample(Platform);
     [ObservableProperty] public partial string SourceUrl { get; set; } = "";
     [ObservableProperty] public partial ReupChoice History { get; set; } = Histories[0];
     [ObservableProperty] public partial int HistoryLimit { get; set; } = 50;

@@ -14,6 +14,7 @@ public partial class PlatformsSection : UserControl, IAsyncScreen
         InitializeComponent();
         DataContext = viewModel;
         Loaded += OnLoaded;
+        Unloaded += (_, _) => LoginPassword.Clear();
         viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(PlatformsViewModel.Value) && viewModel.Value.Length == 0) ValueBox.Clear();
@@ -21,6 +22,14 @@ public partial class PlatformsSection : UserControl, IAsyncScreen
     }
 
     private PlatformsViewModel ViewModel => (PlatformsViewModel)DataContext;
+
+    private async void OnCollectLogin(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.IsCollectingLogin) return;
+        var password = LoginPassword.Password;
+        LoginPassword.Clear();
+        await ViewModel.CollectLoginCommand.ExecuteAsync(password);
+    }
 
     public Task WhenLoadedAsync() => _load;
 

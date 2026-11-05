@@ -15,9 +15,9 @@
       <TabItem Header="Video YouTube">
         <c:SplitView PrimaryRatio="1.05" Margin="0,12,0,0" DataContext="{Binding YouTube}">
           <c:SplitView.Primary>
-            <DockPanel>
-              <c:JobStatusBar DockPanel.Dock="Bottom" Margin="0,12,16,0" />
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,0,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -142,8 +142,10 @@
                     </StackPanel>
                   </ui:CardExpander>
                 </StackPanel>
-              </ScrollViewer>
-            </DockPanel>
+              </ContentControl>
+              <c:JobStatusBar Margin="0,12,16,0" />
+              </StackPanel>
+            </ScrollViewer>
           </c:SplitView.Primary>
 
           <c:SplitView.Secondary>

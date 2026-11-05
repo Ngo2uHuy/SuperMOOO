@@ -1,4 +1,4 @@
-<UserControl x:Class="SuperMOOO.App.Features.S09.DownloadView"
+﻿<UserControl x:Class="SuperMOOO.App.Features.S09.DownloadView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
@@ -40,6 +40,15 @@
                 </ListBox>
                 <TextBlock Style="{StaticResource Hint}" Text="{Binding PlatformHint}" TextWrapping="Wrap" Margin="0,8,0,0"
                            Visibility="{Binding PlatformHint, Converter={StaticResource NotEmptyToVis}}" />
+              </StackPanel>
+            </ui:Card>
+
+            <ui:Card Style="{StaticResource Section}" Visibility="{Binding IsPlex, Converter={StaticResource BoolToVis}}">
+              <StackPanel>
+                <c:Field Header="Địa chỉ Plex Media Server">
+                  <ui:TextBox Text="{Binding PlexServerUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="http://127.0.0.1:32400" />
+                </c:Field>
+                <ui:Button Content="Lưu server Plex" Command="{Binding SavePlexServerCommand}" HorizontalAlignment="Left" />
               </StackPanel>
             </ui:Card>
 

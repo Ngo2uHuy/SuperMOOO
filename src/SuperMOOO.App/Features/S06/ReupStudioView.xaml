@@ -17,8 +17,9 @@
 
     <c:SplitView PrimaryRatio="1.15">
       <c:SplitView.Primary>
-        <DockPanel>
-          <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}" Margin="0,0,16,12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+          <ui:Card Style="{StaticResource Section}" Margin="0,0,16,12">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Video nguồn" Margin="0" VerticalAlignment="Center" />
@@ -72,13 +73,9 @@
               </Grid>
             </DockPanel>
           </ui:Card>
-
-          <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,16,0" />
-          <c:JobStatusBar DockPanel.Dock="Bottom" Margin="0,12,16,0" />
-
           <TabControl>
             <TabItem Header="Preset &amp; hình">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -206,11 +203,11 @@
                     </StackPanel>
                   </ui:CardExpander>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="Âm thanh &amp; giọng">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -334,11 +331,11 @@
                     </StackPanel>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="Phụ đề">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
               <StackPanel Margin="0,12,16,0">
                 <ui:CardExpander Style="{StaticResource Advanced}" Header="Kiểu phụ đề" Icon="{ui:SymbolIcon TextFont24}">
                   <StackPanel>
@@ -390,11 +387,11 @@
                 <!-- Chiều cao cố định để danh sách + ô sửa câu không bị ép ở màn 1440x900; tab tự cuộn. -->
                 <s02:SubtitleListPanel DataContext="{Binding Subtitles}" Height="460" />
               </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="Xuất &amp; nâng cao">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -448,10 +445,13 @@
                     </StackPanel>
                   </ui:CardExpander>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
           </TabControl>
-        </DockPanel>
+          <c:JobStatusBar Margin="0,12,16,0" />
+          <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,16,0" />
+          </StackPanel>
+        </ScrollViewer>
       </c:SplitView.Primary>
 
       <c:SplitView.Secondary>

@@ -33,6 +33,8 @@ public partial class SettingsView : UserControl, IAsyncScreen
             .Select(x => new SettingsSectionItem(x.Attr!.Title, Icons.GetValueOrDefault(x.Attr.Id, SymbolRegular.Settings24), services.GetRequiredService(x.Type)))
             .ToList();
         Sections.ItemsSource = sections;
+        foreach (var publishing in sections.Select(s => s.Content).OfType<PublishingSettingsSection>())
+            publishing.OpenNetworkRequested += (_, _) => Sections.SelectedItem = sections.First(s => s.Content is NetworkSection);
         Sections.SelectedIndex = 0;
     }
 

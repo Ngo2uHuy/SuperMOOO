@@ -40,6 +40,7 @@ public sealed class PublishJobHandler(
     IActionRequiredRepository actions,
     ICircuitBreaker breaker,
     IClock clock,
+    IPublishSettingsStore settings,
     PublishOptions options,
     ILogger<PublishJobHandler> logger,
     IpCountryGuard ipGuard,
@@ -96,6 +97,11 @@ public sealed class PublishJobHandler(
         if (connection is null || destination is null || connector is null)
         {
             await FailAsync(pub, "Tài khoản, kênh đích hoặc connector không còn tồn tại.", ct);
+            return null;
+        }
+        if (await ConnectionModes.GetAsync(settings, connection.Id, ct) == ConnectionModes.WebSession)
+        {
+            await BlockByAuthAsync(pub, ConnectionModes.WebUploadPending, ct);
             return null;
         }
         if (connection.ApiStatus != ApiStatus.Connected)

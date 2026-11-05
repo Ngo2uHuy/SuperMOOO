@@ -29,10 +29,15 @@
         </DockPanel>
       </ui:Card>
 
-      <DockPanel Grid.Column="2">
-        <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" />
-        <c:JobStatusBar DockPanel.Dock="Bottom" Margin="0,12,0,0" />
-        <ui:Card DockPanel.Dock="Bottom" Style="{StaticResource Section}" Margin="0,12,0,0">
+      <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+        <ui:Card Style="{StaticResource Section}" Margin="0">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="{Binding Selected.Label, FallbackValue=Thiết lập}" />
+            <ContentControl x:Name="FormHost" Focusable="False" />
+          </DockPanel>
+        </ui:Card>
+        <ui:Card Style="{StaticResource Section}" Margin="0,12,0,0">
           <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
               <TextBlock Style="{StaticResource CardTitle}" Text="Kết quả" Margin="0" VerticalAlignment="Center" />
@@ -42,17 +47,14 @@
                            Command="{Binding OpenFolderCommand}" />
               </StackPanel>
             </DockPanel>
-            <ui:TextBox Text="{Binding ResultText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" Height="110"
-                        VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" PlaceholderText="Thông tin kết quả sẽ hiện ở đây." />
+            <ui:TextBox Text="{Binding ResultText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="110"
+                        VerticalContentAlignment="Top" VerticalScrollBarVisibility="Disabled" PlaceholderText="Thông tin kết quả sẽ hiện ở đây." />
           </DockPanel>
         </ui:Card>
-        <ui:Card Style="{StaticResource FillSection}" Margin="0">
-          <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="{Binding Selected.Label, FallbackValue=Thiết lập}" />
-            <ContentControl x:Name="FormHost" Focusable="False" />
-          </DockPanel>
-        </ui:Card>
-      </DockPanel>
+        <c:JobStatusBar Margin="0,12,0,0" />
+        <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,0,0" />
+        </StackPanel>
+      </ScrollViewer>
     </Grid>
   </DockPanel>
 </UserControl>

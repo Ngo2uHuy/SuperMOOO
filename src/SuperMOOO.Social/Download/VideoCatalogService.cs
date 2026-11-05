@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using SuperMOOO.Infrastructure.Shell;
 using SuperMOOO.Social.Platforms;
@@ -10,7 +10,7 @@ public sealed record CatalogEntry(string Url, string Title, TimeSpan? Duration, 
 
 /// <summary>Liệt kê mục của playlist/series/danh sách tập và kết quả tìm kiếm bằng yt-dlp (không tải gì); cùng proxy/cookie như khi tải.</summary>
 [Service]
-public sealed class VideoCatalogService(IToolLocator tools, IProcessRunner runner, INetworkRouter router, PlatformSessionService sessions)
+public sealed class VideoCatalogService(IToolLocator tools, IProcessRunner runner, INetworkRouter router, PlatformSessionService sessions, PlexSource plex, ReelShortSource reelshort, HongguoSource hongguo)
 {
     public const int MaxEntries = 200;
 
@@ -51,6 +51,9 @@ public sealed class VideoCatalogService(IToolLocator tools, IProcessRunner runne
         url = (url ?? "").Trim();
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new ArgumentException("Liên kết phải bắt đầu bằng http:// hoặc https://.", nameof(url));
+        if (PlexSource.Handles(url)) return plex.ListAsync(url, limit, ct);
+        if (ReelShortSource.Handles(url)) return reelshort.ListAsync(url, limit, ct);
+        if (HongguoSource.Handles(url)) return hongguo.ListAsync(url, limit, ct);
         return ListAsync(url, limit, PlatformDetector.Detect(url), ct, detailed);
     }
 

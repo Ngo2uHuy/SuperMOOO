@@ -15,7 +15,7 @@ public static partial class ApiKeyValidator
     [GeneratedRegex(@"^(AIza[0-9A-Za-z_-]{35}|AQ\.[0-9A-Za-z_.-]{20,})$")]
     private static partial Regex GeminiKey();
 
-    public static IReadOnlyList<string> Providers { get; } = ["openai", "gemini", "groq", "openrouter", "deepseek", "hf", "anthropic", "elevenlabs", "google", "openai_compat", "pollinations"];
+    public static IReadOnlyList<string> Providers { get; } = ["openai", "gemini", "groq", "openrouter", "deepseek", "hf", "anthropic", "elevenlabs", "google", "openai_compat", "pollinations", "stability", "ace-step"];
 
     public static ApiKeyCheck Validate(string provider, string? key)
     {

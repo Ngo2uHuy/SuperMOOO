@@ -1,0 +1,91 @@
+<UserControl x:Class="SuperMOOO.App.Features.S11.MusicChartsView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+ xmlns:c="clr-namespace:SuperMOOO.App.Controls">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="0,12,0,0">
+   <ui:Card Style="{StaticResource Section}">
+    <StackPanel>
+     <TextBlock Text="Bảng xếp hạng bài hát" Style="{StaticResource CardTitle}"/>
+     <WrapPanel IsEnabled="{Binding CanEdit}">
+      <c:Field Header="Nền tảng" Width="190" Margin="0,0,12,8">
+       <ComboBox ItemsSource="{Binding Platforms}" DisplayMemberPath="Name" SelectedValuePath="Id" SelectedValue="{Binding Platform}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+      <c:Field Header="Quốc gia" Width="180" Margin="0,0,12,8">
+       <ComboBox ItemsSource="{Binding Countries}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Country}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+      <c:Field Header="Kỳ" Width="170" Margin="0,0,12,8">
+       <ComboBox ItemsSource="{Binding Periods}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Period}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+     </WrapPanel>
+     <TextBlock Text="Apple Music: lấy hạng tự động cho kỳ hiện tại, không có lượt nghe. Nguồn khác: mở trang chính thức hoặc nhập CSV có ngày và URL nguồn." Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+     <TextBlock Text="{Binding Hint}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+     <WrapPanel>
+      <ui:Button Content="Lấy dữ liệu" Appearance="Primary" Command="{Binding FetchCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Làm mới" Command="{Binding RefreshCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Dừng" Command="{Binding FetchCancelCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Dừng làm mới" Command="{Binding RefreshCancelCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Mở nguồn" Command="{Binding OpenSourceCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Bản đã lưu" Command="{Binding LoadHistoryCommand}" Margin="0,0,8,8"/>
+     </WrapPanel>
+     <CheckBox Content="Tự cập nhật mỗi 30 phút khi đang mở tab này" IsChecked="{Binding AutoRefresh}" Margin="0,0,0,10"/>
+     <ProgressBar Height="3" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}"/>
+    </StackPanel>
+   </ui:Card>
+   <ui:Card Style="{StaticResource Section}">
+    <StackPanel>
+     <TextBlock Text="Nhập bảng CSV có nguồn" Style="{StaticResource CardTitle}"/>
+     <WrapPanel IsEnabled="{Binding CanEdit}">
+      <c:Field Header="Ngày bảng" Width="165" Margin="0,0,12,8">
+       <DatePicker SelectedDate="{Binding ImportDate}"/>
+      </c:Field>
+      <c:Field Header="URL nguồn HTTPS" Width="400" Margin="0,0,12,8">
+       <ui:TextBox Text="{Binding ImportSourceUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="https://..."/>
+      </c:Field>
+      <ui:Button Content="Chọn CSV và nhập" Command="{Binding ImportCommand}" VerticalAlignment="Bottom" Margin="0,0,8,8"/>
+     </WrapPanel>
+     <TextBlock Text="CSV phải chứa thứ hạng, bài hát, nghệ sĩ và URL bài hát. Chỉ số và thể loại được giữ đúng như nguồn cung cấp." Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+    </StackPanel>
+   </ui:Card>
+   <ui:Card Style="{StaticResource Section}">
+    <StackPanel>
+     <TextBlock Text="Kết quả theo phạm vi đã chọn" Style="{StaticResource CardTitle}"/>
+     <c:Field Header="Bản chụp đã lưu" Margin="0,0,0,8">
+      <ComboBox ItemsSource="{Binding History}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedHistory}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+     </c:Field>
+     <TextBlock Text="{Binding ScopeText}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+     <WrapPanel>
+      <c:Field Header="Tìm bài / nghệ sĩ" Width="230" Margin="0,0,12,8">
+       <ui:TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Tên bài hoặc nghệ sĩ"/>
+      </c:Field>
+      <c:Field Header="Thể loại" Width="180" Margin="0,0,12,8">
+       <ui:TextBox Text="{Binding GenreFilter, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Lọc thể loại có sẵn"/>
+      </c:Field>
+      <c:Field Header="Top theo hạng thực" Width="150" Margin="0,0,12,8">
+       <ComboBox ItemsSource="{Binding Limits}" SelectedItem="{Binding Limit}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+     </WrapPanel>
+     <WrapPanel Margin="0,0,0,8">
+      <ui:Button Content="Xuất CSV / Excel" Command="{Binding ExportCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Mở bài hát" Command="{Binding OpenSongCommand}" Margin="0,0,8,8"/>
+     </WrapPanel>
+     <TextBlock Text="{Binding Summary}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+     <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserResizeColumns="True" HeadersVisibility="Column" MinHeight="260" MaxHeight="620" ScrollViewer.HorizontalScrollBarVisibility="Auto">
+      <DataGrid.InputBindings><MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenSongCommand}"/></DataGrid.InputBindings>
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="Hạng" Binding="{Binding Rank}" Width="70"/>
+       <DataGridTextColumn Header="Bài hát" Binding="{Binding Title}" Width="2*" MinWidth="180"/>
+       <DataGridTextColumn Header="Nghệ sĩ" Binding="{Binding Artist}" Width="*" MinWidth="150"/>
+       <DataGridTextColumn Header="Thể loại" Binding="{Binding Genre}" Width="140"/>
+       <DataGridTextColumn Header="Chỉ số nguồn" Binding="{Binding Metric}" Width="130"/>
+       <DataGridTextColumn Header="Biến động hạng" Binding="{Binding Change}" Width="140"/>
+      </DataGrid.Columns>
+     </DataGrid>
+     <TextBlock Text="Chưa có bài hát để hiển thị." Style="{StaticResource Hint}" Margin="0,8,0,0" Visibility="{Binding Rows.Count, Converter={StaticResource EmptyToVis}}"/>
+     <TextBlock Text="{Binding Status}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+    </StackPanel>
+   </ui:Card>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

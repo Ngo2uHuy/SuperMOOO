@@ -114,7 +114,10 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         if (_player.IsSeekable) _player.Time = ms;
         else _startAt = ms;
     }
-    public void Pause() => _player?.Pause();
+    public void Pause()
+    {
+        if (_player?.IsPlaying == true) _player.Pause();
+    }
     public void Clear()
     {
         Dispose();

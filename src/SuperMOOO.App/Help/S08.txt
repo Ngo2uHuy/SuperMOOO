@@ -1,7 +1,7 @@
 Reup tự động
 
 Dùng để:
-Theo dõi trang cá nhân/kênh (TikTok, YouTube, Facebook, Instagram) và tự xử lý, đăng video mới.
+Theo dõi trang cá nhân/kênh được hỗ trợ và tự xử lý, đăng video mới.
 
 Các bước:
 1. Bấm "Luồng mới".
@@ -14,6 +14,9 @@ Các bước:
 8. Chế độ chờ duyệt: bấm "Duyệt đăng" ở từng video; app hỏi xác nhận cảnh báo bản quyền (reup) một lần cho cả video.
 
 Mẹo:
+- Danh sách nền tảng nguồn gồm các nền tảng trong Tải video/Cài đặt. Quét kênh hiện có TikTok, YouTube, Facebook, Instagram, Bilibili, Weibo, Xiaohongshu; các nền tảng còn lại có thông báo chưa hỗ trợ và không lưu được luồng.
+- Bilibili dùng URL space.bilibili.com/ID, Weibo dùng weibo.com/u/ID, Xiaohongshu dùng xiaohongshu.com/user/profile/ID. Xiaohongshu chỉ lấy ghi chú được nguồn xác định là video, bỏ bài ảnh; số mục phụ thuộc dữ liệu trang trả.
+- Douyin hiện chỉ đọc video lẻ, chưa quét kênh định kỳ. Khả năng tải một video không đồng nghĩa hỗ trợ nguồn Auto Reup.
 - Mẫu tiêu đề/mô tả dùng {title} {url} {author} {id} {platform} {hashtags}.
 - Chế độ tự đăng xếp lịch theo khoảng cách và giới hạn mỗi ngày. Kênh theo hồ sơ thị trường chỉ đăng trong khung giờ địa phương của hồ sơ (ngoài khung thì dời tới đầu khung kế tiếp) và đếm giới hạn theo ngày địa phương.
 - Thứ tự áp dụng cho mỗi kênh: tuỳ chỉnh của kênh → hồ sơ thị trường → cài đặt chung của luồng.

@@ -184,6 +184,11 @@ public sealed class CampaignPlanner(
                 notes.Add($"Kênh \"{dest.Title}\": tài khoản chưa kết nối API, chưa xếp lịch.");
                 continue;
             }
+            if (await ConnectionModes.GetAsync(settings, conn.Id, ct) == ConnectionModes.WebSession)
+            {
+                notes.Add($"Kênh \"{dest.Title}\": {ConnectionModes.WebUploadPending}");
+                continue;
+            }
             if (registry.Find(dest.Platform) is not { } connector)
             {
                 notes.Add($"Kênh \"{dest.Title}\": nền tảng chưa có connector.");

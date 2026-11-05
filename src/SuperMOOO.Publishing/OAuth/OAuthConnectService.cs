@@ -81,6 +81,8 @@ public sealed class OAuthConnectService(
 
     public async Task<OAuthStartDto> StartAsync(StartOAuthConnectRequest r, CancellationToken ct)
     {
+        if (await ConnectionModes.GetAsync(settings, r.ConnectionId, ct) == ConnectionModes.WebSession)
+            throw Invalid("Tài khoản đang chọn phiên web. Đăng nhập trong S23 hoặc chuyển lại phương án 1 để dùng OAuth.");
         var connection = await connections.GetAsync(r.ConnectionId, ct) ?? throw NotFound("Không tìm thấy tài khoản.");
         var provider = registry.FindOAuth(connection.Platform) ?? throw Invalid("Nền tảng của tài khoản chưa hỗ trợ kết nối API.");
         var client = await clients.GetAsync(connection.Platform, ct)
@@ -396,6 +398,8 @@ public sealed class OAuthConnectService(
 
     public async Task<List<DestinationDto>> SyncDestinationsAsync(SyncDestinationsRequest r, CancellationToken ct)
     {
+        if (await ConnectionModes.GetAsync(settings, r.ConnectionId, ct) == ConnectionModes.WebSession)
+            throw Invalid("Tài khoản đang chọn phiên web; không đồng bộ kênh bằng token OAuth cũ.");
         var connection = await connections.GetAsync(r.ConnectionId, ct) ?? throw NotFound("Không tìm thấy tài khoản.");
         if (connection.ApiStatus != ApiStatus.Connected) throw Invalid("Tài khoản chưa kết nối API.");
         var provider = registry.FindOAuth(connection.Platform) ?? throw Invalid("Nền tảng chưa hỗ trợ kết nối API.");

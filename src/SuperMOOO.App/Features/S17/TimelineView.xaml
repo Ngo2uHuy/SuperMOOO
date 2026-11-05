@@ -50,7 +50,7 @@
     <DockPanel Grid.Column="1" Margin="0,0,12,0">
      <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
       <TextBlock Text="{Binding PreviewStatus}" TextWrapping="Wrap" FontSize="12"/>
-      <ui:Button Content="Tạo preview" Command="{Binding PreviewCommand}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Left" Margin="0,6,0,0"/>
+      <ui:Button Content="Xem bản dựng" ToolTip="Tạo bản xem nhẹ gồm hình, âm thanh và phụ đề sau chỉnh sửa" Command="{Binding PreviewCommand}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Left" Margin="0,6,0,0"/>
      </StackPanel>
      <ContentControl x:Name="PreviewHost"/>
     </DockPanel>
@@ -106,8 +106,8 @@
      <ui:Button Content="Vừa khung" Click="FitClick" ToolTip="Thu phóng để thấy toàn bộ timeline" Margin="{StaticResource ButtonGap}"/>
      <TextBlock Text="{Binding Timing}" FontFamily="Consolas" VerticalAlignment="Center" Margin="16,0,0,0"/>
     </WrapPanel>
-    <ScrollViewer x:Name="TimelineScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" ScrollChanged="TimelineScrolled">
-     <local:TimelineControl x:Name="TimelineCanvas"/>
+    <ScrollViewer x:Name="TimelineScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Left" VerticalContentAlignment="Top" ScrollChanged="TimelineScrolled">
+     <local:TimelineControl x:Name="TimelineCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="{Binding ViewportWidth, ElementName=TimelineScroll}"/>
     </ScrollViewer>
    </DockPanel>
   </Grid>

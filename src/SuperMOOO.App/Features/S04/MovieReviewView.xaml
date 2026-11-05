@@ -16,8 +16,9 @@
 
     <c:SplitView PrimaryRatio="1.15">
       <c:SplitView.Primary>
-        <DockPanel>
-          <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}" Margin="0,0,16,12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+          <ui:Card Style="{StaticResource Section}" Margin="0,0,16,12">
             <StackPanel>
               <TextBlock Style="{StaticResource CardTitle}" Text="Phim nguồn" />
               <DockPanel>
@@ -30,10 +31,6 @@
               <TextBlock Style="{StaticResource Hint}" Text="{Binding MovieInfo}" Margin="0,6,0,0" />
             </StackPanel>
           </ui:Card>
-
-          <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,16,0" />
-          <c:JobStatusBar DockPanel.Dock="Bottom" Margin="0,12,16,0" />
-
           <TabControl>
             <TabItem Header="1. Kịch bản">
               <DockPanel Margin="0,12,16,0">
@@ -114,7 +111,7 @@
             </TabItem>
 
             <TabItem Header="2. Giọng &amp; hiển thị">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -214,11 +211,11 @@
                     </StackPanel>
                   </ui:CardExpander>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="3. Chạy tự động">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -262,10 +259,13 @@
                     </StackPanel>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
           </TabControl>
-        </DockPanel>
+          <c:JobStatusBar Margin="0,12,16,0" />
+          <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,16,0" />
+          </StackPanel>
+        </ScrollViewer>
       </c:SplitView.Primary>
 
       <c:SplitView.Secondary>

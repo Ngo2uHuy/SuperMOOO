@@ -23,6 +23,7 @@ public sealed class TokenHealthMonitor(
     PublishHttpClients http,
     IActionRequiredRepository actions,
     IClock clock,
+    IPublishSettingsStore settings,
     ILogger<TokenHealthMonitor> logger)
 {
     public static readonly TimeSpan WarnBefore = TimeSpan.FromDays(7);
@@ -49,6 +50,7 @@ public sealed class TokenHealthMonitor(
     /// <returns>true = đã cảnh báo sắp hết hạn hoặc đánh dấu cần kết nối lại.</returns>
     public async Task<bool> CheckAsync(SocialConnection c, CancellationToken ct)
     {
+        if (await ConnectionModes.GetAsync(settings, c.Id, ct) == ConnectionModes.WebSession) return false;
         var provider = registry.FindOAuth(c.Platform);
         var token = await tokens.LoadAsync(c.Id, ct);
         if (provider is null || token is null) return false;

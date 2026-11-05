@@ -1,4 +1,4 @@
-namespace SuperMOOO.Social.Platforms;
+﻿namespace SuperMOOO.Social.Platforms;
 
 /// <summary>Bí mật của một nền tảng lưu ở ISecretStore: scope `platform:&lt;id&gt;`, tên trong <see cref="PlatformInfo.SecretNames"/>.</summary>
 public sealed record PlatformInfo(string Id, string Name, IReadOnlyList<string> Domains, IReadOnlySet<CrawlKind> Supports,
@@ -50,6 +50,9 @@ public static class PlatformRegistry
             Kinds(CrawlKind.Explore, CrawlKind.Trending), ["cookie", "token"]),
         new("twitter", "Twitter / X", ["twitter.com", "x.com"], None, ["cookie", "token", "bearer_token"]),
         new("threads", "Threads", ["threads.net", "threads.com"], None, ["cookie"]),
+        new("hongguo", "Hongguo", ["hongguoduanju.com"], None, []),
+        new("reelshort", "ReelShort", ["reelshort.com"], None, []),
+        new("plex", "Plex", [], None, ["token"]),
         new("meta", "Meta (Graph API)", [], None, ["token", "ads_token"])
     ];
 

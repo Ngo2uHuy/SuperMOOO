@@ -12,8 +12,9 @@
 
     <c:SplitView PrimaryRatio="1.15">
       <c:SplitView.Primary>
-        <DockPanel>
-          <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}" Margin="0,0,16,12">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+          <ui:Card Style="{StaticResource Section}" Margin="0,0,16,12">
             <StackPanel>
               <DockPanel Margin="0,0,0,12">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Nguồn" Margin="0" VerticalAlignment="Center" />
@@ -37,11 +38,9 @@
               </DockPanel>
             </StackPanel>
           </ui:Card>
-
-
           <TabControl>
             <TabItem Header="1. Nhận diện">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -92,11 +91,11 @@
                     </c:Field>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="2. Dịch">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -119,11 +118,11 @@
                     </StackPanel>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="3. Giọng">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -147,11 +146,11 @@
                     </StackPanel>
                   </ui:Card>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
 
             <TabItem Header="4. Hình &amp; tiếng">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
@@ -325,10 +324,11 @@
                     </WrapPanel>
                   </ui:CardExpander>
                 </StackPanel>
-              </ScrollViewer>
+              </ContentControl>
             </TabItem>
           </TabControl>
-        </DockPanel>
+          </StackPanel>
+        </ScrollViewer>
       </c:SplitView.Primary>
 
       <c:SplitView.Secondary>

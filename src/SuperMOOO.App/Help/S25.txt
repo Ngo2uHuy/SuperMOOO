@@ -1,0 +1,25 @@
+Nhạc AI & Playlist
+
+Dùng để:
+Lên kế hoạch nhạc, tạo bằng Eleven Music/Stable Audio/ACE-Step/Suno hoặc nhập file; ghép playlist mượt, tạo ảnh nền, dựng video và xếp lịch đăng.
+
+Các bước:
+1. Bấm Dự án mới hoặc Mở dự án. Nhập tên, chủ đề và mô tả playlist. Lưu dự án giữ lại các bài đã tạo để tiếp tục sau.
+2. Chọn AI và số bài rồi Lập kế hoạch bằng AI; hoặc Thêm bài, Nhập nhạc. Chọn từng bài để sửa prompt, lời, thời lượng, provider và ảnh nền. Lên/Xuống thay đổi thứ tự; Bỏ khỏi playlist chỉ bỏ mục, không xoá file.
+3. Nhập API key ở S16. Với ACE-Step, nhập URL server riêng rồi Lưu URL ACE-Step. Bấm Tạo nhạc playlist và Tạo ảnh nền playlist khi đã sẵn sàng; provider online có thể dùng credit.
+4. Suno: Kết nối Suno bằng trình duyệt, Tải công cụ Suno, chọn công cụ và điền biểu mẫu do Suno cung cấp. Bấm Thực hiện công cụ đã chọn. Nếu đã có URL audio, chọn và Nhập audio Suno vào playlist; nếu tác vụ trả mã bài, dùng công cụ tra cứu của Suno hoặc tải file từ thư viện rồi Nhập nhạc.
+5. Chọn crossfade (mặc định 3 giây) và loudness (mặc định -16 LUFS). Chọn hiệu ứng ảnh, sóng âm, tên bài và video từng bài nếu cần. Bật Chỉ ghép audio nếu không cần ảnh/video. Bấm Dựng playlist.
+6. Bấm Nghe bài chọn hoặc Phát kết quả để nghe/xem. Mở thư mục kết quả để lấy audio, video và thông tin playlist. Khi sửa bài hoặc cấu hình cần dựng lại để cập nhật kết quả.
+7. Chọn kênh đã kết nối ở S23, chế độ duyệt/tự động, quyền riêng tư và thời gian chờ; bấm Xếp lịch đăng playlist. Xem bài ở S14.
+
+Mẹo:
+- Crossfade nối đầu/cuối hai bài và chuẩn hoá loudness giúp giảm chênh lệch âm lượng; không tự đồng bộ BPM hoặc beatmatch. Bài rất ngắn có thể dùng crossfade ngắn hơn giá trị yêu cầu.
+- Các bài/ảnh không đổi được dùng lại, tránh tạo lại và tốn phí. Chọn ảnh có sẵn sẽ bỏ prompt ảnh để giữ ảnh đã nhập.
+- Nhạc và ảnh đã tạo được lưu dần; huỷ tác vụ vẫn giữ phần đã hoàn thành. Màn khoá chỉnh sửa đến khi worker ngừng ghi dữ liệu.
+- Chỉ dùng nhạc tham chiếu và nội dung có quyền sử dụng; quyền thương mại của nhạc AI phụ thuộc gói tài khoản và điều khoản provider.
+
+Lưu ý / lỗi thường gặp:
+- API key chỉ nhập qua Cài đặt. ACE-Step cần server/model được cài riêng; app không tự tải model.
+- Suno hiển thị công cụ theo quyền tài khoản. Một số schema phức tạp chưa hỗ trợ; dùng thư viện Suno và nhập file khi biểu mẫu báo giới hạn.
+- Eleven Music không hỗ trợ file nhạc tham chiếu trong tích hợp này. ACE-Step hỗ trợ lời riêng; provider khác có giới hạn theo API.
+- Huỷ yêu cầu online có thể vẫn tiêu credit phía provider; kiểm tra thư viện trước khi tạo lại.

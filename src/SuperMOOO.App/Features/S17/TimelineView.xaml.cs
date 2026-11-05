@@ -14,12 +14,13 @@ public partial class TimelineView : UserControl
     {
         InitializeComponent(); _vm = vm; DataContext = vm;
         preview.AllowExpand = true;
-        preview.EmptyText = "Thêm video, chỉnh timeline rồi bấm Tạo preview.";
+        preview.EmptyText = "Thêm video để xem ngay. Bấm Xem bản dựng để kiểm tra các chỉnh sửa.";
         PreviewHost.Content = preview;
         vm.PreviewReady += (_, path) => { preview.Open(path, true); preview.Seek(vm.Playhead); };
         vm.PreviewInvalidated += (_, _) => preview.Clear();
-        vm.SeekRequested += (_, _) => preview.Seek(vm.Playhead);
-        preview.TimeChanged += (_, seconds) => vm.Playhead = Math.Clamp(seconds, 0, vm.Duration);
+        vm.PreviewStale += (_, _) => preview.Pause();
+        vm.SeekRequested += (_, _) => { if (vm.IsPreviewCurrent) preview.Seek(vm.Playhead); };
+        preview.TimeChanged += (_, seconds) => { if (vm.IsPreviewCurrent) vm.Playhead = Math.Clamp(seconds, 0, vm.Duration); };
         Drop += async (_, e) =>
         {
             if (e.Data.GetData(DataFormats.FileDrop) is string[] files) { e.Handled = true; await vm.AddPathsAsync(files); }

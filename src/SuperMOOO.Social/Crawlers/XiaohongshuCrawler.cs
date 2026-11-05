@@ -38,7 +38,7 @@ public sealed partial class XiaohongshuCrawler(CrawlHttp http, PlatformCredentia
             var m = UidPattern().Match(request.Target);
             var uid = m.Success ? m.Groups[1].Value : request.Target.Trim();
             var html = await PageAsync($"https://www.xiaohongshu.com/user/profile/{uid}", headers, ct);
-            return ParseProfile(html, uid, request.Kind, request.MaxItems);
+            return ParseProfile(html, uid, request.Kind, request.MaxItems, request.Get("content_type") == "videos");
         }
 
         var topic = (request.Get("topic") ?? (string.IsNullOrWhiteSpace(request.Target) ? "all" : request.Target)).Trim();
@@ -76,12 +76,13 @@ public sealed partial class XiaohongshuCrawler(CrawlHttp http, PlatformCredentia
         return new CrawlResult("xiaohongshu", kind, null, items);
     }
 
-    internal static CrawlResult ParseProfile(string html, string uid, CrawlKind kind, int max)
+    internal static CrawlResult ParseProfile(string html, string uid, CrawlKind kind, int max, bool videosOnly = false)
     {
         var state = State(html);
         var name = JsonX.Str(state, "user", "userPageData", "basicInfo", "nickname") ?? JsonX.Str(state, "user", "userPageData", "basicInfo", "nickName");
         var items = Notes(JsonX.At(state, "user", "notes") as JsonArray, name, max);
         if (items.Count == 0) throw new ProviderException("xiaohongshu", ProviderErrorKind.BadResponse, "Hồ sơ không có ghi chú nào (riêng tư hoặc cần đăng nhập).");
+        if (videosOnly) items = Notes(JsonX.At(state, "user", "notes") as JsonArray, name, max, videosOnly: true);
         var owner = new ContentItem("xiaohongshu", "profile", uid, name ?? uid, uid, name, $"https://www.xiaohongshu.com/user/profile/{uid}");
         return new CrawlResult("xiaohongshu", kind, owner, items);
     }
@@ -93,7 +94,7 @@ public sealed partial class XiaohongshuCrawler(CrawlHttp http, PlatformCredentia
         return CrawlHttp.ParseJson("xiaohongshu", m.Groups[1].Value.Replace("undefined", "null"));
     }
 
-    private static List<ContentItem> Notes(JsonArray? array, string? author, int max)
+    private static List<ContentItem> Notes(JsonArray? array, string? author, int max, bool videosOnly = false)
     {
         var items = new List<ContentItem>();
         // user.notes của trang hồ sơ là mảng theo tab (mảng lồng mảng), feed/search là mảng phẳng.
@@ -101,6 +102,7 @@ public sealed partial class XiaohongshuCrawler(CrawlHttp http, PlatformCredentia
         {
             var card = n["noteCard"] as JsonObject;
             if (card is null) continue;
+            if (videosOnly && JsonX.Str(card, "type") != "video") continue;
             var id = JsonX.Str(n, "id") ?? JsonX.Str(card, "noteId");
             if (id is null) continue;
             var token = JsonX.Str(n, "xsecToken") ?? JsonX.Str(card, "xsecToken");

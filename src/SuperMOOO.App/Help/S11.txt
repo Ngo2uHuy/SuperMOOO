@@ -13,6 +13,10 @@ Các bước:
 7. Tab "Nhật ký API": xem lượng API đã dùng hôm nay (YouTube, Meta, TikTok) và nhật ký thao tác.
 
 Mẹo:
+- Tab "Phân tích từ khóa": chọn nền tảng, khu vực, 24 giờ/7 ngày/30 ngày/90 ngày/12 tháng, danh mục và từ khóa rồi bấm "Phân tích". Chuyển "Phổ biến nhất" / "Tăng nhanh", xem truy vấn hoặc xuất CSV/Excel.
+- Hiện đọc truy vấn liên quan YouTube từ Google Trends. Điểm 0–100 là mức quan tâm tương đối, không phải lượt tìm kiếm; tăng trưởng chỉ hiện khi nguồn trả, dấu — là chưa có dữ liệu. "Đột phá" là nhãn của nguồn, không quy đổi thành phần trăm.
+- Nền tảng chưa có nguồn tích hợp sẽ ghi rõ và không cho lấy số liệu thay thế. "Mở nguồn" mở trang tham khảo tương ứng; TikTok Keyword Insights là từ khóa quảng cáo, không phải tìm kiếm tự nhiên.
+- Google Trends giới hạn truy cập (429/403) thì thử lại sau hoặc mở nguồn; không tự thử liên tục. Kết quả được giữ 30 phút; "Làm mới" bỏ qua bộ nhớ đệm.
 - App tự kiểm tra mỗi 30 phút cho mục đến hạn.
 - Kết quả xu hướng được giữ 30 phút để tiết kiệm hạn mức; bấm nút làm mới cạnh "Lấy dữ liệu" để lấy lại ngay.
 - Chế độ hoặc bộ lọc không áp dụng cho nền tảng đang chọn sẽ bị khoá; rê chuột để xem lý do và nguồn dữ liệu.
@@ -26,3 +30,6 @@ Lưu ý / lỗi thường gặp:
 - Douyin chỉ có bảng nổi bật; Bilibili chỉ có dữ liệu Trung Quốc nên không chọn khu vực.
 - Instagram chỉ có "Video theo hashtag" qua Graph API: cần token Meta của Trang đã liên kết tài khoản Instagram doanh nghiệp, tối đa 30 hashtag mỗi 7 ngày.
 - Facebook không có dữ liệu xu hướng công khai; dùng tab "Theo dõi" cho Trang cụ thể.
+- Tab Bảng xếp hạng nhạc: chọn nền tảng, quốc gia và kỳ. Apple Music lấy bảng Most Played hiện tại (chỉ hạng, không có lượt nghe); nền tảng khác mở nguồn hoặc nhập CSV thật.
+- CSV chung cần rank,title,artist,metric_kind; có thể thêm id,url,genre,metric_value. metric_kind là rank/streams/views/videos; rank để trống metric_value. CSV Spotify hỗ trợ rank,track_name,artist_names,streams,uri. Chọn đúng ngày và URL nguồn trước khi nhập.
+- Bấm Xem lịch sử để chọn bảng đã lưu. Tăng/giảm hạng chỉ so cùng nguồn và phạm vi; dấu — là chưa có đối chiếu. Tự cập nhật mỗi 30 phút chỉ khi bật và đang mở màn, nguồn hỗ trợ tự động.

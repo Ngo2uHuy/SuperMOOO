@@ -5,7 +5,7 @@ Kết nối tài khoản YouTube/Facebook/Instagram/TikTok để đăng bài, xe
 
 Các bước:
 1. Tab "Tổng quan": tìm tài khoản theo tên hoặc lọc nền tảng; xem số bài hôm nay, lượt sắp tới, hàng đợi và nhật ký đăng từ dữ liệu đã lưu. Bấm "Nhập tài khoản" để nhập CSV/Excel với cột platform và name; file chỉ nhập tên/nền tảng, không nhập token.
-2. Bấm "Thêm tài khoản" để mở tab "Chi tiết & kết nối", chọn nền tảng, đặt tên rồi thêm. Cần nhập OAuth Client ID/Secret của nền tảng ở Cài đặt (S16) trước. Chọn tài khoản, bấm "Kết nối" và đăng nhập trong trình duyệt vừa mở (Edge với hồ sơ riêng). Xong app tự đồng bộ kênh/trang.
+2. Bấm "Thêm tài khoản" để mở tab "Chi tiết & kết nối", chọn nền tảng, đặt tên rồi thêm. Chọn "Phương án kết nối" và bấm "Lưu phương án". Phương án 1 dùng OAuth Client ID/Secret ở S16; bấm "Kết nối" để đăng nhập rồi tự đồng bộ kênh/trang. Đổi phương án không xoá thông tin đăng nhập đã lưu.
 3. Xem trạng thái token, giới hạn bài/ngày và khả năng từng kênh ở tab "Chi tiết & kết nối". "Cần kết nối lại" nghĩa là token hỏng hoặc bị thu hồi: bấm "Kết nối" lại. "Đồng bộ kênh" cập nhật danh sách kênh/trang.
 4. Đánh dấu nhiều tài khoản ở tab "Tổng quan" để "Tạm dừng", "Tiếp tục" hoặc chọn tuyến rồi bấm "Đổi tuyến". "Chạy tất cả" bật lại mọi tài khoản đang tạm dừng. Tạm dừng chỉ dời lần chạy tiếp theo, không ngắt bài đang upload.
 5. Tab "Tuyến mạng": bấm "Tuyến mới", chọn loại (trực tiếp, proxy, VPN Windows, WireGuard .conf, VPN bật tay), tham chiếu và quốc gia mong muốn, bấm "Lưu tuyến". "Kiểm tra IP & quốc gia" chỉ chạy khi bạn bấm.
@@ -19,9 +19,13 @@ Các bước:
 13. Tab "Chi tiết & kết nối", khối "Lịch sử IP": xem 100 lần thử đăng gần nhất (giờ máy, tuyến, IP, quốc gia, kết quả); dòng màu cam là quốc gia khác lần trước. Khi IP đổi quốc gia so với lần đăng thành công trước, bài bị dời và khối này hiện nút "Chấp nhận quốc gia mới" (cũng có ở Hộp cần xử lý của S14); bấm nếu bạn chủ động đổi quốc gia, nếu không hãy sửa tuyến/VPN.
 
 Mẹo:
+- Phương án 2 dành cho YouTube/Facebook/TikTok: "Kết nối" mở Edge để bạn đăng nhập/xác minh, sau đó lưu cookie mã hoá trên máy và đóng Edge. Đây mới là phiên đã lưu, chưa xác nhận quyền đăng hay đồng bộ kênh. Adapter upload HTTP đang tích hợp; app chặn đăng tự động ở phương án này, không âm thầm dùng OAuth thay thế. Chọn lại phương án 1 để dùng luồng đăng hiện có.
+- "Ghi nhận luồng bản nháp": chọn phương án 2, đăng nhập trong Edge, tự tạo bản nháp và bấm "Hoàn tất ghi nhận". Request/response giới hạn dung lượng, lưu mã hoá, không tự đăng công khai hoặc phát lại request. "Dừng ghi nhận" huỷ lượt thao tác. Chỉ một trình duyệt đăng nhập/ghi nhận chạy mỗi lúc.
+- "Ngắt kết nối" ở phương án 2 xoá phiên web và dữ liệu ghi nhận trên máy; không thu hồi phiên tại nền tảng. Muốn thu hồi từ xa, dùng mục Bảo mật của nền tảng.
+- "Kiểm tra phiên HTTP" gửi một yêu cầu đọc qua đúng tuyến tài khoản, không mở Edge. HTTP 200 chỉ xác nhận đã nhận phản hồi, không chứng minh phiên có quyền đăng. Cookie/token và nội dung phản hồi không được hiện trong thông báo.
 - Quốc gia ở tuyến mạng, chính sách IP và hồ sơ thị trường chọn bằng dropdown có tìm kiếm theo tên/mã (ví dụ Việt Nam hoặc VN). Chọn "Không đặt quốc gia" để bỏ điều kiện; giá trị cũ ngoài danh mục vẫn được giữ.
 - "Chọn đang lọc" đánh dấu các tài khoản đang hiển thị; "Bỏ chọn" bỏ mọi dấu chọn. Dòng "Đã chọn" tính cả tài khoản đang bị bộ lọc ẩn; tạm dừng/tiếp tục/đổi tuyến áp dụng cho toàn bộ tài khoản đã đánh dấu.
-- Bảng Tổng quan có số bài hôm nay (kèm giới hạn riêng nếu đã đặt), lượt tiếp theo và tiến độ upload. Nút ▶ tiếp tục tài khoản, ↗ mở trình duyệt, ⋯ mở chi tiết. "Đăng nhập lại" kết nối OAuth cho dòng đang xem, không phải toàn bộ tài khoản đánh dấu.
+- Bảng Tổng quan có số bài hôm nay (kèm giới hạn riêng nếu đã đặt), lượt tiếp theo và tiến độ upload. Nút ▶ tiếp tục tài khoản, ↗ mở trình duyệt, ⋯ mở chi tiết. "Đăng nhập lại" dùng phương án đã lưu cho dòng đang xem, không phải toàn bộ tài khoản đánh dấu.
 - "Tài khoản cần xử lý" đếm tài khoản chưa kết nối, có cảnh báo tuyến/IP hoặc được đánh dấu cần xác minh. "Tất cả tài khoản" cho xem hàng đợi và nhật ký chung; bỏ chọn để xem riêng dòng tài khoản đang xem.
 - Trạng thái cửa sổ tự cập nhật mỗi 15 giây khi ở tab trình duyệt; có thể bấm "Cập nhật trạng thái" ngay. App chỉ theo dõi cửa sổ mở trong phiên app hiện tại; sau khi khởi động lại app, hãy đóng các cửa sổ profile cũ rồi mở lại từ đây nếu cần xếp lưới.
 - Nhiều cửa sổ trên cùng tài khoản đều được xếp. Nếu không đủ chỗ, chọn ít tài khoản hơn hoặc đổi số cột.

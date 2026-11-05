@@ -14,7 +14,7 @@ Mẹo:
 - Chuột phải vào một dòng trong "Tác vụ của màn này" để sao chép tên / liên kết, thông báo / lỗi đầy đủ hoặc toàn bộ thông tin tác vụ.
 - "Xem thông tin" đọc tiêu đề, thời lượng, định dạng của liên kết đầu tiên mà không tải. Nếu liên kết là playlist/series/danh sách tập, app liệt kê các mục: tích chọn từng mục (hoặc "Chọn tất cả") rồi "Tải mục đã chọn" (mỗi mục một tác vụ).
 - Bộ lọc áp dụng cho mục đã lấy: tối đa 200 mục đầu của danh sách và 20 kết quả tìm kiếm đầu. Video thiếu ngày đăng không khớp khoảng ngày; mục thiếu lượt xem được xếp cuối khi chọn "Phổ biến nhất". "Tải xuống" với bộ lọc cũng chọn các mục khớp trước khi đưa vào hàng đợi.
-- Thẻ nền tảng chỉ là gợi ý; tải vẫn qua yt-dlp theo link. Ô "Tìm theo từ khoá" chỉ hiện với YouTube và Bilibili (20 kết quả đầu, có thumbnail); chọn kết quả rồi "Tải mục đã chọn".
+- Thẻ nền tảng gợi ý định dạng link; app chọn bộ tải theo link. Ô "Tìm theo từ khoá" chỉ hiện với YouTube và Bilibili (20 kết quả đầu, có thumbnail); chọn kết quả rồi "Tải mục đã chọn".
 - Excel/CSV đọc .xlsx/.csv/.txt (không hỗ trợ .xls: lưu lại thành .xlsx). "Lưu Excel mẫu…" tạo file mẫu.
 - Định dạng: Best, 4K, 1080p, 720p, 480p, chỉ âm thanh (MP3 320k), video không tiếng.
 - "Không watermark (khi nguồn hỗ trợ)" áp dụng cho mọi nền tảng: bỏ định dạng được nguồn đánh dấu có watermark, giữ lựa chọn chất lượng. TikTok ở chất lượng Best có thêm nguồn sạch dự phòng. Không xoá logo đã gắn vào hình; nguồn không cung cấp thông tin watermark vẫn có thể chứa logo. Chỉ âm thanh không cần bộ lọc này.
@@ -24,5 +24,7 @@ Lưu ý / lỗi thường gặp:
 - Nội dung cần đăng nhập: nhập cookie ở Cài đặt > Nền tảng. Proxy/VPN lấy từ Cài đặt > Mạng.
 - "Xoá file đã chọn khỏi ổ đĩa" chỉ xoá được trong thư mục tải hoặc thư mục xuất.
 - Xoá một hoặc nhiều file đều cần xác nhận và không thể hoàn tác. File xoá lỗi vẫn nằm trong danh sách để thử lại. Sao chép nhiều đường dẫn sẽ đặt mỗi đường dẫn trên một dòng.
-- Hongguo, ReelShort, Plex: thẻ chỉ để hiển thị, đang phát triển, chưa tải được.
+- Hongguo: dán link hongguoduanju.com/detail?series_id=… hoặc /player/…; Xem thông tin tìm tập có video công khai (kiểm tra tối đa 20 liên kết tập). Tập chỉ mở trong ứng dụng chưa hỗ trợ.
+- ReelShort: dán link /movie/… rồi Xem thông tin và Tải mục đã chọn, hoặc tải trực tiếp link /episodes/… công khai. Không tải tập khóa/trả phí.
+- Plex: chọn thẻ Plex, nhập địa chỉ gốc Plex Media Server rồi Lưu server Plex. Nhập token ở Cài đặt > Nền tảng > Plex. Dán link chi tiết Plex Web hoặc địa chỉ server/library/metadata/ID; tải phim/tập một file trong thư viện cá nhân có quyền truy cập. Với thư mục/mùa phim, mở liên kết của thư mục đó để liệt kê tiếp. Không hỗ trợ phim của dịch vụ plex.tv.
 - Kuaishou: yt-dlp có thể chưa hỗ trợ đủ; Mango TV chỉ tải được nội dung xem miễn phí. App không vượt đăng nhập, trả phí hay DRM.

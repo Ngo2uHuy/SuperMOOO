@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using SuperMOOO.Infrastructure.Network;
@@ -15,7 +15,7 @@ public sealed class DownloadException(string message) : Exception(message);
 public sealed record StreamSource(string? Title, string VideoUrl, string? AudioUrl, IReadOnlyDictionary<string, string> Headers)
 {
     /// <summary>CDN đòi cookie (TikTok) mà LibVLC không gửi được cookie tuỳ ý, nên phải tải về rồi phát file cục bộ.</summary>
-    public bool NeedsCookie => AudioUrl is null && Headers.ContainsKey("Cookie");
+    public bool NeedsCookie => AudioUrl is null && (Headers.ContainsKey("Cookie") || Headers.ContainsKey("X-Plex-Token"));
 }
 
 /// <summary>
@@ -25,8 +25,16 @@ public sealed record StreamSource(string? Title, string VideoUrl, string? AudioU
 [Service(As = [typeof(IDownloader)])]
 public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner runner, INetworkRouter router,
     PlatformSessionService sessions, IHttpClientProvider http, AppPaths paths, BilibiliFallback bilibili, ILogger<YtDlpDownloader> log,
-    MachineRouteLock routeLock) : IDownloader
+    MachineRouteLock routeLock, PlexSource plex, ReelShortSource reelshort, HongguoSource hongguo) : IDownloader
 {
+    private async Task<ResolvedPlatformVideo?> ResolvePlatformAsync(string url, CancellationToken ct)
+    {
+        if (PlexSource.Handles(url)) return await plex.ResolveAsync(url, ct);
+        if (ReelShortSource.Handles(url)) return await reelshort.ResolveAsync(url, ct);
+        if (HongguoSource.Handles(url)) return await hongguo.ResolveAsync(url, ct);
+        return null;
+    }
+
     internal const string FilePrefix = "AIVS_FILE:";
     internal const string InfoPrefix = "AIVS_INFO:";
     private const string InfoFields = "%(.{id,title,uploader,channel,duration,thumbnail,webpage_url,view_count})j";
@@ -37,6 +45,7 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
     public async Task<RemoteMediaInfo> GetInfoAsync(string url, CancellationToken ct)
     {
         url = RequireUrl(url);
+        if (await ResolvePlatformAsync(url, ct) is { } source) return source.Info;
         var args = new List<string> { "--dump-single-json", "--no-playlist", "--playlist-items", "1", "--no-warnings", "--skip-download" };
         var headers = await HeadersFor(url, ct);
         args.AddRange(CommonArguments(router.ProxyUriForTools(), FfmpegDirectory(), headers));
@@ -60,6 +69,7 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
     public async Task<StreamSource> ResolveStreamAsync(string url, CancellationToken ct)
     {
         url = RequireUrl(url);
+        if (await ResolvePlatformAsync(url, ct) is { } source) return new(source.Info.Title, source.MediaUrl, null, source.Headers);
         var args = new List<string> { "--dump-json", "--no-playlist", "--playlist-items", "1", "--no-warnings", "--skip-download" };
         var headers = await HeadersFor(url, ct);
         args.AddRange(CommonArguments(router.ProxyUriForTools(), FfmpegDirectory(), headers));
@@ -91,7 +101,8 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
             using var link = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
             using var request = new HttpRequestMessage(HttpMethod.Get, stream.VideoUrl);
             foreach (var (name, value) in stream.Headers) request.Headers.TryAddWithoutValidation(name, value);
-            using var response = await http.Get("download").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, link.Token);
+            using var privateClient = stream.Headers.ContainsKey("X-Plex-Token") ? plex.CreateClient() : null;
+            using var response = await (privateClient ?? http.Get("download")).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, link.Token);
             if (!response.IsSuccessStatusCode)
                 throw new DownloadException($"Máy chủ video từ chối luồng xem trước (HTTP {(int)response.StatusCode}); thử lại hoặc thêm Cookie ở Cài đặt > Nền tảng.");
 
@@ -140,8 +151,16 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         var work = Directory.CreateDirectory(Path.Combine(paths.CacheDir("dl-tmp"), Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            var headers = await HeadersFor(url, ct, request.CookiePlatform);
-            var args = BuildDownloadArguments(request with { Url = url }, work, router.ProxyUriForTools(), FfmpegDirectory(), headers);
+            if (PlexSource.Handles(url))
+            {
+                var (file, plexInfo) = await plex.DownloadAsync(request with { Url = url }, work, progress, ct);
+                var moved = MoveUnique(file, request.OutputFolder);
+                progress?.Report(new ProgressInfo(1, "Hoàn tất"));
+                return new DownloadResult(moved, new FileInfo(moved).Length, plexInfo);
+            }
+            var resolved = await ResolvePlatformAsync(url, ct);
+            var headers = resolved?.Headers ?? await HeadersFor(url, ct, request.CookiePlatform);
+            var args = BuildDownloadArguments(request with { Url = resolved?.MediaUrl ?? url }, work, router.ProxyUriForTools(), FfmpegDirectory(), headers);
             var sink = new LineSink(progress);
             ProcessResult result;
             await using (await SharedAsync(headers, ct)) result = await runner.RunAsync(new ProcessSpec(tools.Resolve(ToolKind.YtDlp), args), sink, ct);
@@ -160,8 +179,8 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
 
             var final = MoveUnique(produced, request.OutputFolder);
             progress?.Report(new ProgressInfo(1, "Hoàn tất"));
-            var info = sink.Json is { } json ? ParseInfo(url, json) : new RemoteMediaInfo(url, PlatformDetector.Detect(url) ?? "other",
-                null, Path.GetFileNameWithoutExtension(final), null, null, null, new Dictionary<string, string>());
+            var info = resolved?.Info ?? (sink.Json is { } json ? ParseInfo(url, json) : new RemoteMediaInfo(url, PlatformDetector.Detect(url) ?? "other",
+                null, Path.GetFileNameWithoutExtension(final), null, null, null, new Dictionary<string, string>()));
             return new DownloadResult(final, new FileInfo(final).Length, info);
         }
         finally

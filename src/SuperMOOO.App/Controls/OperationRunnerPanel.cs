@@ -159,9 +159,7 @@ public sealed class OperationRunnerPanel : UserControl
         picker.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding(nameof(OperationRunnerViewModel.Selected)) { Mode = BindingMode.TwoWay });
         _run.SetBinding(System.Windows.Controls.Primitives.ButtonBase.CommandProperty, new Binding(nameof(OperationRunnerViewModel.RunCommand)));
 
-        var formFooter = new StackPanel { Children = { _run } };
-        DockPanel.SetDock(formFooter, Dock.Bottom);
-        var formBody = new DockPanel { Children = { formFooter, _form } };
+        var formBody = new StackPanel { Children = { _form, _run } };
 
         var categoryPicker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
         categoryPicker.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(OperationRunnerViewModel.Groups)));
@@ -171,10 +169,13 @@ public sealed class OperationRunnerPanel : UserControl
         var pickers = new StackPanel { Children = { categoryField, new Field { Header = "Tác vụ", Content = picker } } };
         pickers.SetBinding(IsEnabledProperty, new Binding(nameof(OperationRunnerViewModel.CanSelect)));
         var pick = Cards.Section("Chọn tác vụ", pickers);
-        DockPanel.SetDock(pick, Dock.Top);
         var status = new JobStatusBar { Maximum = 1 };
-        DockPanel.SetDock(status, Dock.Bottom);
-        var settings = new DockPanel { Children = { pick, status, Cards.Section("Thiết lập", formBody, fill: true) } };
+        var settings = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Content = new StackPanel { Children = { pick, Cards.Section("Thiết lập", formBody), status } }
+        };
 
         Content = new SplitView { Primary = settings, Secondary = Cards.Section("Kết quả", grid, fill: true, gap: false), PrimaryRatio = 0.7 };
     }

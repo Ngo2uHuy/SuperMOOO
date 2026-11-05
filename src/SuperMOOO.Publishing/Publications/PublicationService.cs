@@ -200,6 +200,11 @@ public sealed class PublicationService(
         var connection = destination is null ? null : await connections.GetAsync(destination.ConnectionId, ct);
         if (detail is null || video is null) { errors.Add($"{label}: không tìm thấy nội dung hoặc file media."); return null; }
         if (destination is null || connection is null) { errors.Add($"{label}: không tìm thấy kênh đích."); return null; }
+        if (mode != PublishMode.Draft && await ConnectionModes.GetAsync(settings, connection.Id, ct) == ConnectionModes.WebSession)
+        {
+            errors.Add($"{label}: {ConnectionModes.WebUploadPending}");
+            return null;
+        }
         label = $"\"{Short(detail.Item.Title)}\" → \"{destination.Title}\"";
         if (destination.RemovedUtc is not null || !destination.Enabled) { errors.Add($"{label}: kênh không còn khả dụng (đồng bộ lại kênh)."); return null; }
         if (!Enum.TryParse<PublishPrivacy>(item.Privacy, true, out var privacy) || !Enum.IsDefined(privacy))

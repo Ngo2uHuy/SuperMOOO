@@ -37,6 +37,14 @@
 
         <ui:Card Style="{StaticResource Section}">
           <StackPanel>
+            <TextBlock Style="{StaticResource CardTitle}" Text="VPN / Proxy cho kết nối mạng" />
+            <TextBlock Text="Chọn và quản lý kết nối VPN / Proxy trong mục Mạng." TextWrapping="Wrap" Margin="0,0,0,12" />
+            <ui:Button Content="Chọn VPN / Proxy" Icon="{ui:SymbolIcon Shield24}" Click="OnOpenNetwork" Appearance="Primary" HorizontalAlignment="Left" />
+          </StackPanel>
+        </ui:Card>
+
+        <ui:Card Style="{StaticResource Section}">
+          <StackPanel>
             <TextBlock Style="{StaticResource CardTitle}" Text="Media host S3/R2 (cho Instagram)" />
             <TextBlock Style="{StaticResource Hint}" Text="{Binding MediaHostStatus}" TextWrapping="Wrap" Margin="0,0,0,8" />
             <Grid>

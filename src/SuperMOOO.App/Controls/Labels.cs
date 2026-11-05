@@ -77,6 +77,8 @@ public static class Labels
         ["tiktok"] = "TikTok", ["youtube"] = "YouTube", ["facebook"] = "Facebook", ["instagram"] = "Instagram", ["douyin"] = "Douyin",
         ["xiaohongshu"] = "Xiaohongshu", ["weibo"] = "Weibo", ["bilibili"] = "Bilibili", ["kuaishou"] = "Kuaishou",
         ["twitter"] = "Twitter", ["threads"] = "Threads", ["meta"] = "Meta (Facebook/Instagram)",
+        ["toutiao"] = "Toutiao / Xigua", ["mgtv"] = "Mango TV", ["acfun"] = "AcFun", ["hongguo"] = "Hongguo",
+        ["other"] = "Khác", ["reelshort"] = "ReelShort", ["plex"] = "Plex",
         ["native.vieneu"] = "VieNeu (chạy máy)", ["native.omnivoice"] = "OmniVoice (chạy máy)", ["native.supertonic"] = "Supertonic (chạy máy)",
         ["native.qwen3"] = "Qwen3-TTS (chạy máy)", ["native.cosyvoice3"] = "CosyVoice3 (chạy máy)", ["native.irodori"] = "Irodori (chạy máy)",
         ["native.chatterbox"] = "Chatterbox (chạy máy)", ["native.breeze"] = "Breeze TTS 2 (chạy máy)", ["edge"] = "Microsoft Edge",

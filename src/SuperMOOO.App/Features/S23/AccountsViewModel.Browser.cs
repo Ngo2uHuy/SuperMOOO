@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using SuperMOOO.Core.Publishing;
 using SuperMOOO.Infrastructure.Network;
 
 namespace SuperMOOO.App.Features.S23;
@@ -92,6 +93,8 @@ public sealed partial class AccountsViewModel
                 {
                     var connection = await _connections.GetAsync(account.Id, ct)
                         ?? throw new InvalidOperationException("Tài khoản không còn tồn tại.");
+                    if (await ConnectionModes.GetAsync(_publishSettings, account.Id, ct) == ConnectionModes.WebSession)
+                        throw new InvalidOperationException("Tài khoản dùng phiên web: mở từ Kết nối trong Chi tiết để dùng đúng cookie đã lưu. Chưa hỗ trợ mở hàng loạt phiên web.");
                     var policy = AccountIpPolicy.FromJson(connection.IpPolicyJson);
                     var url = string.IsNullOrWhiteSpace(connection.HomeUrl)
                         ? HomeUrls.GetValueOrDefault(connection.Platform.ToString(), "https://www.google.com") : connection.HomeUrl;

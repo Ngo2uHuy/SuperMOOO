@@ -1,0 +1,122 @@
+<UserControl x:Class="SuperMOOO.App.Features.S25.MusicStudioView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:c="clr-namespace:SuperMOOO.App.Controls"
+ xmlns:local="clr-namespace:SuperMOOO.App.Features.S25">
+ <DockPanel Margin="{StaticResource PagePadding}">
+  <c:ScreenHeader DockPanel.Dock="Top" Title="Nhạc AI &amp; Playlist" Description="Lên ý tưởng, tạo hoặc nhập nhạc, ghép playlist mượt và dựng video để đăng.">
+   <ui:Button Content="Lưu dự án" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" />
+  </c:ScreenHeader>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel>
+    <StackPanel IsEnabled="{Binding CanEdit}">
+     <ui:Card Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource CardTitle}" Text="1. Dự án playlist" />
+       <WrapPanel Margin="0,0,0,8">
+        <ui:Button Content="Dự án mới" Command="{Binding NewCommand}" Margin="0,0,8,8" />
+        <ui:Button Content="Mở dự án" Command="{Binding OpenCommand}" Margin="0,0,8,8" />
+        <ui:Button Content="Nhập nhạc" Command="{Binding ImportCommand}" Margin="0,0,8,8" />
+       </WrapPanel>
+       <TextBlock Text="{Binding ProjectPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+       <c:Field Header="Tên playlist"><ui:TextBox Text="{Binding Project.Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" /></c:Field>
+       <c:Field Header="Chủ đề, phong cách, cảm xúc"><ui:TextBox Text="{Binding Project.Theme, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" /></c:Field>
+       <c:Field Header="Mô tả playlist"><ui:TextBox Text="{Binding Project.Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" /></c:Field>
+       <c:LlmPicker DataContext="{Binding ScriptAi}" />
+       <WrapPanel Margin="0,8,0,0">
+        <TextBlock Text="Số bài cần thêm" VerticalAlignment="Center" Margin="0,0,8,8" />
+        <ui:TextBox Text="{Binding PlanCount}" Width="80" Margin="0,0,8,8" />
+        <ui:Button Content="Lập kế hoạch bằng AI" Command="{Binding PlanCommand}" Margin="0,0,8,8" />
+       </WrapPanel>
+       <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="AI thêm tên bài, prompt nhạc, lời và prompt ảnh. Dùng nhà cung cấp/model đã chọn; bạn có thể sửa trước khi tạo nhạc." />
+      </StackPanel>
+     </ui:Card>
+     <ui:Card Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource CardTitle}" Text="2. Bài nhạc trong playlist" />
+       <ListBox x:Name="TrackList" ItemsSource="{Binding Tracks}" SelectedItem="{Binding Selected}" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,12">
+        <ListBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,12,0" /><TextBlock Text="{Binding DurationSeconds, StringFormat={}{0:0.#} giây}" Opacity="0.7" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+       </ListBox>
+       <WrapPanel>
+        <ui:Button Content="Thêm bài" Command="{Binding AddTrackCommand}" Margin="0,0,8,8" />
+        <ui:Button Content="Bỏ khỏi playlist" Command="{Binding RemoveTrackCommand}" Margin="0,0,8,8" />
+        <ui:Button Content="Lên" Command="{Binding MoveTrackCommand}" CommandParameter="up" Margin="0,0,8,8" />
+        <ui:Button Content="Xuống" Command="{Binding MoveTrackCommand}" CommandParameter="down" Margin="0,0,8,8" />
+        <ui:Button Content="Nghe bài chọn" Command="{Binding PlayTrackCommand}" Margin="0,0,8,8" />
+       </WrapPanel>
+       <StackPanel DataContext="{Binding Selected}">
+        <c:Field Header="Tên bài"><ui:TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" LostFocus="TrackTitleChanged" /></c:Field>
+        <c:Field Header="Nhà cung cấp nhạc"><ComboBox ItemsSource="{x:Static local:MusicStudioViewModel.Providers}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ProviderId}" /></c:Field>
+        <c:Field Header="Mô tả nhạc (prompt)"><ui:TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" /></c:Field>
+        <CheckBox Content="Nhạc không lời" IsChecked="{Binding Instrumental}" Margin="0,0,0,12" />
+        <c:Field Header="Lời nhạc" Hint="ACE-Step hỗ trợ lời riêng. Với provider khác, mô tả yêu cầu trong prompt theo khả năng của provider."><ui:TextBox Text="{Binding Lyrics, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" /></c:Field>
+        <WrapPanel>
+         <c:Field Header="Thời lượng yêu cầu (giây)" Width="200" Margin="0,0,12,12"><ui:TextBox Text="{Binding RequestedDurationSeconds}" /></c:Field>
+         <c:Field Header="Model (trống = mặc định)" Width="240" Margin="0,0,12,12"><ui:TextBox Text="{Binding Model}" /></c:Field>
+         <c:Field Header="Seed (có thể bỏ trống)" Width="180" Margin="0,0,12,12"><ui:TextBox Text="{Binding Seed}" /></c:Field>
+        </WrapPanel>
+        <c:Field Header="Mức biến đổi nhạc tham chiếu" Hint="Stable Audio và ACE-Step hỗ trợ nhạc tham chiếu; Eleven Music không hỗ trợ ở tích hợp hiện tại."><Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding Strength}" /></c:Field>
+        <TextBlock Text="{Binding SourceAudioPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+       </StackPanel>
+       <WrapPanel Margin="0,8,0,12"><ui:Button Content="Chọn nhạc tham chiếu" Command="{Binding PickReferenceCommand}" Margin="0,0,8,0" /><ui:Button Content="Bỏ tham chiếu" Command="{Binding ClearReferenceCommand}" /></WrapPanel>
+       <c:Field Header="Prompt ảnh nền của bài"><ui:TextBox Text="{Binding Selected.ImagePrompt, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="65" /></c:Field>
+       <TextBlock Text="{Binding Selected.ImagePath}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+       <ui:Button Content="Chọn ảnh có sẵn" Command="{Binding PickImageCommand}" HorizontalAlignment="Left" />
+       <TextBlock Text="{Binding Selected.LicenseNote}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" />
+      </StackPanel>
+     </ui:Card>
+     <ui:Card Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource CardTitle}" Text="3. Tạo nhạc và ảnh" />
+       <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12" Text="Chỉ gửi yêu cầu khi bấm tạo. Provider online có thể tính phí theo tài khoản. API key nhập ở S16 → API key. Kiểm tra quyền thương mại trước khi đăng. Các bài không đổi được dùng lại từ cache." />
+       <c:Field Header="Nhà cung cấp ảnh"><ComboBox ItemsSource="{Binding ImageProviders}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ImageProvider}" /></c:Field>
+       <WrapPanel><ui:Button Content="Tạo nhạc playlist" Command="{Binding GenerateMusicCommand}" Appearance="Primary" Margin="0,0,8,8" /><ui:Button Content="Tạo ảnh nền playlist" Command="{Binding GenerateImagesCommand}" Margin="0,0,8,8" /><ui:Button Content="Kiểm tra provider bài chọn" Command="{Binding CheckProviderCommand}" Margin="0,0,8,8" /></WrapPanel>
+       <Expander Header="ACE-Step trên máy cá nhân" Margin="0,8,0,0"><StackPanel Margin="0,8,0,0"><c:Field Header="URL API server"><ui:TextBox Text="{Binding AceStepUrl, UpdateSourceTrigger=PropertyChanged}" /></c:Field><ui:Button Content="Lưu URL ACE-Step" Command="{Binding SaveAceSettingsCommand}" HorizontalAlignment="Left" /><TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Cần khởi động server ACE-Step riêng; app không tải model hoặc khởi động server này tự động." Margin="0,8,0,0" /></StackPanel></Expander>
+      </StackPanel>
+     </ui:Card>
+     <ui:Card Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource CardTitle}" Text="Suno — tài khoản chính thức" />
+       <TextBlock Text="{Binding SunoStatus}" Margin="0,0,0,8" />
+       <WrapPanel><ui:Button Content="Kết nối Suno" Command="{Binding ConnectSunoCommand}" Margin="0,0,8,8" /><ui:Button Content="Tải công cụ Suno" Command="{Binding LoadSunoToolsCommand}" Margin="0,0,8,8" /><ui:Button Content="Ngắt kết nối" Command="{Binding DisconnectSunoCommand}" Margin="0,0,8,8" /></WrapPanel>
+       <ComboBox ItemsSource="{Binding SunoTools}" SelectedItem="{Binding SunoTool}" DisplayMemberPath="Title" Margin="0,0,0,8" />
+       <TextBlock Text="{Binding SunoTool.Description}" TextWrapping="Wrap" Style="{StaticResource Hint}" Margin="0,0,0,8" />
+       <StackPanel x:Name="SunoFields" />
+       <ui:Button Content="Thực hiện công cụ đã chọn" Command="{Binding RunSunoToolCommand}" HorizontalAlignment="Left" Margin="0,8,0,8" />
+       <TextBlock Text="{Binding SunoResult}" TextWrapping="Wrap" Margin="0,0,0,8" />
+       <c:Field Header="Audio do Suno trả về"><ComboBox ItemsSource="{Binding SunoAudioUrls}" SelectedItem="{Binding SunoAudioUrl}" /></c:Field>
+       <ui:Button Content="Nhập audio Suno vào playlist" Command="{Binding ImportSunoAudioCommand}" HorizontalAlignment="Left" />
+       <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Công cụ và biểu mẫu lấy trực tiếp từ Suno theo quyền tài khoản. Nếu tác vụ trả mã bài trước, dùng công cụ tra cứu của Suno để lấy audio; hoặc tải file từ thư viện Suno rồi bấm Nhập nhạc." />
+      </StackPanel>
+     </ui:Card>
+     <ui:Card Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource CardTitle}" Text="4. Ghép nhạc và dựng video" />
+       <c:Field Header="Chuyển bài mượt (crossfade)" Hint="Chồng cuối bài trước với đầu bài sau; 0 = nối thẳng. Không tự đồng bộ BPM/nhịp."><StackPanel><Slider Minimum="0" Maximum="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Value="{Binding Project.Render.CrossfadeSeconds}" /><TextBlock Text="{Binding Project.Render.CrossfadeSeconds, StringFormat={}{0:0.#} giây}" /></StackPanel></c:Field>
+       <c:Field Header="Âm lượng chuẩn (LUFS)" Hint="Mỗi bài được chuẩn hoá loudness và giới hạn đỉnh để giảm chênh lệch âm lượng khi nối."><StackPanel><Slider Minimum="-30" Maximum="-9" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Project.Render.TargetLufs}" /><TextBlock Text="{Binding Project.Render.TargetLufs, StringFormat={}{0:0} LUFS}" /></StackPanel></c:Field>
+       <c:Field Header="Chiều cao video (16:9)"><ComboBox ItemsSource="{x:Static local:MusicStudioViewModel.Heights}" SelectedItem="{Binding Project.Render.Height}" /></c:Field>
+       <WrapPanel><CheckBox Content="Chỉ ghép audio (không cần ảnh)" IsChecked="{Binding Project.Render.AudioOnly}" Margin="0,0,16,12" /><CheckBox Content="Ảnh di chuyển chậm" IsChecked="{Binding Project.Render.SlowPan}" Margin="0,0,16,12" /><CheckBox Content="Hiện sóng âm" IsChecked="{Binding Project.Render.Waveform}" Margin="0,0,16,12" /><CheckBox Content="Hiện tên bài" IsChecked="{Binding Project.Render.ShowTitle}" Margin="0,0,16,12" /><CheckBox Content="Xuất thêm video từng bài" IsChecked="{Binding Project.Render.ExportIndividualVideos}" Margin="0,0,16,12" /></WrapPanel>
+       <WrapPanel><ui:Button Content="Dựng playlist" Command="{Binding RenderCommand}" Appearance="Primary" Margin="0,0,8,8" /><ui:Button Content="Phát kết quả" Command="{Binding PlayOutputCommand}" Margin="0,0,8,8" /><ui:Button Content="Mở thư mục kết quả" Command="{Binding OpenOutputCommand}" Margin="0,0,8,8" /></WrapPanel>
+       <TextBlock Text="{Binding Project.OutputVideoPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" /><TextBlock Text="{Binding Project.OutputAudioPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+       <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Kết quả là lần dựng gần nhất. Sau khi chỉnh bài hoặc cấu hình, dựng lại trước khi xếp lịch đăng." Margin="0,8,0,0" />
+      </StackPanel>
+     </ui:Card>
+     <ui:Card Style="{StaticResource Section}">
+      <StackPanel>
+       <TextBlock Style="{StaticResource CardTitle}" Text="5. Lịch đăng playlist" />
+       <c:DestinationPicker DataContext="{Binding Destinations}" />
+       <c:Field Header="Chế độ"><ComboBox ItemsSource="{x:Static local:MusicStudioViewModel.DeliveryModesList}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Delivery.Mode}" /></c:Field>
+       <c:Field Header="Quyền riêng tư"><ComboBox ItemsSource="{x:Static local:MusicStudioViewModel.Privacies}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Delivery.Privacy}" /></c:Field>
+       <c:Field Header="Tiêu đề đăng (trống = tên playlist)"><ui:TextBox Text="{Binding Delivery.Title}" MaxLength="100" /></c:Field>
+       <c:Field Header="Mô tả đăng (trống = mô tả playlist và mốc bài)"><ui:TextBox Text="{Binding Delivery.Caption}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxLength="5000" /></c:Field>
+       <WrapPanel><c:Field Header="Chờ trước khi đăng (phút)" Width="210" Margin="0,0,12,12"><ui:TextBox Text="{Binding Delivery.DelayMinutes}" /></c:Field><c:Field Header="Cách giữa các kênh (phút)" Width="210" Margin="0,0,12,12"><ui:TextBox Text="{Binding Delivery.SpacingMinutes}" /></c:Field><c:Field Header="Tối đa mỗi ngày" Width="180" Margin="0,0,12,12"><ui:TextBox Text="{Binding Delivery.DailyLimit}" /></c:Field></WrapPanel>
+       <ui:Button Content="Xếp lịch đăng playlist" Command="{Binding ScheduleCommand}" HorizontalAlignment="Left" />
+      </StackPanel>
+     </ui:Card>
+    </StackPanel>
+    <c:JobStatusBar />
+    <c:ScreenJobsPanel x:Name="ScreenJobs" />
+    <ui:Card Style="{StaticResource Section}"><StackPanel><TextBlock Text="Nghe / xem trước" Style="{StaticResource CardTitle}" /><ContentControl x:Name="PreviewHost" Height="350" /></StackPanel></ui:Card>
+   </StackPanel>
+  </ScrollViewer>
+ </DockPanel>
+</UserControl>

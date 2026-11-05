@@ -12,12 +12,14 @@ public partial class MonitorView : UserControl, IAsyncScreen
 {
     private Task _load = Task.CompletedTask;
 
-    public MonitorView(MonitorViewModel viewModel, OperationRunnerPanel listening, ScreenJobsViewModel jobs, TrendsView trends)
+    public MonitorView(MonitorViewModel viewModel, OperationRunnerPanel listening, ScreenJobsViewModel jobs, TrendsView trends, KeywordAnalysisView keywords, MusicChartsView musicCharts)
     {
         InitializeComponent();
         ScreenJobs.Attach(jobs, JobOwner.Screen("S11"), JobTypes.WatchCheck);
         DataContext = viewModel;
         Tabs.Items.Insert(1, new TabItem { Header = "Xu hướng", Content = trends });
+        Tabs.Items.Insert(2, new TabItem { Header = "Phân tích từ khóa", Content = keywords });
+        Tabs.Items.Insert(3, new TabItem { Header = "Bảng xếp hạng nhạc", Content = musicCharts });
         trends.ViewModel.WatchAdded += async (_, _) => await viewModel.RefreshWatchAsync();
         listening.Initialize(OperationGroup.Monitor, "social_listening.get_youtube_channel_details_endpoint");
         listening.ShowRunButton = true;

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using SuperMOOO.Social.Crawlers;
+using SuperMOOO.Social.Platforms;
 using SuperMOOO.Workflows.Auto;
 
 namespace SuperMOOO.Workflows.AutoReup;
@@ -47,19 +48,30 @@ public sealed class ReupDestinationOptions
 /// <summary>Cấu hình một luồng Auto Reup: trang nguồn → lọc → xử lý video → đưa sang lịch đăng.</summary>
 public sealed partial class ReupRuleConfig
 {
-    public static readonly IReadOnlyList<string> SourcePlatforms = ["tiktok", "youtube", "facebook", "instagram"];
+    public static readonly IReadOnlyList<string> SourcePlatforms =
+        [.. PlatformRegistry.All.Where(p => p.Domains.Count > 0).Select(p => p.Id), "toutiao", "mgtv", "acfun", "hongguo", "other", "reelshort", "plex"];
     public static readonly IReadOnlyList<string> TemplateFields = ["title", "url", "author", "id", "platform", "hashtags"];
 
-    private static readonly Dictionary<string, string[]> Domains = new()
+    public static bool CanScanSource(string platform) => platform != "douyin" && PlatformRegistry.Find(platform)?.Supports.Contains(CrawlKind.Channel) == true;
+
+    public static string SourceHint(string platform) => CanScanSource(platform)
+        ? "Dùng URL trang cá nhân/kênh đầy đủ. Nếu nguồn yêu cầu đăng nhập, cấu hình phiên ở Cài đặt > Nền tảng."
+        : "Nền tảng này có trong danh sách tải/cấu hình nhưng chưa hỗ trợ quét kênh định kỳ cho Auto Reup. Chưa thể lưu luồng; xem khả năng tải liên kết riêng ở màn Tải video.";
+
+    public static string SourceExample(string platform) => platform switch
     {
-        ["tiktok"] = ["tiktok.com"], ["youtube"] = ["youtube.com"], ["facebook"] = ["facebook.com"], ["instagram"] = ["instagram.com"]
+        "tiktok" => "https://www.tiktok.com/@ten-kenh", "youtube" => "https://www.youtube.com/@ten-kenh",
+        "facebook" => "https://www.facebook.com/ten-trang", "instagram" => "https://www.instagram.com/ten-tai-khoan",
+        "douyin" => "https://www.douyin.com/user/sec_uid", "xiaohongshu" => "https://www.xiaohongshu.com/user/profile/id",
+        "weibo" => "https://weibo.com/u/1234567890", "bilibili" => "https://space.bilibili.com/123456",
+        _ => "Chưa hỗ trợ quét kênh định kỳ"
     };
 
     [GeneratedRegex(@"\{(?<field>[^{}]*)\}")]
     private static partial Regex Placeholder();
 
     [Required(ErrorMessage = "Nhập tên luồng."), StringLength(100)] public string Name { get; set; } = "";
-    [RegularExpression("tiktok|youtube|facebook|instagram", ErrorMessage = "Nền tảng nguồn không hỗ trợ.")] public string SourcePlatform { get; set; } = "tiktok";
+    [Required(ErrorMessage = "Chọn nền tảng nguồn.")] public string SourcePlatform { get; set; } = "tiktok";
     [Required(ErrorMessage = "Nhập liên kết kênh/nguồn."), StringLength(2000)] public string SourceUrl { get; set; } = "";
     /// <summary>Id kênh/trang đích (pub_destinations).</summary>
     public List<string> DestinationIds { get; set; } = [];
@@ -164,15 +176,27 @@ public sealed partial class ReupRuleConfig
     /// <summary>Chuẩn hoá URL trang cá nhân/kênh theo nền tảng; từ chối URL video lẻ, có user:pass hoặc sai tên miền.</summary>
     public static string NormalizeProfile(string platform, string value)
     {
+        if (!SourcePlatforms.Contains(platform) || !CanScanSource(platform)) throw new ArgumentException(SourceHint(platform));
+        var domains = PlatformRegistry.Get(platform).Domains;
+        if (platform is "tiktok" or "youtube" or "facebook" or "instagram") domains = domains.Take(1).ToArray();
         value = value.Trim();
         if (platform == "tiktok" && !value.StartsWith("http", StringComparison.OrdinalIgnoreCase)) value = "https://www.tiktok.com/@" + value.TrimStart('@');
-        if (!Domains.TryGetValue(platform, out var domains) || !Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
             || uri.UserInfo.Length > 0 || !uri.IsDefaultPort)
             throw new ArgumentException("Nhập URL trang cá nhân/kênh hợp lệ cho nền tảng đã chọn.");
         var host = uri.Host.ToLowerInvariant();
         if (!domains.Any(d => host == d || host.EndsWith("." + d, StringComparison.Ordinal))) throw new ArgumentException("URL không khớp nền tảng nguồn.");
 
         var path = uri.AbsolutePath.TrimEnd('/');
+        var validProfile = platform switch
+        {
+            "douyin" => Regex.IsMatch(path, @"^/user/[\w-]+$"),
+            "xiaohongshu" => Regex.IsMatch(path, @"^/user/profile/[0-9a-fA-F]+$"),
+            "weibo" => Regex.IsMatch(path, @"^/(u/)?\d+$"),
+            "bilibili" => host == "space.bilibili.com" && Regex.IsMatch(path, @"^/\d+(/video)?$"),
+            _ => true
+        };
+        if (!validProfile) throw new ArgumentException("Dùng URL trang cá nhân/kênh, ví dụ " + SourceExample(platform));
         if (path.Length == 0 || (platform == "tiktok" && !Regex.IsMatch(path, @"^/@[\w.-]+$")))
             throw new ArgumentException("Dùng URL trang cá nhân, ví dụ https://www.tiktok.com/@abc.");
         if ((platform == "youtube" && path is "/watch" or "/playlist") || (platform == "instagram" && (path.StartsWith("/p/") || path.StartsWith("/reel/"))))
@@ -185,7 +209,7 @@ public sealed partial class ReupRuleConfig
 public sealed record ReupVideo(string Key, string Url, string Title, string Author = "", double? Duration = null, long? PublishedAtMs = null,
     string? Thumbnail = null, string? JobId = null, string? OutputPath = null);
 
-/// <summary>Liệt kê video của trang nguồn qua crawler của S10 (YouTube/TikTok/Facebook/Instagram).</summary>
+/// <summary>Liệt kê video của trang nguồn qua crawler hỗ trợ quét kênh của S10.</summary>
 [Service]
 public sealed class ReupSourceLister(CrawlService crawl, YouTubeFeedClient feed, ILogger<ReupSourceLister> log)
 {
