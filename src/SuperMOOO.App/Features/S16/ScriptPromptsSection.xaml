@@ -1,0 +1,51 @@
+<UserControl x:Class="SuperMOOO.App.Features.S16.ScriptPromptsSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+  <DockPanel>
+    <Border DockPanel.Dock="Bottom" Padding="0,12,0,0">
+      <StackPanel Orientation="Horizontal">
+        <ui:Button Appearance="Primary" Content="Lưu cài đặt" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" />
+        <TextBlock Style="{StaticResource Hint}" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Margin="0,0,16,0">
+        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12" TextWrapping="Wrap"
+                   Text="Chỉ thị gửi cho AI khi sinh kịch bản. Sửa thẳng trong ô; {tên} là chỗ app điền giá trị. Mẫu thiếu phần bắt buộc (lời thoại, định dạng kết quả) thì app tự nối thêm khi chạy." />
+        <ui:Card Style="{StaticResource Section}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource CardTitle}" Text="Shorts (chọn đoạn hay)" />
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding ShortsHelp}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <TextBox Text="{Binding Shorts, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto" />
+            <ui:Button Content="Khôi phục mặc định" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding ResetCommand}" CommandParameter="Shorts" Margin="0,8,0,0" />
+          </StackPanel>
+        </ui:Card>
+        <ui:Card Style="{StaticResource Section}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource CardTitle}" Text="Review phim" />
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding ReviewHelp}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <TextBox Text="{Binding Review, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="180" VerticalScrollBarVisibility="Auto" />
+            <ui:Button Content="Khôi phục mặc định" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding ResetCommand}" CommandParameter="Review" Margin="0,8,0,0" />
+          </StackPanel>
+        </ui:Card>
+        <ui:Card Style="{StaticResource Section}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource CardTitle}" Text="Talkshow" />
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding TalkshowHelp}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <TextBox Text="{Binding Talkshow, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="220" VerticalScrollBarVisibility="Auto" />
+            <ui:Button Content="Khôi phục mặc định" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding ResetCommand}" CommandParameter="Talkshow" Margin="0,8,0,0" />
+          </StackPanel>
+        </ui:Card>
+        <ui:Card Style="{StaticResource Section}">
+          <StackPanel>
+            <TextBlock Style="{StaticResource CardTitle}" Text="Whiteboard (video vẽ tay)" />
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding WhiteboardHelp}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <TextBox Text="{Binding Whiteboard, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="260" VerticalScrollBarVisibility="Auto" />
+            <ui:Button Content="Khôi phục mặc định" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding ResetCommand}" CommandParameter="Whiteboard" Margin="0,8,0,0" />
+          </StackPanel>
+        </ui:Card>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

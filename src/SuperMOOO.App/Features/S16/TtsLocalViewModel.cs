@@ -143,7 +143,7 @@ public sealed partial class TtsLocalViewModel : ObservableObject
     {
         var s = _server.GetStatus();
         ServerStatus = s.ExeFound
-            ? $"audiocpp_server: {s.ExePath} · VieNeu: {(s.VieNeuInstalled ? "đã cài" : "chưa đủ")} · OmniVoice: {(s.OmniVoiceInstalled ? "đã cài" : "chưa đủ")} ({_server.DeviceLabel("omnivoice")}{(s.VulkanFailed ? ", Vulkan lỗi" : "")}) · Supertonic: {(s.SupertonicInstalled ? "đã cài" : "chưa cài")} · Server chính: {(s.Running ? "đang chạy" : "đang dừng")} · Server v0.9.2 CPU: {(s.SupertonicRunning ? "đang chạy" : "đang dừng")} · Server Vulkan: {(s.VulkanRunning ? "đang chạy" : "đang dừng")}"
+            ? $"audiocpp_server: {s.ExePath} · VieNeu: {(s.VieNeuInstalled ? "đã cài" : "chưa đủ")} · OmniVoice: {(s.OmniVoiceInstalled ? "đã cài" : "chưa đủ")} ({_server.DeviceLabel("omnivoice")}{(s.VulkanFailed ? ", Vulkan lỗi" : "")}) · Supertonic: {(s.SupertonicInstalled ? "đã cài" : "chưa cài")} · Server chính: {(s.Running ? "đang chạy" : "đang dừng")} · Server CPU: {(s.SupertonicRunning ? "đang chạy" : "đang dừng")} · Server Vulkan: {(s.VulkanRunning ? "đang chạy" : "đang dừng")}"
             : "Chưa tìm thấy audiocpp_server.exe (đặt ở tools\\native_tts hoặc tab Đường dẫn & công cụ).";
 
         // Theo cấu hình đã lưu: chọn ưu tiên 1 mới chỉ có hiệu lực sau khi bấm Lưu.

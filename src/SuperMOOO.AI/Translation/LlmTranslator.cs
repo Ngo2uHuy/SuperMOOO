@@ -19,6 +19,10 @@ public sealed class LlmTranslator(LlmProviderRegistry llm) : ITranslator
         if (target == "auto") throw new ArgumentException("Chọn ngôn ngữ đích cụ thể để dịch.");
         var system = $"Dịch phụ đề từ {LanguageCatalog.TextLanguage(options.SourceLanguage)} sang {LanguageCatalog.TextLanguage(target)}. " +
                      "Dùng chữ viết, chính tả và cách diễn đạt phù hợp vùng của mã ngôn ngữ đích. " +
+                     "Dịch thoát ý theo văn nói tự nhiên, không dịch từng chữ. " +
+                     // Audio đọc bản dịch phải khớp mốc phụ đề nên mỗi câu không được dài hơn bản gốc đáng kể.
+                     "Mỗi câu dịch phải đọc được trong thời lượng xấp xỉ câu gốc: giữ số âm tiết/độ dài đọc tương đương, rút gọn thay vì thêm ý. " +
+                     StyleGuide(target) +
                      $"Ngữ cảnh: {options.Context ?? "Tổng hợp"}. " +
                      "Trả đúng một JSON object dạng {\"translations\":[{\"id\":0,\"text\":\"bản dịch\"}]}. " +
                      "Giữ nguyên các id đầu vào, mỗi id đúng một lần. Không markdown, không giải thích.";
@@ -34,6 +38,14 @@ public sealed class LlmTranslator(LlmProviderRegistry llm) : ITranslator
 
         return result;
     }
+
+    private static string StyleGuide(string target) => target.Split('-')[0] switch
+    {
+        "es" => "Văn phong đích: tiếng Tây Ban Nha trung tính (dễ hiểu ở Mexico, Colombia và Tây Ban Nha), giật gân kiểu Reels. ",
+        "de" => "Văn phong đích: tiếng Đức giải trí, nhịp nhanh. ",
+        "ko" => "Văn phong đích: giới trẻ Hàn xem Shorts, đuôi câu 해요체 kịch tính, ngắn gọn. ",
+        _ => ""
+    };
 
     private async Task<string[]> TranslateBatchAsync(string system, List<(int id, string text)> items, CancellationToken ct)
     {

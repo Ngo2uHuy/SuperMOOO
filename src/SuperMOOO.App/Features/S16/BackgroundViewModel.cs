@@ -19,6 +19,9 @@ public sealed partial class BackgroundViewModel(ISettingsStore settings, Startup
     [ObservableProperty]
     public partial bool AutomationPaused { get; set; }
 
+    [ObservableProperty]
+    public partial bool NotifyLongJobs { get; set; } = true;
+
     public async Task LoadAsync()
     {
         _loading = true;
@@ -26,6 +29,7 @@ public sealed partial class BackgroundViewModel(ISettingsStore settings, Startup
         {
             RunInBackground = settings.Get<BackgroundSettings>("background").RunInBackground;
             StartWithWindows = startup.IsEnabled;
+            NotifyLongJobs = settings.Get<BackgroundSettings>("background").NotifyLongJobs;
             AutomationPaused = await publish.GetAsync(SettingKeys.AutomationPaused, CancellationToken.None) == "true";
         }
         finally
@@ -45,6 +49,13 @@ public sealed partial class BackgroundViewModel(ISettingsStore settings, Startup
     {
         startup.SetEnabled(value);
         return Task.CompletedTask;
+    });
+
+    partial void OnNotifyLongJobsChanged(bool value) => Apply(async () =>
+    {
+        var state = settings.Get<BackgroundSettings>("background");
+        state.NotifyLongJobs = value;
+        await settings.SetAsync("background", state);
     });
 
     partial void OnAutomationPausedChanged(bool value) =>

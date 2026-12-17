@@ -67,10 +67,40 @@ public sealed partial class InstagramCrawler(IYtDlpMetadata ytdlp, CrawlHttp htt
             if (maxId is null) break;
         }
 
+        var contentType = request.Filters?.GetValueOrDefault("content_type") ?? "all";
+        if (contentType is "stories" or "all" && userId is not null)
+        {
+            try
+            {
+                var storyData = await GetAsync($"https://www.instagram.com/api/v1/feed/reels_media/?user_ids={userId}", headers, ct);
+                var storyReels = JsonX.At(storyData, "reels", userId, "items") as JsonArray;
+                if (storyReels is not null)
+                {
+                    foreach (var sNode in storyReels.OfType<JsonObject>())
+                    {
+                        var sCode = JsonX.Str(sNode, "code") ?? JsonX.Str(sNode, "id");
+                        if (sCode is null) continue;
+                        var dur = JsonX.Double(sNode, "video_duration");
+                        var taken = JsonX.Long(sNode, "taken_at");
+                        var storyUrl = $"https://www.instagram.com/stories/{user}/{sCode}/";
+                        items.Add(new ContentItem("instagram", "story", sCode, $"Story - {user}", AuthorName: ownerName,
+                            Url: storyUrl, ThumbnailUrl: JsonX.Str(JsonX.Objects(sNode, "image_versions2", "candidates").FirstOrDefault(), "url"),
+                            Content: $"Story - {user}", PublishedAt: JsonX.FromUnixSeconds(taken), Duration: dur > 0 ? TimeSpan.FromSeconds(dur.Value) : null));
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Story có thể chưa đăng: không làm hỏng lần quét
+            }
+        }
+
+        if (contentType == "stories") items = items.Where(x => x.Kind == "story").ToList();
+
         var ownerItem = new ContentItem("instagram", "profile", userId ?? user, ownerName, userId, ownerName, $"https://www.instagram.com/{user}/",
             ViewCount: JsonX.Long(owner, "edge_followed_by", "count"));
         var videos = items.GroupBy(x => x.ExternalId).Select(g => g.First()).Take(request.MaxItems).ToList();
-        if (videos.Count == 0) throw new ProviderException("instagram", ProviderErrorKind.BadResponse, "Hồ sơ không có video/reel nào trong các bài gần nhất.");
+        if (videos.Count == 0) throw new ProviderException("instagram", ProviderErrorKind.BadResponse, contentType == "stories" ? "Hồ sơ hiện không có Story nào đang hoạt động." : "Hồ sơ không có video/reel nào trong các bài gần nhất.");
         return new CrawlResult("instagram", request.Kind, ownerItem, videos);
     }
 

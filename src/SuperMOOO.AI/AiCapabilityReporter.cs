@@ -24,15 +24,15 @@ public sealed class AiCapabilityReporter(ApiKeyPool keys, NativeTtsServerManager
         items.Add(new CapabilityItem("TTS local: VieNeu", status.VieNeuInstalled, status.VieNeuInstalled ? null : "Thiếu model/giọng/phát âm"));
         items.Add(new CapabilityItem("TTS local: OmniVoice", status.OmniVoiceInstalled, status.OmniVoiceInstalled ? null : "Thiếu model"));
         items.Add(new CapabilityItem("TTS local: Supertonic (tuỳ chọn)", status.SupertonicInstalled,
-            status.SupertonicInstalled ? status.SupertonicExePath : "Thiếu runtime tools\\audiocpp_v0.9.2_cpu hoặc model Supertonic3"));
+            status.SupertonicInstalled ? status.SupertonicExePath : "Thiếu runtime tools\\audiocpp_v0.9.4_cpu hoặc model Supertonic3"));
         items.Add(new CapabilityItem("TTS local: OmniVoice trên GPU Vulkan (tuỳ chọn)", status.VulkanExePath is not null && !status.VulkanFailed,
-            status.VulkanFailed ? "Vulkan lỗi, OmniVoice đang chạy CPU" : status.VulkanExePath ?? "Thiếu runtime tools\\audiocpp_v0.9.2_vulkan (OmniVoice chạy CPU)"));
+            status.VulkanFailed ? "Vulkan lỗi, OmniVoice đang chạy CPU" : status.VulkanExePath ?? "Thiếu runtime tools\\audiocpp_v0.9.4_vulkan (OmniVoice chạy CPU)"));
         foreach (var (family, name, folder) in new[] { ("qwen3", "Qwen3-TTS", "Qwen3TTS"), ("cosyvoice3", "CosyVoice3", "CosyVoice3"), ("irodori", "Irodori", "Irodori"),
             ("chatterbox", "Chatterbox", "Chatterbox"), ("breeze", "Breeze TTS 2", "Breeze") })
         {
             var installed = native.IsInstalled(family);
             items.Add(new CapabilityItem($"TTS local: {name} (tuỳ chọn)", installed,
-                installed ? native.RuntimeExe(family) : $"Thiếu runtime tools\\audiocpp_v0.9.2_cpu hoặc model {folder}"));
+                installed ? native.RuntimeExe(family) : $"Thiếu runtime tools\\audiocpp_v0.9.4_cpu hoặc model {folder}"));
         }
         items.Add(new CapabilityItem("Edge TTS (tuỳ chọn)", settings.Get<TtsEdgeSettings>("tts.edge").Enabled, "Endpoint không chính thức"));
 

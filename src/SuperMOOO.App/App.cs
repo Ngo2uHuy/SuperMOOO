@@ -57,14 +57,16 @@ public sealed class App(IHost host, SmokeOptions? smoke, bool background = false
         if (smoke is null)
         {
             window.Show();
+            _ = window.ViewModel.PrewarmAsync();
             return;
         }
 
         window.ShowActivated = false;
+        // WPF không cho Show() cửa sổ Maximized khi ShowActivated = false (cửa sổ nhớ trạng thái phóng to từ lần trước).
+        window.WindowState = WindowState.Normal;
         if (smoke.ScreenshotDir is not null)
         {
             window.WindowStartupLocation = WindowStartupLocation.Manual;
-            window.WindowState = WindowState.Normal;
             (window.Left, window.Top, window.Width, window.Height) = (0, 0, SmokeRunner.ShotWidth, SmokeRunner.ShotHeight);
         }
 
@@ -128,6 +130,14 @@ public sealed class App(IHost host, SmokeOptions? smoke, bool background = false
         {
             host.Services.GetRequiredService<IDialogService>().Error("Không thể thiết lập tự động: " + ex.Message);
         }
+    }
+
+    /// <summary>Hiện cửa sổ chính (từ thông báo desktop) rồi mở màn có mã <paramref name="screenId"/> nếu có.</summary>
+    internal void OpenScreen(string? screenId)
+    {
+        ShowMainWindow();
+        if (screenId is null || _window is null) return;
+        if (host.Services.GetRequiredService<ScreenRegistry>().Find(screenId) is { ViewType: not null } screen) _window.ViewModel.Select(screen);
     }
 
     private void ShowMainWindow()
@@ -231,6 +241,7 @@ public sealed class App(IHost host, SmokeOptions? smoke, bool background = false
         var timeline = services.GetRequiredService<Features.S17.TimelineViewModel>();
         if (timeline.IsDirty) message += "\n\nTimeline có thay đổi chưa lưu. Chọn Huỷ để quay lại lưu dự án.";
         if (timeline.IsRunning) message += "\n\nTác vụ preview/xuất Timeline đang chạy và sẽ bị dừng.";
+        foreach (var warning in services.GetRequiredService<Shell.MainViewModel>().ExitWarnings()) message += "\n\n" + warning;
         if (!await services.GetRequiredService<IDialogService>().ConfirmAsync("Thoát ứng dụng", message, "Thoát", "Huỷ")) return;
 
         services.GetRequiredService<ILogger<App>>().LogInformation("Người dùng thoát ứng dụng ({Active} tác vụ đang chạy/chờ, {Scheduled} bài hẹn giờ)", active, scheduled);

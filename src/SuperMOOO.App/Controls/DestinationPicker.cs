@@ -98,7 +98,7 @@ public sealed class DestinationPicker : UserControl
         error.SetBinding(TextBlock.TextProperty, new Binding(nameof(DestinationPickerViewModel.Error)));
         DockPanel.SetDock(error, Dock.Bottom);
 
-        var refresh = new Button { Icon = new SymbolIcon(SymbolRegular.ArrowSync24), ToolTip = "Tải lại danh sách kênh", VerticalAlignment = VerticalAlignment.Top };
+        var refresh = new Button { Icon = new SymbolIcon(SymbolRegular.ArrowSync24), ToolTip = "Làm mới danh sách kênh", VerticalAlignment = VerticalAlignment.Top };
         refresh.SetResourceReference(StyleProperty, "IconButton");
         refresh.SetBinding(ButtonBase.CommandProperty, new Binding(nameof(DestinationPickerViewModel.RefreshCommand)));
         DockPanel.SetDock(refresh, Dock.Right);

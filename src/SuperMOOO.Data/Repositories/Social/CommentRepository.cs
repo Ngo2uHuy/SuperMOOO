@@ -42,7 +42,7 @@ public sealed class CommentRepository(IDbConnectionFactory factory) : ICommentSt
 
     public async Task<long> SaveCampaignAsync(CommentCampaign campaign, IReadOnlyList<CommentRecord> comments, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         var id = await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO comment_campaign(title, url, platform, content_type, comment_count, positive_count, negative_count,
@@ -72,7 +72,7 @@ public sealed class CommentRepository(IDbConnectionFactory factory) : ICommentSt
 
     public async Task<IReadOnlyList<CommentCampaign>> ListCampaignsAsync(int limit = 200, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<CampaignRow>(new CommandDefinition(
             $"SELECT {CampaignColumns} FROM comment_campaign ORDER BY created_at DESC, id DESC LIMIT @limit",
             new { limit }, cancellationToken: ct));
@@ -81,7 +81,7 @@ public sealed class CommentRepository(IDbConnectionFactory factory) : ICommentSt
 
     public async Task<CommentCampaign?> GetCampaignAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<CampaignRow>(new CommandDefinition(
             $"SELECT {CampaignColumns} FROM comment_campaign WHERE id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : ToCampaign(row);
@@ -89,7 +89,7 @@ public sealed class CommentRepository(IDbConnectionFactory factory) : ICommentSt
 
     public async Task<IReadOnlyList<CommentRecord>> ListCommentsAsync(long campaignId, bool leadsOnly = false, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<CommentRow>(new CommandDefinition("""
             SELECT id, author, profile_url, text, likes, created, sentiment, has_phone, has_email, is_lead, lead_type
             FROM comment WHERE campaign_id = @campaignId AND (@leadsOnly = 0 OR is_lead = 1) ORDER BY id
@@ -100,7 +100,7 @@ public sealed class CommentRepository(IDbConnectionFactory factory) : ICommentSt
 
     public async Task<bool> DeleteCampaignAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM comment_campaign WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 

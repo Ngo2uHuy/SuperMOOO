@@ -14,7 +14,7 @@ public enum SubtitleMerge { Replace, Append }
 /// <summary>Giọng đọc kịch bản sinh trong pipeline reup (bước tts + assemble_dub, cue tự sinh theo thời lượng thật).</summary>
 public sealed record ReupVoiceover(string Script, string VoiceId, string? Language = null, double Speed = 1, double PitchSemitones = 0);
 
-public sealed record ReupExportRequest(string Source, ReupEffectProfile Profile, string? OutputFolder = null, ReupVoiceover? Voiceover = null, DeliveryOptions? Delivery = null);
+public sealed record ReupExportRequest(string Source, ReupEffectProfile Profile, string? OutputFolder = null, ReupVoiceover? Voiceover = null, DeliveryOptions? Delivery = null, string? Title = null, string? Url = null);
 
 public sealed record VoiceoverResult(string AudioPath, TimeSpan Duration, IReadOnlyList<SubtitleEntry> Cues, IReadOnlyList<string> Warnings);
 
@@ -87,7 +87,8 @@ public sealed class ReupStudioService(ReupPresetCatalog presets, PreviewRenderer
     {
         var isUrl = SourceKinds.IsUrl(request.Source);
         if (!isUrl && !File.Exists(request.Source)) throw new FileNotFoundException("Không tìm thấy video nguồn.", request.Source);
-        var name = SourceKinds.NameOf(request.Source);
+        var title = !string.IsNullOrWhiteSpace(request.Title) ? request.Title.Replace('\r', ' ').Replace('\n', ' ').Trim() : null;
+        var name = title ?? SourceKinds.NameOf(request.Source);
         var folder = request.OutputFolder is { Length: > 0 } f ? f : Path.Combine(projects.OutputRoot(), "Reup");
         // Hồ sơ đi vào job là bản sao: sửa tiếp trên UI không đổi job đã xếp (F22).
         var profile = PipelineResult.Node(request.Profile);
@@ -106,8 +107,11 @@ public sealed class ReupStudioService(ReupPresetCatalog presets, PreviewRenderer
         var input = new JsonObject
         {
             ["source"] = request.Source,
+            ["sourceUrl"] = isUrl ? request.Source : (request.Url ?? ""),
+            ["sourceTitle"] = title ?? "",
             ["outputDir"] = folder,
             ["name"] = name,
+            ["title"] = title ?? name,
             ["profile"] = profile,
             ["voiceover"] = request.Voiceover is not null,
             ["introOutro"] = hasIntroOutro,

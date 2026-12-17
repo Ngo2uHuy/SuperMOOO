@@ -1,8 +1,13 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using SuperMOOO.App.Controls;
 using Wpf.Ui;
 using Wpf.Ui.Controls;
@@ -13,15 +18,17 @@ public partial class MainWindow : FluentWindow
 {
     private readonly Dictionary<string, NavigationViewItem> _items = [];
     private readonly ScreenRegistry _screens;
+    private readonly ScreenVisibility _visibility;
     private readonly List<NavigationViewItemHeader> _headers = [];
     private bool? _wide;
 
     public MainWindow(MainViewModel viewModel, CommandPalette palette, ScreenRegistry screens, ThemeService theme,
-        ISnackbarService snackbar, IContentDialogService contentDialogs)
+        ISnackbarService snackbar, IContentDialogService contentDialogs, ScreenVisibility visibility)
     {
         InitializeComponent();
         DataContext = viewModel;
         _screens = screens;
+        _visibility = visibility;
         WindowBackdropType = ThemeService.Backdrop;
         snackbar.SetSnackbarPresenter(Snackbar);
         contentDialogs.SetDialogHost(DialogHost);
@@ -32,6 +39,8 @@ public partial class MainWindow : FluentWindow
         // Khung tác vụ của từng màn dùng GoToPage + mã màn (vd. "S15") để mở màn khác.
         CommandBindings.Add(new CommandBinding(NavigationCommands.GoToPage, (_, e) => { if (e.Parameter is string id) Open(id); }));
         InputBindings.Add(new KeyBinding(new RelayCommand(FocusSearch), Key.K, ModifierKeys.Control));
+        // Preview để Ctrl+Enter vẫn chạy khi con trỏ đang ở ô nhập nhiều dòng (TextBox nuốt Enter ở KeyDown).
+        PreviewKeyDown += OnShortcut;
 
         Search.TextChanged += (box, e) =>
         {
@@ -49,6 +58,7 @@ public partial class MainWindow : FluentWindow
         };
 
         viewModel.PropertyChanged += OnViewModelChanged;
+        visibility.Changed += (_, _) => RebuildNavigation();
         SizeChanged += (_, e) => AdaptPane(e.NewSize.Width);
         // Thanh thu gọn chỉ còn icon: ẩn tiêu đề nhóm để không bị cắt chữ.
         Nav.PaneOpened += (_, _) => ShowHeaders(true);
@@ -68,7 +78,7 @@ public partial class MainWindow : FluentWindow
         var frequent = ViewModel.FrequentScreens;
         var groups = new List<(string Title, IEnumerable<ScreenDescriptor> Screens)>();
         if (frequent.Count > 0) groups.Add(("HAY DÙNG", frequent));
-        groups.AddRange(screens.All.Where(s => !footer.Contains(s.Id) && !frequent.Any(f => f.Id == s.Id))
+        groups.AddRange(screens.All.Where(s => !footer.Contains(s.Id) && !frequent.Any(f => f.Id == s.Id) && _visibility.IsVisible(s.Id))
             .GroupBy(s => s.Category).Select(g => (g.Key, (IEnumerable<ScreenDescriptor>)g)));
         foreach (var group in groups)
         {
@@ -84,7 +94,7 @@ public partial class MainWindow : FluentWindow
             foreach (var screen in group.Screens) Nav.MenuItems.Add(Item(screen));
         }
 
-        foreach (var screen in screens.All.Where(s => footer.Contains(s.Id))) Nav.FooterMenuItems.Add(Item(screen));
+        foreach (var screen in screens.All.Where(s => footer.Contains(s.Id) && _visibility.IsVisible(s.Id))) Nav.FooterMenuItems.Add(Item(screen));
         ShowHeaders(Nav.IsPaneOpen);
     }
 
@@ -105,7 +115,12 @@ public partial class MainWindow : FluentWindow
 
     private void Open(string screenId)
     {
-        if (_screens.Find(screenId) is { } screen) ViewModel.Select(screen);
+        var parts = screenId.Split(':', 2);
+        if (_screens.Find(parts[0]) is { } screen)
+        {
+            ViewModel.Select(screen);
+            if (parts.Length == 2 && ViewModel.CurrentView is ISectionScreen sections) sections.OpenSection(parts[1]);
+        }
         Search.Text = "";
     }
 
@@ -133,26 +148,116 @@ public partial class MainWindow : FluentWindow
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.FrequentScreens))
-            Dispatcher.BeginInvoke(() =>
-            {
-                BuildNavigation(_screens);
-                foreach (var (id, item) in _items)
-                    if (id == ViewModel.Selected?.Id) item.Activate(Nav);
-            }, System.Windows.Threading.DispatcherPriority.Background);
+        if (e.PropertyName == nameof(MainViewModel.FrequentScreens)) RebuildNavigation();
         if (e.PropertyName == nameof(MainViewModel.CurrentView) && IsLoaded) ShowCurrent();
     }
+
+    private void RebuildNavigation() =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            BuildNavigation(_screens);
+            foreach (var (id, item) in _items)
+                if (id == ViewModel.Selected?.Id) item.Activate(Nav);
+        }, System.Windows.Threading.DispatcherPriority.Background);
+
+    /// <summary>
+    /// Mọi màn đã mở nằm sẵn trong một Grid, chuyển màn chỉ đổi Visibility: gỡ/gắn lại cả cây control vào Frame làm áp lại template và
+    /// đo lại layout (~140 ms mỗi lần chuyển, đo bằng --smoke), ẩn/hiện chỉ ~15 ms. Màn bị ẩn vẫn nhận Unloaded và hiện lại nhận Loaded
+    /// (phát tay cho cả cây) để code dừng timer/video, nạp lại dữ liệu theo Loaded/Unloaded chạy như khi còn gỡ khỏi cây.
+    /// </summary>
+    private readonly System.Windows.Controls.Grid _host = new();
+    private FrameworkElement? _shown;
+    private bool _hostAttached;
 
     private void ShowCurrent()
     {
         if (ViewModel.CurrentView is not FrameworkElement view) return;
         // Frame của NavigationView chặn kế thừa thuộc tính, nên đặt màu chữ theo theme cho từng màn.
         view.SetResourceReference(TextElement.ForegroundProperty, "TextFillColorPrimaryBrush");
-        Nav.ReplaceContent(view);
+        if (!_hostAttached) { Nav.ReplaceContent(_host); _hostAttached = true; }
+        if (!ReferenceEquals(_shown, view))
+        {
+            var fresh = !_host.Children.Contains(view);
+            if (_shown is { } previous)
+            {
+                previous.Visibility = Visibility.Collapsed;
+                RaiseTree(previous, UnloadedEvent);
+            }
+
+            view.Visibility = Visibility.Visible;
+            if (fresh) _host.Children.Add(view);
+            else RaiseTree(view, LoadedEvent);
+            _shown = view;
+        }
+
         foreach (var (id, item) in _items)
         {
             if (id == ViewModel.Selected?.Id) item.Activate(Nav);
             else item.Deactivate(Nav);
+        }
+    }
+
+    /// <summary>Ctrl+Enter chạy nút chính đầu tiên đang bật của màn hiện tại; Esc huỷ tác vụ đang chạy của màn (nếu có).</summary>
+    private void OnShortcut(object sender, KeyEventArgs e)
+    {
+        if (_shown is null || !IsActive) return;
+        var isRun = e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control;
+        var isCancel = e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None;
+        if (!isRun && !isCancel) return;
+        if (Keyboard.FocusedElement is DependencyObject focus && InOverlay(focus)) return;
+
+        if (isRun)
+        {
+            if (VisualDescendants(_shown).OfType<Wpf.Ui.Controls.Button>().FirstOrDefault(b =>
+                    b.Appearance == ControlAppearance.Primary && b.IsEnabled && b.IsVisible && b.ActualWidth > 0) is not { } button) return;
+            if (new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke) is IInvokeProvider invoke) invoke.Invoke();
+        }
+        else
+        {
+            var cancel = VisualDescendants(_shown).OfType<FrameworkElement>().Select(f => f.DataContext).Distinct()
+                .Where(vm => vm is not null and not Features.S15.JobsViewModel and not ScreenJobsViewModel)
+                .Select(vm => vm!.GetType().GetProperty("CancelCommand")?.GetValue(vm) as ICommand)
+                .FirstOrDefault(c => c is not null && c.CanExecute(null));
+            if (cancel is null) return;
+            cancel.Execute(null);
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>Popup/danh sách đổ xuống/hộp thoại/ô tìm đang mở dùng Esc, Enter của riêng nó nên phím tắt toàn cục không chen vào.</summary>
+    private bool InOverlay(DependencyObject element)
+    {
+        for (var node = element; node is not null; node = (node as Visual is not null ? VisualTreeHelper.GetParent(node) : null) ?? LogicalTreeHelper.GetParent(node))
+            if ((node is ComboBox { IsDropDownOpen: true } or Popup or System.Windows.Controls.ContextMenu) || ReferenceEquals(node, DialogHost) || ReferenceEquals(node, Search))
+                return true;
+        return false;
+    }
+
+    private static IEnumerable<DependencyObject> VisualDescendants(DependencyObject root)
+    {
+        var stack = new Stack<DependencyObject>([root]);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            yield return node;
+            for (var i = VisualTreeHelper.GetChildrenCount(node) - 1; i >= 0; i--) stack.Push(VisualTreeHelper.GetChild(node, i));
+        }
+    }
+
+    private static void RaiseTree(DependencyObject root, RoutedEvent routed)
+    {
+        var seen = new HashSet<DependencyObject>();
+        var stack = new Stack<DependencyObject>([root]);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (!seen.Add(node)) continue;
+            if (node is FrameworkElement element) element.RaiseEvent(new RoutedEventArgs(routed, element));
+            if (node is Visual or System.Windows.Media.Media3D.Visual3D)
+                for (var i = VisualTreeHelper.GetChildrenCount(node) - 1; i >= 0; i--) stack.Push(VisualTreeHelper.GetChild(node, i));
+            // Con logic không thuộc visual tree (nội dung TabItem chưa chọn) chưa từng Loaded nên không phát giả; chỉ giữ phần tử không phải Visual (Run, Hyperlink…).
+            foreach (var child in LogicalTreeHelper.GetChildren(node).OfType<DependencyObject>().Where(c => c is not Visual and not System.Windows.Media.Media3D.Visual3D)) stack.Push(child);
         }
     }
 }

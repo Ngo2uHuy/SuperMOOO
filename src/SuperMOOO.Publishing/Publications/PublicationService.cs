@@ -126,6 +126,11 @@ public sealed class PublicationService(
                 Title = p.Variant.Title.Trim(), Description = p.Variant.Description, TagsJson = JsonSerializer.Serialize(p.Variant.Tags),
                 Privacy = p.Variant.Privacy, MadeForKids = p.Variant.MadeForKids, ContainsSyntheticMedia = p.Variant.ContainsSyntheticMedia,
                 PlatformSettingsJson = p.Variant.PlatformSettingsJson,
+                DefaultLanguage = NullIfBlank(p.Item.YouTube?.DefaultLanguage),
+                LocalizationsJson = YouTubePostRules.Serialize(p.Item.YouTube?.Localizations),
+                ThumbnailPath = NullIfBlank(p.Item.YouTube?.ThumbnailPath),
+                SubtitlesJson = YouTubePostRules.Serialize(p.Item.YouTube?.Subtitles),
+                FirstComment = NullIfBlank(p.Item.YouTube?.FirstComment),
                 // Nháp chưa hẹn giờ để null; đăng ngay ghi giờ tạo để hiện đúng ngày trên lịch.
                 ScheduledUtc = mode == PublishMode.Draft ? p.Item.ScheduledUtc ?? r.ScheduledUtc : p.At,
                 UseNativeSchedule = native,
@@ -238,10 +243,16 @@ public sealed class PublicationService(
             platformJson = PlatformPostSettings.Serialize(tikTok);
         }
         else if (item.TikTok is not null) errors.Add($"{label}: lựa chọn TikTok chỉ dùng cho kênh TikTok.");
+        if (item.YouTube is { } youTube)
+        {
+            if (destination.Platform != SocialPlatform.YouTube) errors.Add($"{label}: thumbnail/phụ đề/bản dịch chỉ dùng cho kênh YouTube.");
+            else foreach (var e in YouTubePostRules.Validate(youTube)) errors.Add($"{label}: {e}");
+        }
 
         var tags = (item.Tags ?? []).Select(t => t.Trim()).Where(t => t.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var variant = new PublishVariant((item.Title ?? "").Trim(), item.Description ?? "", tags, privacy, item.MadeForKids,
-            item.ContainsSyntheticMedia, native ? at : null, detail.Item.DurationMs, platformJson);
+            item.ContainsSyntheticMedia, native ? at : null, detail.Item.DurationMs, platformJson,
+            NullIfBlank(item.YouTube?.DefaultLanguage) ?? NullIfBlank(detail.Item.Language), item.YouTube?.Localizations);
         foreach (var issue in connector.Validate(variant, MediaFile.FromAssets(detail.Assets)!, ToInfo(destination)))
             errors.Add($"{label}: {issue.Message}");
         return new Planned("", item, detail.Item, video, destination, connection, at ?? clock.UtcNow, variant);
@@ -394,8 +405,9 @@ public sealed class PublicationService(
         if (r.Page < 1 || r.PageSize < 1 || r.PageSize > PublishingJson.MaxPageSize) throw Invalid("Phân trang không hợp lệ.");
         PublicationStatus? status = r.Status is null ? null
             : Enum.TryParse<PublicationStatus>(r.Status, true, out var s) && Enum.IsDefined(s) ? s : throw Invalid("Trạng thái không hợp lệ.");
+        var statuses = r.Statuses?.Select(x => Enum.TryParse<PublicationStatus>(x, true, out var e) && Enum.IsDefined(e) ? e : throw Invalid("Trạng thái không hợp lệ.")).ToList();
         var (items, total) = await publications.QueryAsync(
-            new PublicationQuery(status, r.DestinationId, r.FromUtc?.ToUniversalTime(), r.ToUtc?.ToUniversalTime(), r.Page, r.PageSize, r.CampaignId), ct);
+            new PublicationQuery(status, r.DestinationId, r.FromUtc?.ToUniversalTime(), r.ToUtc?.ToUniversalTime(), r.Page, r.PageSize, r.CampaignId, statuses), ct);
         return new PagedDto<PublicationDto>(items.Select(ToDto).ToList(), total, r.Page, r.PageSize);
     }
 
@@ -491,6 +503,8 @@ public sealed class PublicationService(
     private static CreatePublicationsResultDto Rejected(List<string> errors) => new(false, false, false, [], [], errors);
 
     private static string Short(string s) => s.Length <= 60 ? s : s[..57] + "...";
+
+    private static string? NullIfBlank(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private static PublishingException Invalid(string message) => new(PublishingErrors.InvalidRequest, message);
     private static PublishingException NotFound() => new(PublishingErrors.NotFound, "Không tìm thấy bài đăng.");

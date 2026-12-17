@@ -24,4 +24,5 @@ public sealed class BackgroundSettings
 {
     public bool RunInBackground { get; set; }   // bật thì đóng cửa sổ → ẩn xuống khay thay vì thoát
     public bool HintShown { get; set; }
+    public bool NotifyLongJobs { get; set; } = true;   // báo khi tác vụ chạy từ 2 phút xong/lỗi
 }

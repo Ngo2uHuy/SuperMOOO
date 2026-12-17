@@ -16,7 +16,7 @@ public partial class OverviewView : UserControl, IAsyncScreen
     {
         InitializeComponent();
         DataContext = viewModel;
-        _usage.Tick += (_, _) => ViewModel.RefreshUsage();
+        _usage.Tick += async (_, _) => await ViewModel.RefreshUsageAsync();
         _jobs.Tick += async (_, _) => await RefreshJobsAsync();
         Loaded += OnLoaded;
         // Chỉ cập nhật khi màn đang hiện để không tốn tài nguyên lúc làm việc ở màn khác.

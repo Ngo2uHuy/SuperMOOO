@@ -5,7 +5,7 @@ Tạo video whiteboard, stickman, hoạt hình hoặc infographic từ chủ đ�
 
 Các bước:
 1. Ở tab "Sản xuất", nhập chủ đề (mỗi dòng một video), hoặc bấm "Nhập từ file Excel/TXT/CSV" (lấy cột đầu tiên), hoặc nhập ngách rồi bấm "Gợi ý chủ đề viral" để AI đề xuất thêm chủ đề.
-2. Chọn phong cách hình, giọng kể (hoặc gõ "Giọng kể tự do"), số cảnh, tỉ lệ khung, ngôn ngữ video, giọng đọc (bấm biểu tượng loa để nghe thử), tốc độ đọc và nguồn ảnh. "Xoá trắng" xoá cả danh sách chủ đề; thanh "Số chủ đề gợi ý" đặt số chủ đề AI đề xuất (1–20).
+2. Chọn phong cách hình, giọng kể (hoặc gõ "Giọng kể tự do"), số cảnh, tỉ lệ khung, ngôn ngữ video, giọng đọc (bấm biểu tượng loa để nghe thử), tốc độ đọc và nguồn ảnh. "Xoá hết" xoá cả danh sách chủ đề; thanh "Số chủ đề gợi ý" đặt số chủ đề AI đề xuất (1–20).
 3. (Tuỳ chọn) Mở "Dựng video" để chỉnh FPS, chất lượng (nhanh/cân bằng/cao), encoder (tự động, CPU, NVENC, QSV, AMF), tốc độ vẽ, thời gian fade sang ảnh màu, thời gian giữ cuối cảnh, kiểu tay vẽ (bút mạ vàng, không tay, ảnh PNG tuỳ chọn) và thư mục xuất. Mở "Intro / Outro" để ghép video vào đầu/cuối, và "Đăng bài sau khi xong" để xếp video vào lịch đăng (S14): chọn kênh đích (từ màn Tài khoản & kênh S23), chế độ, quyền riêng tư. Tiêu đề/mô tả để trống thì dùng tiêu đề, mô tả và hashtag SEO do AI viết.
 4. Ở tab "Thương hiệu": chọn chế độ phụ đề (đốt vào hình / chỉ file .srt / cả hai / tắt), mẫu màu, font, cỡ, viền, nền; kéo dải phụ đề trên khung xem trước bên phải để đổi vị trí và cỡ chữ (kéo giữa = di chuyển, kéo cạnh trên/dưới = cỡ chữ, cạnh trái/phải = bề rộng dải). Thêm watermark chữ và logo ảnh (cỡ, độ mờ): hai thứ này hiện ngay trên khung xem trước đúng vị trí/cỡ/độ mờ như video, kéo thả để đặt vị trí tự do (chọn lại "Vị trí" theo góc hoặc bấm "Đặt lại vị trí" để bỏ vị trí đã kéo). Đặt tên rồi bấm "Lưu mẫu" để dùng lại; có thể lưu nhiều mẫu.
 5. Bấm "Bắt đầu": mỗi chủ đề là một tác vụ, theo dõi ở khung Tác vụ bên phải. Ảnh cảnh mới nhất hiện ở khung "Cảnh mới nhất"; chọn tác vụ đã xong để xem video. Cột "Giai đoạn" cho biết bước đang chạy (kịch bản, ảnh, giọng, vẽ tay, xuất bản); nút "Huỷ tất cả" dừng mọi tác vụ đang chạy/chờ của màn này.
@@ -15,7 +15,7 @@ Mẹo:
 - Chọn Nhà cung cấp AI và Model AI cho gợi ý chủ đề / viết kịch bản. "Tải danh sách" lấy model từ nhà cung cấp; có thể nhập tên model. Job lưu lựa chọn này khi đưa vào hàng đợi, không đổi cấu hình AI chung.
 - Kết quả nằm ở Videos\SuperMOOO\Whiteboard\<tên video>\ (video, thumbnail.png, SEO.txt, subtitles.srt, meta.json) và hiện ở màn Kho file.
 - Ngôn ngữ kịch bản theo ngôn ngữ của giọng đọc đã chọn.
-- Nguồn ảnh mặc định, model và địa chỉ Stable Diffusion WebUI đặt ở Cài đặt (S16) → "Ảnh AI"; mô hình viết kịch bản đặt ở Cài đặt → Mô hình AI.
+- Nguồn ảnh mặc định, model và địa chỉ Stable Diffusion WebUI đặt ở Cài đặt & hệ thống → "Ảnh AI"; mô hình viết kịch bản đặt ở Cài đặt → Mô hình AI.
 - Pollinations miễn phí chỉ cho khoảng 1 ảnh mỗi 45 giây nên video nhiều cảnh sẽ chạy chậm; OpenAI, Gemini hoặc Muse Image tính phí theo ảnh. Pollinations và Stable Diffusion WebUI lỗi thì tự thử lại, không phải chờ bạn bấm thử lại.
 - Mỗi cảnh dựng xong được giữ lại: tác vụ lỗi hoặc bị huỷ rồi thử lại sẽ chạy tiếp từ cảnh dang dở, không viết kịch bản hay vẽ ảnh lại.
 - Mẫu thương hiệu được chụp lúc bấm "Bắt đầu" (kể cả chưa lưu); sửa mẫu sau đó không ảnh hưởng tác vụ đã xếp. Phụ đề, watermark và logo được vẽ trong cùng lượt dựng từng cảnh, thumbnail cũng có watermark và logo.

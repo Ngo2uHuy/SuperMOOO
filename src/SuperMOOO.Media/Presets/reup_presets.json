@@ -1,12 +1,42 @@
 [
   {
+    "Id": "evasion_mild", "Name": "Lách Content ID — Nhẹ (An toàn)",
+    "Profile": {
+      "PresetId": "evasion_mild",
+      "Canvas": { "Aspect": "Original", "Fit": "Contain", "BlurBackground": false },
+      "Video": { "FlipH": false, "ZoomPercent": 103, "Speed": 1.03, "Brightness": 0.02, "Contrast": 1.04, "Saturation": 1.05 },
+      "Audio": { "PitchSemitones": 0.8 },
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "StripMetadata": true }
+    }
+  },
+  {
+    "Id": "evasion_medium", "Name": "Lách Content ID — Tiêu chuẩn (Khuyên dùng)",
+    "Profile": {
+      "PresetId": "evasion_medium",
+      "Canvas": { "Aspect": "9:16", "Fit": "Contain", "BlurBackground": true },
+      "Video": { "FlipH": true, "ZoomPercent": 105, "Speed": 1.05, "Brightness": 0.03, "Contrast": 1.06, "Saturation": 1.08 },
+      "Audio": { "PitchSemitones": 1.5 },
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
+    }
+  },
+  {
+    "Id": "evasion_aggressive", "Name": "Lách Content ID — Mạnh (Chống gậy)",
+    "Profile": {
+      "PresetId": "evasion_aggressive",
+      "Canvas": { "Aspect": "9:16", "Fit": "Contain", "BlurBackground": true },
+      "Video": { "FlipH": true, "ZoomPercent": 107, "Speed": 1.08, "Brightness": 0.04, "Contrast": 1.08, "Saturation": 1.12 },
+      "Audio": { "PitchSemitones": 2.0 },
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "BitrateKbps": 5000, "StripMetadata": true }
+    }
+  },
+  {
     "Id": "tiktok", "Name": "TikTok / Reels 9:16",
     "Profile": {
       "PresetId": "tiktok",
       "Canvas": { "Aspect": "9:16", "Fit": "Contain", "BlurBackground": true },
       "Video": { "FlipH": false, "ZoomPercent": 103, "Speed": 1.05, "Brightness": 0.02, "Contrast": 1.06, "Saturation": 1.10 },
       "Audio": {},
-      "Output": { "Height": 1080, "Fps": 30, "Encoder": "x264", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
     }
   },
   {
@@ -16,7 +46,7 @@
       "Canvas": { "Aspect": "9:16", "Fit": "Contain", "BlurBackground": true },
       "Video": { "FlipH": true, "ZoomPercent": 104, "Speed": 1.03, "Brightness": 0, "Contrast": 1, "Saturation": 1 },
       "Audio": { "PitchSemitones": 1 },
-      "Output": { "Height": 1080, "Fps": 30, "Encoder": "x264", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
     }
   },
   {
@@ -26,7 +56,7 @@
       "Canvas": { "Aspect": "16:9", "Fit": "Contain", "BlurBackground": false },
       "Video": { "FlipH": false, "ZoomPercent": 102, "Speed": 1.02, "Brightness": 0.02, "Contrast": 1.05, "Saturation": 1.08 },
       "Audio": {},
-      "Output": { "Height": 1080, "Fps": 30, "Encoder": "x264", "Preset": "medium", "BitrateKbps": 6000, "StripMetadata": true }
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "BitrateKbps": 6000, "StripMetadata": true }
     }
   },
   {
@@ -36,7 +66,7 @@
       "Canvas": { "Aspect": "1:1", "Fit": "Contain", "BlurBackground": true },
       "Video": { "FlipH": false, "ZoomPercent": 102, "Speed": 1.02, "Brightness": 0.02, "Contrast": 1.05, "Saturation": 1.08 },
       "Audio": {},
-      "Output": { "Height": 1080, "Fps": 30, "Encoder": "x264", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "BitrateKbps": 4500, "StripMetadata": true }
     }
   },
   {
@@ -46,7 +76,7 @@
       "Canvas": { "Aspect": "Original", "Fit": "Contain", "BlurBackground": false },
       "Video": { "FlipH": false, "ZoomPercent": 100, "Speed": 1, "Brightness": 0, "Contrast": 1, "Saturation": 1 },
       "Audio": {},
-      "Output": { "Height": 1080, "Fps": 30, "Encoder": "x264", "Preset": "medium", "StripMetadata": true }
+      "Output": { "Height": 1080, "Fps": 30, "Encoder": "auto", "Preset": "medium", "StripMetadata": true }
     }
   }
 ]

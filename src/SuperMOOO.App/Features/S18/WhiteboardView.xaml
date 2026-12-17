@@ -27,7 +27,7 @@
                     <WrapPanel Margin="0,8,0,0">
                       <ui:Button Content="Gợi ý chủ đề viral" Icon="{ui:SymbolIcon Sparkle24}" Command="{Binding SuggestTopicsCommand}" Margin="0,0,8,0" />
                       <ui:Button Content="Nhập từ file Excel/TXT/CSV" Icon="{ui:SymbolIcon DocumentArrowLeft24}" Command="{Binding ImportTopicsCommand}" Margin="0,0,8,0" />
-                      <ui:Button Content="Xoá trắng" Icon="{ui:SymbolIcon Delete24}" Command="{Binding ClearTopicsCommand}" />
+                      <ui:Button Content="Xoá hết" Icon="{ui:SymbolIcon Delete24}" Command="{Binding ClearTopicsCommand}" />
                     </WrapPanel>
                     <DockPanel Margin="0,8,0,0">
                       <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding SuggestCount}" MinWidth="24" />
@@ -274,7 +274,7 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <DockPanel Margin="0,0,0,12">
-                      <ui:Button DockPanel.Dock="Right" Content="Áp kiểu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyStylePresetCommand}" Margin="8,0,0,0" />
+                      <ui:Button DockPanel.Dock="Right" Content="Áp dụng kiểu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyStylePresetCommand}" Margin="8,0,0,0" />
                       <ComboBox ItemsSource="{Binding StylePresets}" SelectedItem="{Binding SelectedStylePreset}" DisplayMemberPath="Name" />
                     </DockPanel>
                     <Grid>
@@ -338,7 +338,7 @@
                     </c:Field>
                     <c:Field Header="Chữ mẫu xem trước" Margin="0">
                       <DockPanel>
-                        <ui:Button DockPanel.Dock="Right" Content="Dải chữ mặc định" Command="{Binding CenterSubtitleCommand}" Margin="8,0,0,0" />
+                        <ui:Button DockPanel.Dock="Right" Content="Đặt lại vùng phụ đề" ToolTip="Đưa vùng phụ đề về giữa, rộng 90% khung hình" Command="{Binding CenterSubtitleCommand}" Margin="8,0,0,0" />
                         <ui:TextBox Text="{Binding SampleText, UpdateSourceTrigger=PropertyChanged}" />
                       </DockPanel>
                     </c:Field>

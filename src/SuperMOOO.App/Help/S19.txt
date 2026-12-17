@@ -8,13 +8,16 @@ Các bước:
 2. Bấm "Thêm video" để chọn video avatar (MP4/MOV/WebM/MKV, tối đa 250 MB và 3 phút, người nhìn thẳng, rõ mặt).
 3. Chọn avatar, bấm "Dò mặt trước" (chọn độ dài lời thoại dự kiến). Việc này chạy một lần và được lưu, các lần dựng sau nhanh hơn.
 4. Nhập lời thoại (hoặc bấm "Gợi ý lời thoại" sau khi nhập tên sản phẩm và thông tin đã xác thực), chọn giọng và tốc độ. Hoặc chọn "Dùng file audio" rồi bấm "Chọn...".
+   Chọn được nhiều file cùng lúc: mỗi file một video. Với lời thoại gõ tay, bật "Mỗi đoạn (cách nhau một dòng trống) là một video" để xếp nhiều video cho cùng avatar.
    File audio nhận wav, mp3, m4a, aac, flac, ogg (tối đa 3 phút); app tự chuyển về WAV 16 kHz mono bằng ffmpeg trước khi khớp môi.
-5. Xem thời gian ước tính, bấm "Tạo video". Theo dõi ở khung Tác vụ bên phải; chọn job đã xong để xem video.
+5. Xem thời gian ước tính, bấm "Tạo video". Theo dõi ở khung Tác vụ bên phải; chọn tác vụ đã xong để xem video.
 
 Mẹo:
+- Nhiều video xếp hàng chạy lần lượt (mỗi video một tác vụ) và rất chậm trên CPU; nên xếp ít một lần.
 - Lời thoại càng ngắn càng nhanh; tối đa 3 phút. Chia nội dung dài thành nhiều video.
 - Thời gian ước tính tự hiệu chỉnh theo tốc độ đo được trên máy bạn sau mỗi lần dựng.
-- Kết quả nằm ở thư mục kết quả (Avatar) và hiện ở màn Thư viện kết quả với loại "Avatar khớp môi".
+- Kết quả nằm ở thư mục kết quả (Avatar); chọn tác vụ đã xong ở khung Tác vụ của màn này để xem và mở file.
+- Kéo-thả file vào màn: video (MP4/MOV/WebM/MKV) thành avatar mới, file audio thành lời thoại.
 - Avatar đang chọn cũng được màn Livestream bán hàng (S20) dùng để dựng clip sản phẩm và FAQ.
 - Chỉ dùng avatar có quyền sử dụng hình ảnh.
 

@@ -19,7 +19,7 @@ public sealed record ReupItemView(ReupItemRecord Record, ReupVideo Video, IReadO
 /// </summary>
 [Service]
 public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJobQueue jobs, ReupStudioService reup, AutoWorkflowService auto,
-    DeliveryService delivery, ProjectIndex projects, ReupMarketService markets, NetworkRouteBroker routes, ILogger<AutoReupEngine> log)
+    DeliveryService delivery, ProjectIndex projects, ReupMarketService markets, NetworkRouteBroker routes, INotifier notifier, ILogger<AutoReupEngine> log)
 {
     private const int MaxActive = 2;
     private const int FirstScanLimit = 1000;
@@ -43,7 +43,7 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
         {
             var old = await store.GetRuleAsync(ruleId, ct) ?? throw new InvalidOperationException("Không tìm thấy luồng reup.");
             var before = Parse(old);
-            if (before.SourcePlatform != config.SourcePlatform || before.SourceUrl != config.SourceUrl || before.History != config.History
+            if (before.SourcePlatform != config.SourcePlatform || !before.SourceUrlList.SequenceEqual(config.SourceUrlList) || before.History != config.History
                 || before.HistoryLimit != config.HistoryLimit || before.ContentType != config.ContentType)
                 throw new InvalidOperationException("Tạo luồng mới khi đổi nguồn hoặc phạm vi lấy video cũ; lịch sử hiện tại được giữ riêng.");
             await store.UpsertRuleAsync(old with { Name = config.Name, Enabled = config.Enabled, ConfigJson = JsonSerializer.Serialize(config, Json), NextCheckAt = now }, ct);
@@ -85,11 +85,17 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
 
     // ---- Item ----
 
-    public async Task<IReadOnlyList<ReupItemView>> ListItemsAsync(string? ruleId, int limit = 200, int offset = 0, CancellationToken ct = default)
+    public async Task<IReadOnlyList<ReupItemView>> ListItemsAsync(string? ruleId, string? status = null, int limit = 1000, int offset = 0, CancellationToken ct = default)
     {
-        var views = new List<ReupItemView>();
-        foreach (var item in await store.ListItemsAsync(ruleId, null, limit, offset, ct))
-            views.Add(new ReupItemView(item, ParseVideo(item), await delivery.ListAsync(PublicationOrigins.AutoReup, item.Id, ct)));
+        var items = await store.ListItemsAsync(ruleId, status, limit, offset, ct);
+        var views = new List<ReupItemView>(items.Count);
+        foreach (var item in items)
+        {
+            var posts = item.Status is ReupItemStatus.Ready or ReupItemStatus.Duplicate
+                ? await delivery.ListAsync(PublicationOrigins.AutoReup, item.Id, ct)
+                : (IReadOnlyList<Publication>)[];
+            views.Add(new ReupItemView(item, ParseVideo(item), posts));
+        }
         return views;
     }
 
@@ -196,9 +202,18 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
 
                 var rule = Parse(ruleRecord);
                 var video = ParseVideo(item);
+                if (video.IsPhoto)
+                {
+                    await store.UpdateItemAsync(item.Id, ReupItemStatus.Ignored, null, null,
+                        $"Bỏ qua (Link: {video.Url}): Bài đăng dạng Album ảnh / Slideshow trên TikTok, không có luồng video để Reup.", ct: ct);
+                    continue;
+                }
+
                 string jobId;
                 // Vòng lặp nền không mang ngữ cảnh màn, nên tự gắn owner để job hiện ở khung tác vụ của S08.
-                using (JobOwner.Begin(JobOwner.Screen("S08"))) jobId = await EnqueueAsync(rule, item, video, ct);
+                // Reup tự động chạy hàng loạt render dài: xếp mức nền để thao tác tay trên các màn khác không phải chờ.
+                using (JobOwner.Begin(JobOwner.Screen("S08")))
+                using (JobPriority.Begin(JobPriority.Background)) jobId = await EnqueueAsync(rule, item, video, ct);
                 await store.UpdateItemAsync(item.Id, ReupItemStatus.Processing, null, null, null, JsonSerializer.Serialize(video with { JobId = jobId }, Json), ct: ct);
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -210,7 +225,18 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
 
     private async Task<string> EnqueueAsync(ReupRuleConfig rule, ReupItemRecord item, ReupVideo video, CancellationToken ct)
     {
-        var folder = Path.Combine(projects.OutputRoot(), "AutoReup", item.RuleId[..8], item.Id[..8]);
+        var folder = !string.IsNullOrWhiteSpace(rule.OutputFolder)
+            ? rule.OutputFolder
+            : Path.Combine(projects.OutputRoot(), "AutoReup", item.RuleId[..8], item.Id[..8]);
+        try { Directory.CreateDirectory(folder); }
+        catch
+        {
+            folder = Path.Combine(projects.OutputRoot(), "AutoReup", item.RuleId[..8], item.Id[..8]);
+            Directory.CreateDirectory(folder);
+        }
+
+        var resolvedName = ResolveFileName(rule.FileNameTemplate, video, rule.ReupPreset);
+
         if (rule.Processing is { } processing)
         {
             processing.Sources = [video.Url];
@@ -219,9 +245,13 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
         }
 
         if (rule.Transform)
-            return await reup.StartExportAsync(new ReupExportRequest(video.Url, reup.DefaultProfile(rule.ReupPreset), folder), ct);
+        {
+            var profile = reup.DefaultProfile(rule.ReupPreset);
+            profile = profile with { Output = profile.Output with { FileNameTemplate = resolvedName } };
+            return await reup.StartExportAsync(new ReupExportRequest(video.Url, profile, folder, Title: video.Title, Url: video.Url), ct);
+        }
 
-        var input = new JsonObject { ["source"] = video.Url, ["outputDir"] = folder, ["name"] = SafeName(video.Title, video.Key) };
+        var input = new JsonObject { ["source"] = video.Url, ["outputDir"] = folder, ["name"] = resolvedName };
         return await jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"Tải: {video.Title}", PipelineResult.Pipeline("download", input), JobLane.Network), ct);
     }
 
@@ -272,6 +302,7 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
         if (rule.PublishMode == ReupPublishModes.Download)
         {
             await store.UpdateItemAsync(item.Id, ReupItemStatus.Ready, null, null, null, JsonSerializer.Serialize(video, Json), ct: ct);
+            await NotifyCompletedAsync(rule, video, path, ct);
             return;
         }
 
@@ -287,7 +318,64 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
         await store.UpdateItemAsync(item.Id, created == 0 ? ReupItemStatus.Duplicate : ReupItemStatus.Ready, null, null,
             created == 0 ? "Video và kênh đích đã có trong một luồng khác hoặc đã đăng trên kênh."
                 : warnings.Count > 0 ? Trim(string.Join(" ", warnings)) : null, JsonSerializer.Serialize(video, Json), ct: ct);
+        if (created > 0) await NotifyCompletedAsync(rule, video, path, ct);
     }
+
+    private async Task NotifyCompletedAsync(ReupRuleConfig rule, ReupVideo video, string path, CancellationToken ct)
+    {
+        if (!rule.TelegramNotify) return;
+        try
+        {
+            var presetName = rule.Transform ? (reup.Presets.FirstOrDefault(p => p.Id == rule.ReupPreset)?.Name ?? rule.ReupPreset) : "Tải gốc";
+            var text = $"*S08 hoàn tất xử lý*\n" +
+                       $"*Nền tảng:* {EscapeMarkdown(rule.SourcePlatform)}\n" +
+                       $"*Kênh/Tác giả:* {EscapeMarkdown(video.Author)}\n" +
+                       $"*Tiêu đề:* {EscapeMarkdown(video.Title)}\n" +
+                       $"*Cấu hình:* {EscapeMarkdown(presetName)}\n" +
+                       (video.ViewCount > 0 ? $"*Lượt xem:* {video.ViewCount:N0}\n" : "") +
+                       (video.Duration > 0 ? $"*Thời lượng:* {TimeSpan.FromSeconds(video.Duration.Value):mm\\:ss}\n" : "") +
+                       $"*Nguồn:* {EscapeMarkdown(video.Url)}\n" +
+                       $"*Tệp:* `{EscapeMarkdown(path)}`";
+
+            var mediaToSend = File.Exists(path) ? path : video.Thumbnail;
+            if (rule.TelegramSendMedia && !string.IsNullOrEmpty(mediaToSend))
+            {
+                await notifier.SendMediaAsync(text, mediaToSend, ct);
+            }
+            else
+            {
+                await notifier.SendAsync(text, ct);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "Không gửi được thông báo Telegram cho video {VideoKey}", video.Key);
+        }
+    }
+
+    private static string ResolveFileName(string? template, ReupVideo video, string preset)
+    {
+        if (string.IsNullOrWhiteSpace(template)) return SafeName(video.Title, video.Key);
+        var author = string.IsNullOrWhiteSpace(video.Author) ? "author" : SafeName(video.Author, "author");
+        var cleanTitle = SafeName(video.Title, video.Key);
+        var date = DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+        var name = template
+            .Replace("{title}", cleanTitle, StringComparison.OrdinalIgnoreCase)
+            .Replace("{name}", cleanTitle, StringComparison.OrdinalIgnoreCase)
+            .Replace("{author}", author, StringComparison.OrdinalIgnoreCase)
+            .Replace("{id}", video.Key, StringComparison.OrdinalIgnoreCase)
+            .Replace("{key}", video.Key, StringComparison.OrdinalIgnoreCase)
+            .Replace("{date}", date, StringComparison.OrdinalIgnoreCase)
+            .Replace("{preset}", preset, StringComparison.OrdinalIgnoreCase);
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+        return clean.Length == 0 ? video.Key : clean.Length > 120 ? clean[..120] : clean;
+    }
+
+    private static string EscapeMarkdown(string value) => value.Replace("\\", "\\\\").Replace("_", "\\_").Replace("*", "\\*")
+        .Replace("`", "\\`").Replace("[", "\\[");
 
     private async Task RetryOrFailAsync(ReupItemRecord item, string error, CancellationToken ct)
     {

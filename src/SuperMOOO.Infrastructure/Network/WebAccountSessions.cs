@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Playwright;
+using Microsoft.Win32;
 using SuperMOOO.Core.Publishing;
 using BrowserCookie = Microsoft.Playwright.BrowserContextCookiesResult;
 
@@ -21,7 +24,7 @@ public sealed class StoredWebSession
 /// <summary>Trình duyệt chỉ sống trong lượt đăng nhập/ghi nhận; phiên HTTP lưu riêng từng tài khoản qua DPAPI.</summary>
 [Service]
 public sealed class WebAccountSessions(IConnectionRepository connections, IAccountRoute accountRoute, ISettingsStore settings,
-    ISecretStore secrets, INetworkRouter router, NetworkRouteBroker broker, IRuntimeResources resources)
+    ISecretStore secrets, INetworkRouter router, NetworkRouteBroker broker, IRuntimeResources resources, AppPaths paths)
 {
     private readonly SemaphoreSlim _browserGate = new(1, 1);
     public static SecretKey SessionKey(string id) => new("web-session:" + id, "cookies");
@@ -63,9 +66,9 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
             using var routeHandler = route.Handler;
             var proxy = route.RouteKind == "proxy" ? await ProxyAsync(connection, route, ct) : null;
             using var playwright = await Playwright.CreateAsync();
-            await using var browser = await playwright.Chromium.LaunchAsync(new()
+            await using var browser = await LaunchChromiumAsync(playwright, new()
             {
-                Channel = "msedge", Headless = false, ChromiumSandbox = true, Proxy = proxy,
+                Headless = false, ChromiumSandbox = true, Proxy = proxy,
                 Args = proxy is null ? ["--disable-background-mode", "--no-proxy-server"] : ["--disable-background-mode"], Timeout = 30000
             });
             using var watchStop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -96,7 +99,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
             await page.GotoAsync(loginUrl, new() { WaitUntil = WaitUntilState.DOMContentLoaded });
             if (username is not null)
                 await LoginWithCredentialsAsync(context, page, connection.Platform, username, password!, ct);
-            else if (!await confirm("Đăng nhập và hoàn tất xác minh trong Edge. Chọn đúng tài khoản/kênh rồi bấm Đã đăng nhập.").WaitAsync(ct))
+            else if (!await confirm("Đăng nhập và hoàn tất xác minh trong cửa sổ trình duyệt. Chọn đúng tài khoản/kênh rồi bấm Đã đăng nhập.").WaitAsync(ct))
                 throw new OperationCanceledException(ct);
             ct.ThrowIfCancellationRequested();
             var session = await SnapshotAsync(context, page, connection.Platform);
@@ -131,7 +134,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
             try
             {
                 await page.GotoAsync(DraftPage(connection.Platform), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
-                if (!await confirm("Trong Edge, tự chọn video và tạo bản nháp. Không bấm Đăng công khai. Khi bản nháp đã lưu, bấm Hoàn tất ghi nhận. Dữ liệu request/response được mã hoá trên máy, không gửi cho bên thứ ba.").WaitAsync(ct))
+                if (!await confirm("Trong cửa sổ trình duyệt, tự chọn video và tạo bản nháp. Không bấm Đăng công khai. Khi bản nháp đã lưu, bấm Hoàn tất ghi nhận. Dữ liệu request/response được mã hoá trên máy, không gửi cho bên thứ ba.").WaitAsync(ct))
                     throw new OperationCanceledException(ct);
             }
             finally { context.Response -= OnResponse; }
@@ -144,9 +147,373 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
         catch (PlaywrightException)
         {
             // Exception của driver có thể chứa URL hoặc dữ liệu phiên.
-            throw new InvalidOperationException("Không hoàn tất thao tác Edge. Kiểm tra Edge đã cài, hoàn tất xác minh và thử kết nối lại.");
+            throw new InvalidOperationException("Không hoàn tất thao tác trong cửa sổ trình duyệt. Hoàn tất xác minh và thử kết nối lại.");
         }
         finally { _browserGate.Release(); }
+    }
+
+    /// <summary>
+    /// Mở một cửa sổ trình duyệt riêng của app (hồ sơ lưu dưới DataRoot nên nhớ đăng nhập), để người dùng tự đăng nhập các nền tảng.
+    /// Khi người dùng bấm xong, đọc toàn bộ cookie còn hạn và trả về để lớp trên lưu cho từng nền tảng.
+    /// Không mã hoá App-Bound như Chrome hệ thống nên đọc được ổn định; cũng lưu sẵn phiên web cho YouTube/Facebook/TikTok nếu đủ cookie.
+    /// </summary>
+    /// <param name="browser"><see cref="AppBrowser"/>, "chrome" hoặc "msedge".</param>
+    /// <param name="profile">Tên hồ sơ của app, hoặc thư mục hồ sơ Chrome/Edge (vd. "Profile 1").</param>
+    public async Task<IReadOnlyList<ProfileCookie>> LoginSessionAsync(string browser, string profile, IReadOnlyList<string> startPages,
+        Func<string, Task<bool>> confirm, CancellationToken ct)
+    {
+        var profileName = profile.Trim();
+        if (profileName.Length == 0) profileName = DefaultLoginProfile;
+        if (profileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || profileName is "." or "..")
+            throw new InvalidOperationException("Tên hồ sơ không được chứa ký tự \\ / : * ? \" < > |.");
+        if (!await _browserGate.WaitAsync(0, ct))
+            throw new InvalidOperationException("Đang có một cửa sổ đăng nhập/ghi nhận. Hoàn tất hoặc huỷ cửa sổ đó trước.");
+        try
+        {
+            using var playwright = await Playwright.CreateAsync();
+            const string ConfirmText = "Đăng nhập các trang bạn cần trong cửa sổ vừa mở (mỗi nền tảng một tab, bỏ qua trang không dùng). Xong thì bấm Đã xong.";
+            List<BrowserCookie> all;
+            if (browser == AppBrowser)
+            {
+                var profileDir = LoginProfileDir(profileName);
+                Directory.CreateDirectory(profileDir);
+                await using var context = await LaunchLoginContextAsync(playwright, profileDir);
+                context.SetDefaultTimeout(30000);
+                // Tab đang mở sẵn (hồ sơ khôi phục phiên trước): host nào đã có tab thì không mở lại.
+                var openHosts = context.Pages.Select(p => UrlHost(p.Url)).Where(h => h.Length > 0).ToList();
+                var toOpen = startPages.Where(s => !openHosts.Any(h => SameSite(h, UrlHost(s)))).ToList();
+                // Tab trống sẵn có dùng lại cho các trang cần mở để khỏi thừa tab; gán tuần tự rồi mới tải song song.
+                var blanks = new Queue<IPage>(context.Pages.Where(p => UrlHost(p.Url).Length == 0));
+                var jobs = new List<(IPage Page, string Url)>();
+                foreach (var url in toOpen)
+                    jobs.Add((blanks.Count > 0 ? blanks.Dequeue() : await context.NewPageAsync(), url));
+                // Tải song song; trang chậm/lỗi mạng không chặn việc đăng nhập các trang khác.
+                await Task.WhenAll(jobs.Select(async j =>
+                {
+                    try { await j.Page.GotoAsync(j.Url, new() { WaitUntil = WaitUntilState.Commit, Timeout = 20000 }); }
+                    catch (PlaywrightException) { }
+                }));
+                if (!await confirm(ConfirmText).WaitAsync(ct))
+                    throw new OperationCanceledException(ct);
+                ct.ThrowIfCancellationRequested();
+                all = (await context.CookiesAsync()).Where(Alive).ToList();
+            }
+            else
+                all = await SystemBrowserLoginAsync(playwright, browser, profileName, startPages, () => confirm(ConfirmText), ct);
+            foreach (var (platform, platformId, name) in WebSessionPlatforms)
+            {
+                var cookies = all.Where(c => AllowedHost(platform, c.Domain.TrimStart('.'))).ToList();
+                var session = new StoredWebSession { Platform = platform, SavedUtc = DateTimeOffset.UtcNow, Cookies = cookies };
+                if (!HasLoginCookies(session)) continue;
+                var id = "platform-login-" + platformId;
+                if (await connections.GetAsync(id, ct) is null)
+                    await connections.UpsertAsync(new SocialConnection
+                    {
+                        Id = id, Platform = platform, DisplayName = "Cài đặt nền tảng — " + name,
+                        CreatedUtc = DateTimeOffset.UtcNow, UpdatedUtc = DateTimeOffset.UtcNow
+                    }, ct);
+                await secrets.SetAsync(SessionKey(id), JsonSerializer.Serialize(session), ct: ct);
+            }
+            return all.Select(c => new ProfileCookie(c.Domain.TrimStart('.'), c.Name, c.Value, c.Path, c.Secure,
+                c.Expires > 0 ? DateTimeOffset.FromUnixTimeSeconds((long)c.Expires) : null)).ToList();
+        }
+        catch (PlaywrightException ex)
+        {
+            var reason = ex.Message.Split('\n', 2)[0].Trim();
+            throw new InvalidOperationException("Không mở được cửa sổ đăng nhập: " + reason);
+        }
+        finally { _browserGate.Release(); }
+    }
+
+    public const string DefaultLoginProfile = "Mặc định";
+    public const string AppBrowser = "app";
+
+    private static string SystemUserData(string browser) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        browser == "msedge" ? @"Microsoft\Edge\User Data" : @"Google\Chrome\User Data");
+
+    public static string SystemBrowserName(string browser) => browser == "msedge" ? "Microsoft Edge" : "Google Chrome";
+
+    private static string UrlHost(string url) => Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.Host.TrimStart('.') : "";
+
+    private static bool SameSite(string a, string b) => a.Length > 0 && b.Length > 0
+        && (a.Equals(b, StringComparison.OrdinalIgnoreCase) || a.EndsWith("." + b, StringComparison.OrdinalIgnoreCase) || b.EndsWith("." + a, StringComparison.OrdinalIgnoreCase));
+
+    private static string? SystemBrowserExe(string browser)
+    {
+        var exe = browser == "msedge" ? "msedge.exe" : "chrome.exe";
+        foreach (var hive in new[] { Registry.CurrentUser, Registry.LocalMachine })
+        {
+            using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\" + exe);
+            if (key?.GetValue(null) is string path && File.Exists(path.Trim('"'))) return path.Trim('"');
+        }
+        var sub = browser == "msedge" ? @"Microsoft\Edge\Application\msedge.exe" : @"Google\Chrome\Application\chrome.exe";
+        return new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
+            .Select(f => Path.Combine(Environment.GetFolderPath(f), sub)).FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>
+    /// Mở Chrome/Edge thật trên bản chép hồ sơ như người dùng tự mở: đúng tài khoản Chrome, avatar, extension, cookie (cùng chrome.exe nên
+    /// giải mã được). Lúc đăng nhập không có cổng gỡ lỗi hay cờ tự động hoá nào (Google chặn "trình duyệt không an toàn" khi thấy);
+    /// bấm Đã xong thì đóng cửa sổ rồi mở lại chính trình duyệt đó ở chế độ ẩn trên cùng hồ sơ để đọc cookie.
+    /// </summary>
+    private async Task<List<BrowserCookie>> SystemBrowserLoginAsync(IPlaywright playwright, string browser, string profileDir,
+        IReadOnlyList<string> startPages, Func<Task<bool>> confirm, CancellationToken ct)
+    {
+        var name = SystemBrowserName(browser);
+        var exe = SystemBrowserExe(browser) ?? throw new InvalidOperationException($"Không tìm thấy {name} đã cài trên máy.");
+        var userData = await Task.Run(() => CopySystemProfile(browser, profileDir), ct);
+        // Hồ sơ khôi phục phiên trước: trang nào đã có trong phiên thì không mở thêm tab trùng.
+        var restored = RestoredSessionText(Path.Combine(userData, profileDir));
+        var toOpen = startPages.Where(s => UrlHost(s) is { Length: > 0 } h
+            && !restored.Contains(h.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? h[4..] : h, StringComparison.OrdinalIgnoreCase)).ToList();
+        using (var login = StartBrowser(exe, ["--user-data-dir=" + userData, "--profile-directory=" + profileDir,
+            "--no-first-run", "--no-default-browser-check", "--start-maximized", .. toOpen]))
+        {
+            try
+            {
+                if (!await confirm().WaitAsync(ct))
+                    throw new OperationCanceledException(ct);
+                ct.ThrowIfCancellationRequested();
+            }
+            finally { await CloseBrowserAsync(login); }
+        }
+        var portFile = Path.Combine(userData, "DevToolsActivePort");
+        File.Delete(portFile);
+        // Cổng 0: trình duyệt tự chọn cổng trống rồi ghi vào DevToolsActivePort. Chrome 136+ chỉ mở cổng gỡ lỗi khi User Data không phải thư mục gốc.
+        using var reader = StartBrowser(exe, ["--headless=new", "--user-data-dir=" + userData, "--profile-directory=" + profileDir,
+            "--remote-debugging-port=0", "--no-first-run", "about:blank"]);
+        IBrowser? cdp = null;
+        try
+        {
+            cdp = await playwright.Chromium.ConnectOverCDPAsync("http://127.0.0.1:" + await DevToolsPortAsync(portFile, name, ct), new() { Timeout = 30000 });
+            return (await cdp.Contexts[0].CookiesAsync()).Where(Alive).ToList();
+        }
+        finally
+        {
+            try { if (cdp is not null) await (await cdp.NewBrowserCDPSessionAsync()).SendAsync("Browser.close"); }
+            catch (PlaywrightException) { }
+            if (cdp is not null) await cdp.DisposeAsync();
+            await CloseBrowserAsync(reader);
+        }
+    }
+
+    private static Process StartBrowser(string exe, IEnumerable<string> args)
+    {
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        return Process.Start(start) ?? throw new InvalidOperationException("Không mở được trình duyệt.");
+    }
+
+    /// <summary>Đóng êm (như bấm X) để trình duyệt ghi cookie xuống đĩa; quá lâu mới buộc tắt.</summary>
+    private static async Task CloseBrowserAsync(Process process)
+    {
+        if (process.HasExited) return;
+        try
+        {
+            // taskkill không /F gửi WM_CLOSE tới các cửa sổ của tiến trình.
+            using var close = Process.Start(new ProcessStartInfo("taskkill", ["/PID", process.Id.ToString()]) { UseShellExecute = false, CreateNoWindow = true });
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        catch (Exception ex) when (ex is TimeoutException or Win32Exception)
+        {
+            try { process.Kill(true); await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (Exception e) when (e is InvalidOperationException or Win32Exception or TimeoutException) { }
+        }
+    }
+
+    /// <summary>Nội dung phiên gần nhất nếu hồ sơ đặt "Tiếp tục từ nơi đã dừng" (trình duyệt sẽ mở lại các tab đó); không thì rỗng.</summary>
+    private static string RestoredSessionText(string profilePath)
+    {
+        try
+        {
+            var restore = false;
+            foreach (var file in new[] { "Secure Preferences", "Preferences" }.Select(f => Path.Combine(profilePath, f)).Where(File.Exists))
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                if (doc.RootElement.TryGetProperty("session", out var s) && s.TryGetProperty("restore_on_startup", out var r) && r.TryGetInt32(out var v))
+                    restore = v == 1;
+            }
+            if (!restore) return "";
+            var last = new DirectoryInfo(Path.Combine(profilePath, "Sessions")).EnumerateFiles("Session_*").MaxBy(f => f.LastWriteTimeUtc);
+            // URL trong file phiên lưu dạng UTF-8 nên dò host theo byte là đủ.
+            return last is null ? "" : Encoding.Latin1.GetString(File.ReadAllBytes(last.FullName));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return ""; }
+    }
+
+    private static async Task<int> DevToolsPortAsync(string portFile, string browserName, CancellationToken ct)
+    {
+        for (var i = 0; i < 150; i++)
+        {
+            try
+            {
+                if (File.Exists(portFile) && int.TryParse((await File.ReadAllLinesAsync(portFile, ct)).FirstOrDefault(), out var port) && port > 0)
+                    return port;
+            }
+            catch (IOException) { } // trình duyệt đang ghi file
+            await Task.Delay(200, ct);
+        }
+        // Cửa sổ của lượt trước còn mở thì lệnh mở mới chỉ chuyển sang cửa sổ đó, không ghi cổng.
+        throw new InvalidOperationException($"{browserName} không phản hồi. Đóng cửa sổ {browserName} mà app mở lần trước rồi thử lại.");
+    }
+
+    /// <summary>Chrome/Edge có thư mục User Data trên máy.</summary>
+    public static IReadOnlyList<string> SystemBrowsers() =>
+        new[] { "chrome", "msedge" }.Where(b => File.Exists(Path.Combine(SystemUserData(b), "Local State"))).ToList();
+
+    /// <summary>Hồ sơ của Chrome/Edge theo Local State: thư mục + tên hiển thị như màn "Who's using Chrome?".</summary>
+    public static IReadOnlyList<(string Dir, string Label)> SystemProfiles(string browser)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(SystemUserData(browser), "Local State")));
+            if (!doc.RootElement.TryGetProperty("profile", out var p) || !p.TryGetProperty("info_cache", out var cache)
+                || cache.ValueKind != JsonValueKind.Object) return [];
+            static string Text(JsonElement e, string key) =>
+                e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+            var list = new List<(string Dir, string Label)>();
+            foreach (var item in cache.EnumerateObject()
+                .Where(x => Directory.Exists(Path.Combine(SystemUserData(browser), x.Name)))
+                .OrderBy(x => x.Name == "Default" ? 0 : 1).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Text(item.Value, "name");
+                var owner = Text(item.Value, "gaia_name") is { Length: > 0 } g ? g : Text(item.Value, "user_name");
+                var label = name.Length == 0 ? item.Name : owner.Length > 0 && owner != name ? $"{name} ({owner})" : name;
+                if (list.Any(x => x.Label == label)) label += $" [{item.Name}]";
+                list.Add((item.Name, label));
+            }
+            return list;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+
+    /// <summary>
+    /// Chrome 136+ không cho điều khiển trình duyệt trên thư mục User Data gốc, nên chép hồ sơ (trừ cache) sang thư mục của app
+    /// rồi mở bằng chính Chrome/Edge đó. Hồ sơ gốc không bị đụng tới.
+    /// </summary>
+    private string CopySystemProfile(string browser, string profileDir)
+    {
+        var sourceRoot = SystemUserData(browser);
+        var source = Path.Combine(sourceRoot, profileDir);
+        if (!Directory.Exists(source))
+            throw new InvalidOperationException($"Không thấy hồ sơ \"{profileDir}\" của {SystemBrowserName(browser)}.");
+        var root = Path.Combine(paths.DataRoot, "browser", "system-profiles", browser, profileDir);
+        // Giữ nguyên tên thư mục hồ sơ thật (vd. "Profile 9") để mở thẳng bằng --profile-directory, hiện đúng tên/avatar/extension.
+        var target = Path.Combine(root, profileDir);
+        try
+        {
+            // Cookies bị khoá khi trình duyệt đang mở: báo sớm, trước khi đụng tới bản chép cũ.
+            using (File.Open(Path.Combine(source, "Network", "Cookies"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { }
+            // Luôn chép mới: bản chép cũ có thể đã bị trình duyệt khác ghi đè (khoá/chữ ký cài đặt khác) làm mất extension và tài khoản.
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+            // Chép cả hồ sơ (đăng nhập, extension, cài đặt), chỉ bỏ cache cho nhẹ.
+            CopyTree(source, target);
+            // Giữ nguyên Local State (gồm tên hồ sơ + khoá giải mã cookie) để mở thẳng, không hiện màn chọn hồ sơ.
+            File.Copy(Path.Combine(sourceRoot, "Local State"), Path.Combine(root, "Local State"), true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var name = SystemBrowserName(browser);
+            throw new InvalidOperationException($"{name} đang mở nên chưa chép được hồ sơ. Đóng hết cửa sổ {name} (kể cả chạy nền ở khay hệ thống, và cửa sổ app mở lần trước) rồi thử lại.");
+        }
+        return root;
+
+        static void CopyTree(string from, string to)
+        {
+            // Cache tái tạo được, bỏ cho nhẹ và nhanh.
+            string[] skipDirs = ["Cache", "Code Cache", "GPUCache", "GrShaderCache", "ShaderCache", "DawnCache",
+                "DawnGraphiteCache", "DawnWebGPUCache", "GraphiteDawnCache", "Service Worker", "Crashpad", "component_crx_cache"];
+            Directory.CreateDirectory(to);
+            foreach (var file in Directory.EnumerateFiles(from))
+            {
+                var name = Path.GetFileName(file);
+                // LOCK của leveldb luôn bị khoá khi trình duyệt mở và không cần cho bản chép.
+                if (name == "LOCK" || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Copy(file, Path.Combine(to, name), true); }
+                catch (IOException) when (name is not "Cookies") { } // file đang ghi nhưng không thiết yếu thì bỏ qua
+            }
+            foreach (var dir in Directory.EnumerateDirectories(from))
+            {
+                var name = Path.GetFileName(dir);
+                if (!skipDirs.Contains(name, StringComparer.OrdinalIgnoreCase)) CopyTree(dir, Path.Combine(to, name));
+            }
+        }
+    }
+
+    // Hồ sơ mặc định giữ thư mục cũ để không mất đăng nhập đã có; hồ sơ khác nằm riêng dưới login-profiles.
+    private string LoginProfileDir(string name) => name == DefaultLoginProfile
+        ? Path.Combine(paths.DataRoot, "browser", "login-session")
+        : Path.Combine(paths.DataRoot, "browser", "login-profiles", name);
+
+    /// <summary>Các hồ sơ đăng nhập đã tạo; mỗi hồ sơ nhớ một bộ tài khoản riêng.</summary>
+    public IReadOnlyList<string> LoginProfiles()
+    {
+        var dir = Path.Combine(paths.DataRoot, "browser", "login-profiles");
+        var names = Directory.Exists(dir)
+            ? Directory.GetDirectories(dir).Select(Path.GetFileName).OfType<string>().Order(StringComparer.CurrentCultureIgnoreCase).ToList()
+            : [];
+        return [DefaultLoginProfile, .. names];
+    }
+
+    private static async Task<IBrowserContext> LaunchLoginContextAsync(IPlaywright playwright, string profileDir)
+    {
+        BrowserTypeLaunchPersistentContextOptions Options() => new()
+        {
+            Headless = false, AcceptDownloads = false, Timeout = 30000,
+            ViewportSize = ViewportSize.NoViewport,
+            IgnoreDefaultArgs = ["--enable-automation"],
+            Args = ["--no-first-run", "--no-default-browser-check", "--restore-last-session=false", "--start-maximized"]
+        };
+        // Edge có sẵn trên Windows nên không phải tải Chromium (~150 MB). Hồ sơ do Chromium tạo từ trước vẫn mở bằng Chromium:
+        // đổi trình duyệt trên cùng hồ sơ có thể bị từ chối vì lệch phiên bản và mất phiên đã đăng nhập.
+        var marker = Path.Combine(profileDir, ".edge");
+        if (File.Exists(marker) || !Directory.Exists(profileDir) || !Directory.EnumerateFileSystemEntries(profileDir).Any())
+        {
+            try
+            {
+                var options = Options();
+                options.Channel = EdgeChannel;
+                var context = await playwright.Chromium.LaunchPersistentContextAsync(profileDir, options);
+                if (!File.Exists(marker)) await File.WriteAllTextAsync(marker, "");
+                return context;
+            }
+            catch (PlaywrightException ex) when (EdgeMissing(ex)) { }
+        }
+        try { return await playwright.Chromium.LaunchPersistentContextAsync(profileDir, Options()); }
+        // Máy chưa có Chromium đúng bản driver: tải một lần (vào ms-playwright) rồi mở lại.
+        catch (PlaywrightException ex) when (ex.Message.Contains("Executable doesn't exist", StringComparison.Ordinal))
+        {
+            if (await Task.Run(() => Microsoft.Playwright.Program.Main(["install", "chromium"])) != 0)
+                throw new InvalidOperationException("Không tải được Chromium cho cửa sổ đăng nhập. Kiểm tra mạng rồi thử lại.");
+            return await playwright.Chromium.LaunchPersistentContextAsync(profileDir, Options());
+        }
+    }
+
+    private static readonly (SocialPlatform Platform, string Id, string Name)[] WebSessionPlatforms =
+        [(SocialPlatform.YouTube, "youtube", "YouTube"), (SocialPlatform.Facebook, "facebook", "Facebook"), (SocialPlatform.TikTok, "tiktok", "TikTok")];
+
+    private const string EdgeChannel = "msedge";
+
+    // Máy không có Edge (đã gỡ / Windows bản N): Playwright báo "distribution 'msedge' is not found" → dùng Chromium kèm app.
+    private static bool EdgeMissing(PlaywrightException ex) => ex.Message.Contains("is not found", StringComparison.Ordinal);
+
+    private static async Task<IBrowser> LaunchChromiumAsync(IPlaywright playwright, BrowserTypeLaunchOptions options)
+    {
+        try
+        {
+            options.Channel = EdgeChannel;
+            return await playwright.Chromium.LaunchAsync(options);
+        }
+        catch (PlaywrightException ex) when (EdgeMissing(ex)) { options.Channel = null; }
+        try { return await playwright.Chromium.LaunchAsync(options); }
+        // Máy chưa có Chromium đúng bản driver: tải một lần (vào ms-playwright) rồi mở lại.
+        catch (PlaywrightException ex) when (ex.Message.Contains("Executable doesn't exist", StringComparison.Ordinal))
+        {
+            if (await Task.Run(() => Microsoft.Playwright.Program.Main(["install", "chromium"])) != 0)
+                throw new InvalidOperationException("Không tải được Chromium cho cửa sổ đăng nhập. Kiểm tra mạng rồi thử lại.");
+            return await playwright.Chromium.LaunchAsync(options);
+        }
     }
 
     private static async Task LoginWithCredentialsAsync(IBrowserContext context, IPage page,
@@ -184,7 +551,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
                     await pass.PressAsync("Enter");
                 }
             }
-            // Không thử lại mật khẩu tự động khi nền tảng từ chối; người dùng xử lý trong Edge.
+            // Không thử lại mật khẩu tự động khi nền tảng từ chối; người dùng xử lý trong Chromium.
             await Task.Delay(1000, ct);
         }
     }
@@ -227,10 +594,10 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
         using var response = await http.SendAsync(request, ct);
         return (int)response.StatusCode switch
         {
-            401 or 403 => "Nền tảng từ chối phiên HTTP. Đăng nhập/xác minh lại trong Edge; không tự thử lặp.",
+            401 or 403 => "Nền tảng từ chối phiên HTTP. Đăng nhập/xác minh lại trong Chromium; không tự thử lặp.",
             429 => "Nền tảng đang giới hạn tốc độ. Chờ trước khi kiểm tra lại.",
             >= 300 and < 400 => "Nền tảng yêu cầu chuyển hướng. Chưa kết luận phiên hợp lệ; cần adapter kiểm tra đích chuyển hướng.",
-            >= 200 and < 300 => "Đã nhận phản hồi HTTP qua tuyến của tài khoản, không mở Edge. Chưa xác nhận danh tính, quyền đăng hoặc upload thành công.",
+            >= 200 and < 300 => "Đã nhận phản hồi HTTP qua tuyến của tài khoản, không mở trình duyệt. Chưa xác nhận danh tính, quyền đăng hoặc upload thành công.",
             _ => $"Kiểm tra phiên trả HTTP {(int)response.StatusCode}. Chưa xác nhận phiên đăng nhập."
         };
     }
@@ -245,9 +612,9 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
         if (profile is null && connection.RouteProfileId is null && router.Current.ProxyUri == lease.RouteRef
             && Uri.TryCreate(lease.RouteRef, UriKind.Absolute, out var uri))
             profile = profiles.FirstOrDefault(p => p.Scheme == uri.Scheme && p.Host == uri.Host && p.Port == uri.Port);
-        if (profile is null) throw new InvalidOperationException("Không ánh xạ được proxy đã cấp cho Edge; không mở bằng IP trực tiếp.");
+        if (profile is null) throw new InvalidOperationException("Không ánh xạ được proxy đã cấp cho Chromium; không mở bằng IP trực tiếp.");
         if (profile.Scheme.StartsWith("socks", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(profile.Username))
-            throw new InvalidOperationException("Edge không hỗ trợ SOCKS có mật khẩu. Chọn proxy HTTP/HTTPS.");
+            throw new InvalidOperationException("Chromium không hỗ trợ SOCKS có mật khẩu. Chọn proxy HTTP/HTTPS.");
         return new()
         {
             Server = $"{profile.Scheme}://{profile.Host}:{profile.Port}", Username = profile.Username,

@@ -13,7 +13,7 @@ public sealed class VoiceProfileRepository(IDbConnectionFactory factory) : IVoic
 
     public async Task<IReadOnlyList<VoiceProfile>> ListAsync(string provider, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM voice_profile WHERE provider = @provider ORDER BY created_at", new { provider }, cancellationToken: ct));
         return rows.Select(ToModel).ToList();
@@ -21,7 +21,7 @@ public sealed class VoiceProfileRepository(IDbConnectionFactory factory) : IVoic
 
     public async Task<VoiceProfile?> GetAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM voice_profile WHERE id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : ToModel(row);
@@ -29,7 +29,7 @@ public sealed class VoiceProfileRepository(IDbConnectionFactory factory) : IVoic
 
     public async Task UpsertAsync(VoiceProfile p, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO voice_profile(id, provider, name, language, gender, ref_path, ref_text, status, extra_json, created_at)
             VALUES (@Id, @Provider, @Name, @Language, @Gender, @RefPath, @RefText, @Status, @ExtraJson, @now)
@@ -42,7 +42,7 @@ public sealed class VoiceProfileRepository(IDbConnectionFactory factory) : IVoic
 
     public async Task<bool> DeleteAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM voice_profile WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 

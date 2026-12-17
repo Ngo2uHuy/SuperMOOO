@@ -9,7 +9,7 @@ public sealed record CacheSweepResult(int FilesDeleted, long BytesFreed);
 
 /// <summary>Dọn cache\: quá TTL hoặc vượt trần dung lượng (xoá file cũ nhất trước); chạy khi khởi động và theo lịch.</summary>
 [Service]
-public sealed class CacheJanitor(AppPaths paths, ISettingsStore settings, IContentRepository contents, ILogger<CacheJanitor> log) : IHostedService
+public sealed class CacheJanitor(AppPaths paths, ISettingsStore settings, IContentRepository contents, IJobQueue jobs, ILogger<CacheJanitor> log) : IHostedService
 {
     // File mới sửa chưa lâu có thể đang được tác vụ dùng; chỉ dọn file đã nguội.
     private static readonly TimeSpan MinAge = TimeSpan.FromHours(1);
@@ -41,17 +41,44 @@ public sealed class CacheJanitor(AppPaths paths, ISettingsStore settings, IConte
         }
     }
 
+    /// <summary>Trạng thái tác vụ theo từng thư mục cache\jobs\&lt;id&gt;. Không đọc được thì null (bỏ lượt dọn, tránh xoá file tác vụ đang cần).</summary>
+    private async Task<IReadOnlyDictionary<string, JobStatus>?> JobStatusesAsync(CancellationToken ct)
+    {
+        var root = Path.Combine(paths.Cache, JobsScope);
+        var ids = Directory.Exists(root) ? Directory.EnumerateDirectories(root).Select(d => Path.GetFileName(d)!).ToList() : [];
+        if (ids.Count == 0) return new Dictionary<string, JobStatus>();
+        try { return (await jobs.ListAsync(new SuperMOOO.Core.Jobs.JobQuery(Limit: ids.Count, Ids: ids), ct)).ToDictionary(j => j.Id, j => j.Status, StringComparer.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "Không đọc được trạng thái tác vụ, bỏ qua lượt dọn cache");
+            return null;
+        }
+    }
+
     public async Task<CacheSweepResult> SweepAsync(CancellationToken ct = default)
     {
         if (await PendingAsync(ct) is not { } pending) return new CacheSweepResult(0, 0);
-        return await Task.Run(() => Sweep(pending, ct), ct);
+        if (await JobStatusesAsync(ct) is not { } statuses) return new CacheSweepResult(0, 0);
+        return await Task.Run(() => Sweep(pending, statuses, ct), ct);
     }
 
-    private CacheSweepResult Sweep(IReadOnlySet<string> pending, CancellationToken ct)
+    private CacheSweepResult Sweep(IReadOnlySet<string> pending, IReadOnlyDictionary<string, JobStatus> statuses, CancellationToken ct)
     {
         var cfg = settings.Get<CacheSettings>("cache");
         var now = DateTime.UtcNow;
-        var files = ListFiles(paths.Cache).Where(f => now - f.LastWriteTimeUtc > MinAge && !pending.Contains(f.FullName.ToLowerInvariant())).OrderBy(f => f.LastWriteTimeUtc).ToList();
+        var jobsRoot = Path.Combine(paths.Cache, JobsScope);
+        JobStatus? StatusOf(FileInfo f)
+        {
+            var rel = Path.GetRelativePath(jobsRoot, f.FullName);
+            if (rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel)) return null;
+            var id = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
+            return statuses.TryGetValue(id, out var s) ? s : null;
+        }
+
+        // Tác vụ đang chờ/chạy dùng file trung gian bất kỳ lúc nào: không bao giờ dọn.
+        var files = ListFiles(paths.Cache)
+            .Where(f => now - f.LastWriteTimeUtc > MinAge && !pending.Contains(f.FullName.ToLowerInvariant()) && StatusOf(f) is not (JobStatus.Queued or JobStatus.Running))
+            .OrderBy(f => f.LastWriteTimeUtc).ToList();
         var total = ListFiles(paths.Cache).Sum(f => f.Length);
         var cap = cfg.MaxMb * 1024L * 1024L;
 
@@ -61,6 +88,8 @@ public sealed class CacheJanitor(AppPaths paths, ISettingsStore settings, IConte
         {
             ct.ThrowIfCancellationRequested();
             var expired = now - file.LastWriteTimeUtc > TimeSpan.FromDays(cfg.TtlDays);
+            // Tác vụ lỗi/huỷ/chờ thử lại còn "chạy lại từ bước lỗi" (cùng thư mục): giữ file bước đã xong tới khi hết TTL, không dọn vì vượt trần.
+            if (!expired && StatusOf(file) is JobStatus.Failed or JobStatus.Cancelled or JobStatus.WaitingManualRetry) continue;
             if (!expired && total - freed <= cap) break;
             if (TryDelete(file) is { } size) { deleted++; freed += size; }
         }

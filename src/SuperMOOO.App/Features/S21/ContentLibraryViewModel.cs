@@ -75,6 +75,9 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
 
     private Dictionary<string, string> _sourceNames = [];
     private bool _loading;
+    private bool _reloadPending;
+    private bool _settingFilters;
+    private CancellationTokenSource? _importCts;
 
     public ObservableCollection<ContentRow> Rows { get; } = [];
     public ObservableCollection<SourceOption> SourceOptions { get; } = [];
@@ -114,13 +117,19 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
     public partial string Summary { get; set; } = "";
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(ComposeCommand), nameof(CheckRiskCommand), nameof(OpenFileCommand), nameof(RevealFileCommand))]
     public partial ContentRow? Selected { get; set; }
+
+    private bool HasSelected => Selected is not null;
 
     [ObservableProperty]
     public partial string? Status { get; set; }
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsImporting { get; set; }
 
     // --- Sửa metadata ---
     [ObservableProperty]
@@ -173,7 +182,8 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
 
     private void ReloadFromFirstPage()
     {
-        if (_loading) return;
+        if (_settingFilters) return;
+        if (_loading) { _reloadPending = true; return; }
         Page = 1;
         _ = LoadAsync();
     }
@@ -188,8 +198,10 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
             _sourceNames = all.ToDictionary(s => s.Id, s => s.Name);
             var keepSource = SourceFilter?.Id;
             SourceOptions.Sync([new SourceOption(null, "Mọi nguồn"), .. all.Select(s => new SourceOption(s.Id, s.Name))], o => o.Id ?? "", o => o.Name);
+            _settingFilters = true;
             SourceFilter = SourceOptions.FirstOrDefault(o => o.Id == keepSource) ?? SourceOptions[0];
             StatusFilter ??= StatusOptions[0];
+            _settingFilters = false;
             WatchMode ??= ModeOptions[0];
             WatchKind ??= KindOptions[0];
             Watches.Sync([.. all.Where(s => !LibrarySources.IsSystem(s.Id)).Select(s => new WatchRow(s))], w => w.Id, w => (w.State, w.Mode, w.Path));
@@ -208,6 +220,12 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
             Summary = $"{total} video · trang {Page}/{TotalPages}";
         }
         finally { _loading = false; }
+        // Bộ lọc đổi trong lúc đang nạp: nạp lại theo giá trị mới nhất.
+        if (_reloadPending)
+        {
+            _reloadPending = false;
+            ReloadFromFirstPage();
+        }
     }
 
     private string SourceName(string? id) => id is not null && _sourceNames.TryGetValue(id, out var name) ? name : "Không rõ";
@@ -247,6 +265,21 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
         await RunImportAsync(ct => importer.ImportFolderAsync(folder, recursive, ct));
     }
 
+    /// <summary>Kéo-thả: file video thì nhập các file đó; không có file video mà có thư mục thì nhập thư mục đầu tiên.</summary>
+    public async Task DropAsync(IReadOnlyList<string> paths)
+    {
+        var files = paths.Where(MediaFiles.IsVideo).ToList();
+        if (files.Count > 0)
+        {
+            await RunImportAsync(ct => importer.ImportFilesAsync(files, ct));
+            return;
+        }
+
+        if (paths.FirstOrDefault(Directory.Exists) is not { } folder) return;
+        var recursive = await dialogs.ConfirmAsync("Thêm thư mục", "Lấy cả video trong thư mục con?", "Cả thư mục con", "Chỉ thư mục này");
+        await RunImportAsync(ct => importer.ImportFolderAsync(folder, recursive, ct));
+    }
+
     [RelayCommand]
     private async Task ImportTableAsync()
     {
@@ -254,7 +287,7 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
         await RunImportAsync(async ct =>
         {
             var errors = new List<string>();
-            var requests = ContentCsv.Parse(ContentCsv.Read(path), errors);
+            var requests = await Task.Run(() => ContentCsv.Parse(ContentCsv.Read(path), errors), ct);
             int added = 0, duplicate = 0, failed = errors.Count;
             foreach (var request in requests)
             {
@@ -281,13 +314,20 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
     {
         if (IsBusy) return;
         IsBusy = true;
+        IsImporting = true;
         Status = "Đang nhập vào kho…";
+        using var cts = _importCts = new CancellationTokenSource();
         try
         {
-            var summary = await work(default);
+            var summary = await work(cts.Token);
             Status = summary.Describe();
             if (summary.Errors.Count > 0) dialogs.Error(string.Join("\n", summary.Errors.Take(8)));
             else dialogs.Info("Kho thành phẩm", summary.Describe());
+            await LoadAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Đã huỷ nhập; video đã nhập trước đó vẫn ở trong kho.";
             await LoadAsync();
         }
         catch (Exception e) when (e is IngestException or IOException or UnauthorizedAccessException)
@@ -295,8 +335,16 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
             Status = null;
             dialogs.Error(e.Message);
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            _importCts = null;
+            IsBusy = false;
+            IsImporting = false;
+        }
     }
+
+    [RelayCommand]
+    private void CancelImport() => _importCts?.Cancel();
 
     // --- Mục đang chọn ---
     private async Task ShowDetailAsync(ContentRow? row)
@@ -326,7 +374,7 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
         catch (JsonException) { return ""; }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelected))]
     private async Task SaveAsync()
     {
         if (Selected is not { } row) return;
@@ -338,7 +386,7 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
         await LoadAsync();
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelected))]
     private async Task CheckRiskAsync()
     {
         if (Selected is not { } row || IsBusy) return;
@@ -354,7 +402,7 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
         finally { IsBusy = false; }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelected))]
     private void Compose()
     {
         if (Selected is not { } row) return;
@@ -364,14 +412,14 @@ public sealed partial class ContentLibraryViewModel(IContentRepository contents,
         services.GetRequiredService<MainViewModel>().Select(screens.Find("S14")!);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelected))]
     private void OpenFile()
     {
         if (Selected is { } row && File.Exists(row.Item.OriginalPath)) shell.OpenFile(row.Item.OriginalPath);
         else dialogs.Error("File video không còn ở đường dẫn cũ.");
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasSelected))]
     private void RevealFile()
     {
         if (Selected is { } row && File.Exists(row.Item.OriginalPath)) shell.RevealFile(row.Item.OriginalPath);

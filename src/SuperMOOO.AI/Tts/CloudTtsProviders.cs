@@ -203,6 +203,17 @@ public sealed partial class ElevenLabsTtsProvider(IHttpClientProvider http, ApiK
 
         var body = new JsonObject { ["text"] = text, ["model_id"] = model };
         if (code != "auto") body["language_code"] = code;
+        // Eleven v3 chỉ nhận stability rời rạc (0 / 0,5 / 1) nên không gửi giá trị tuỳ ý, tránh lỗi 400.
+        if (model != "eleven_v3")
+        {
+            var vs = Settings.Get<TtsElevenLabsSettings>("tts.elevenlabs");
+            body["voice_settings"] = new JsonObject
+            {
+                ["stability"] = Math.Clamp(vs.Stability, 0, 1),
+                ["similarity_boost"] = Math.Clamp(vs.SimilarityBoost, 0, 1),
+                ["style"] = Math.Clamp(vs.Style, 0, 1)
+            };
+        }
         var request = AiHttp.Json(HttpMethod.Post, $"{Base}/v1/text-to-speech/{voice}?output_format=pcm_24000", body);
         request.Headers.TryAddWithoutValidation("xi-api-key", key);
         var pcm = await AiHttp.SendAsync(Http, Id, request, RequestTimeout, ct, MaxAudioBytes);

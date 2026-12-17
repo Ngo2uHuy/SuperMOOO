@@ -9,13 +9,18 @@ using SuperMOOO.Media.Subtitles;
 using SuperMOOO.Workflows.Auto;
 using SuperMOOO.Workflows.Delivery;
 using SuperMOOO.Workflows.Projects;
+using SuperMOOO.Workflows.Prompts;
 using SuperMOOO.Workflows.Steps;
 using SuperMOOO.Workflows.Subtitles;
 using SuperMOOO.Workflows.TtsStudio;
 
 namespace SuperMOOO.Workflows.Review;
 
-public sealed record ScriptStyle(string Id, string Label, string Icon);
+public sealed record ScriptStyle(string Id, string Label, string Icon, string? Prompt = null)
+{
+    /// <summary>Mô tả phong cách đưa vào prompt; tách khỏi Label để dropdown không phải mang cả câu hướng dẫn dài.</summary>
+    public string PromptText => Prompt ?? Label;
+}
 
 /// <summary>Toàn bộ lựa chọn của S04 (cũng là phần review/tóm tắt của S07). Âm lượng là hệ số tuyến tính.</summary>
 public sealed class ReviewOptions
@@ -44,6 +49,8 @@ public sealed class ReviewOptions
     public string? MusicPath { get; set; }
     public double MusicVolume { get; set; } = 0.12;
     public ExportMode ExportMode { get; set; } = ExportMode.Montage;
+    /// <summary>Xuất kèm ảnh bìa .jpg (chỉ chế độ montage). Chưa nối UI S04.</summary>
+    public bool Thumbnail { get; set; }
     /// <summary>&gt; 0: chưa có thoại, chia nguồn thành các phần bằng nhau (giây/phần) thay vì nhận diện.</summary>
     public double SegmentSeconds { get; set; }
     /// <summary>SRT có sẵn thay cho nhận diện thoại.</summary>
@@ -57,7 +64,7 @@ public sealed record ReviewExportRequest(string Movie, string Name, IReadOnlyLis
 /// <summary>S04: kịch bản AI theo phong cách, sửa từng cảnh rồi xuất (đơn/hàng loạt), hoặc chạy tự động toàn dự án qua pipeline review/summary.</summary>
 [Service]
 public sealed class MovieReviewService(LlmProviderRegistry llm, AsrService asr, FfmpegRunner ffmpeg, IMediaProbe probe, TtsService tts,
-    IJobQueue jobs, ProjectIndex projects, AppPaths paths)
+    IJobQueue jobs, ProjectIndex projects, AppPaths paths, ScriptPrompts prompts)
 {
     private static readonly Regex ListMarker = new(@"^[-•*\s]*(\d+[\.\):]\s*)?");
 
@@ -97,10 +104,15 @@ public sealed class MovieReviewService(LlmProviderRegistry llm, AsrService asr, 
         if (numScenes is < 1 or > 50) throw new ArgumentException("Số cảnh từ 1 đến 50.");
         if (transcript.Count == 0) throw new InvalidOperationException("Phim không có nội dung thoại để tóm tắt.");
         var text = string.Join('\n', transcript.Select(e => string.Create(CultureInfo.InvariantCulture, $"[{e.Start:0.0}-{e.End:0.0}] {e.Display}")));
-        var prompt = $"Bạn là biên kịch review phim chuyên nghiệp hàng triệu view trên YouTube. Hãy tạo {numScenes} câu lời bình tóm tắt phim cực kỳ cuốn hút bằng {LanguageCatalog.TextLanguage(language)}, " +
-                     $"phong cách: {style}. Mỗi câu tương ứng 1 phân cảnh khoảng {scenePaceSeconds:0} giây. Ngắn gọn, hấp dẫn, theo sát diễn biến phim. " +
-                     "Trả đúng một JSON object {\"scenes\":[\"lời bình cảnh 1\", \"lời bình cảnh 2\"]}. Chỉ trả nội dung lời bình, không giải thích. " +
-                     $"Tên phim: {movieName}. Chỉ dùng diễn biến có trong nội dung sau, không tự bịa:\n{text}";
+        var prompt = prompts.Render(ScriptPromptKind.Review, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["transcript"] = text,
+            ["numScenes"] = numScenes.ToString(CultureInfo.InvariantCulture),
+            ["language"] = LanguageCatalog.TextLanguage(language),
+            ["style"] = style,
+            ["sceneSeconds"] = scenePaceSeconds.ToString("0", CultureInfo.CurrentCulture),
+            ["movieName"] = movieName
+        });
 
         var raw = (await (providerId is null ? llm.Selected : llm.Get(providerId)).CompleteAsync(
             new LlmRequest([new ChatMessage(ChatRole.User, prompt)], Model: model, MaxTokens: 8192, Temperature: 0.7, JsonOutput: true), ct)).Text;
@@ -198,7 +210,7 @@ public sealed class MovieReviewService(LlmProviderRegistry llm, AsrService asr, 
                 ["render"] = PipelineResult.Node(new RenderProjectOptions
                 {
                     Aspect = o.Aspect, Fit = o.Fit, Height = o.Height, Fade = o.Fade, Captions = o.Captions, CaptionColor = o.CaptionColor,
-                    CardCaptions = o.CardCaptions, Volume = o.Volume, MusicPath = o.MusicPath, MusicVolume = o.MusicVolume, ExportMode = o.ExportMode
+                    CardCaptions = o.CardCaptions, Volume = o.Volume, MusicPath = o.MusicPath, MusicVolume = o.MusicVolume, ExportMode = o.ExportMode, Thumbnail = o.Thumbnail
                 })
             }
         };

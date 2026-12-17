@@ -13,6 +13,8 @@ using SuperMOOO.Workflows.Auto;
 using SuperMOOO.Workflows.AutoReup;
 using SuperMOOO.Workflows.Delivery;
 using SuperMOOO.Workflows.Reup;
+using SuperMOOO.Social.Comments;
+using SuperMOOO.Infrastructure.Shell;
 
 namespace SuperMOOO.App.Features.S08;
 
@@ -35,20 +37,30 @@ public sealed record ReupItemRow(ReupItemView View)
     public string Status => Labels.ReupItem(View.Record.Status);
     public string Detail => View.Record.Error ?? "";
     public string Posts => View.Posts.Count == 0 ? "" : $"{View.Posts.Count(p => p.Status == PublicationStatus.Published)}/{View.Posts.Count} đã đăng";
+    public string? OutputPath => View.Video.OutputPath;
+    public string Url => View.Video.Url;
+    public bool HasFinishedFile => !string.IsNullOrEmpty(OutputPath) && File.Exists(OutputPath);
 }
 
 /// <summary>S08: luồng theo dõi trang nguồn, bộ lọc, cách xử lý video, lịch đăng và theo dõi từng video (đã đăng / chưa đăng, gửi lại).</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioService reup, OAuthConnectService oauth, PublicationService publications,
-    ReupMarketService markets, NetworkRouteBroker routes, IDialogService dialogs) : ObservableObject
+    ReupMarketService markets, NetworkRouteBroker routes, IDialogService dialogs, ISecretStore secrets, ISettingsStore settings, INotifier notifier,
+    ShellService shell) : ObservableObject
 {
     public static IReadOnlyList<string> Platforms { get; } = ReupRuleConfig.SourcePlatforms;
     public static IReadOnlyList<ReupChoice> Histories { get; } = [new("all", "Lấy cả video cũ"), new("new", "Chỉ video mới từ bây giờ"), new("limit", "Lấy N video gần nhất")];
-    public static IReadOnlyList<ReupChoice> ContentTypes { get; } = [new("all", "Tất cả"), new("videos", "Video"), new("shorts", "Shorts"), new("streams", "Phát trực tiếp")];
+    public static IReadOnlyList<ReupChoice> ContentTypes { get; } = [
+        new("all", "Tất cả (Video + Story)"),
+        new("videos", "Chỉ Video"),
+        new("shorts", "Shorts / Reels"),
+        new("stories", "Chỉ Story"),
+        new("streams", "Phát trực tiếp")
+    ];
     public static IReadOnlyList<ReupChoice> PublishModes { get; } =
         [new(ReupPublishModes.Review, "Chờ tôi duyệt rồi mới đăng"), new(ReupPublishModes.Automatic, "Tự đăng đúng lịch"), new(ReupPublishModes.Download, "Chỉ tải/xử lý, không đăng")];
     public static IReadOnlyList<ReupChoice> Processings { get; } =
-        [new("none", "Giữ nguyên video"), new("reup", "Biến đổi bằng preset reup"), new(AutoModes.Localize, "Lồng tiếng"), new(AutoModes.Review, "Review"), new(AutoModes.Summary, "Tóm tắt")];
+        [new("none", "Giữ nguyên video (Không lách)"), new("reup", "Lách Content ID / Biến đổi bằng preset"), new(AutoModes.Localize, "Lồng tiếng"), new(AutoModes.Review, "Review"), new(AutoModes.Summary, "Tóm tắt")];
     public static IReadOnlyList<string> Privacies { get; } = ["private", "unlisted", "public"];
     private static readonly IReadOnlyList<ReupChoice> PrivacyChoices = [new("private", "Riêng tư"), new("unlisted", "Không công khai"), new("public", "Công khai")];
     private static readonly IReadOnlyList<ReupChoice> YesNo = [new("true", "Có"), new("false", "Không")];
@@ -63,6 +75,106 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     public ObservableCollection<ReupItemRow> Items { get; } = [];
     public ObservableCollection<DeliveryRow> Posts { get; } = [];
     public ObservableCollection<ReupDestinationRow> DestinationRows { get; } = [];
+
+    public static IReadOnlyList<string> ItemStatusFilters { get; } = ["Tất cả", "Chờ xử lý", "Đang xử lý", "Đã xử lý", "Lỗi", "Bỏ qua"];
+    public static IReadOnlyList<string> ItemPostFilters { get; } = ["Tất cả", "Đã đăng xong", "Chưa đăng", "Chưa có bài"];
+
+    private readonly List<ReupItemRow> _allItems = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasItemFilter))]
+    public partial string ItemSearchText { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasItemFilter))]
+    public partial string ItemStatusFilter { get; set; } = "Tất cả";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasItemFilter))]
+    public partial string ItemPostFilter { get; set; } = "Tất cả";
+
+    public bool HasItemFilter => !string.IsNullOrWhiteSpace(ItemSearchText) || ItemStatusFilter != "Tất cả" || ItemPostFilter != "Tất cả";
+
+    public string ItemCountSummary => _allItems.Count == 0 ? "" :
+        Items.Count == _allItems.Count ? $"{_allItems.Count} video" : $"Hiển thị {Items.Count}/{_allItems.Count} video";
+
+    public string EmptyItemsText => _allItems.Count == 0
+        ? "Chưa có video nào. Lưu luồng, app sẽ quét nguồn và liệt kê video ở đây."
+        : "Không có video nào khớp với bộ lọc hiện tại.";
+
+    partial void OnItemSearchTextChanged(string value) => _ = ApplyItemFilterAsync();
+    partial void OnItemStatusFilterChanged(string value) => _ = ApplyItemFilterAsync();
+    partial void OnItemPostFilterChanged(string value) => _ = ApplyItemFilterAsync();
+
+    private const int ItemPage = 200;
+    private int _itemLimit = ItemPage;
+    private int _filterVersion;
+
+    public bool CanLoadMoreItems => _allItems.Count >= _itemLimit;
+
+    [RelayCommand]
+    private Task LoadMoreItemsAsync()
+    {
+        _itemLimit += ItemPage;
+        return Guard(() => RefreshItemsAsync(SelectedItem?.Id));
+    }
+
+    [RelayCommand]
+    private void ClearItemFilter()
+    {
+        ItemSearchText = "";
+        ItemStatusFilter = "Tất cả";
+        ItemPostFilter = "Tất cả";
+    }
+
+    private async Task ApplyItemFilterAsync(string? keepItem = null)
+    {
+        var query = ItemSearchText.Trim();
+        var status = ItemStatusFilter;
+        var post = ItemPostFilter;
+        var all = _allItems.ToList();
+        var version = ++_filterVersion;
+
+        // Lọc ngoài UI thread; lượt cũ bị lượt mới (gõ tiếp / làm mới) thay thế thì bỏ kết quả.
+        var filtered = await Task.Run(() => all.Where(i =>
+        {
+            if (query.Length > 0 && !i.Title.Contains(query, StringComparison.OrdinalIgnoreCase) && !i.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (status != "Tất cả")
+            {
+                if (status == "Chờ xử lý" && i.View.Record.Status != ReupItemStatus.Pending) return false;
+                if (status == "Đang xử lý" && i.View.Record.Status != ReupItemStatus.Processing) return false;
+                if (status == "Đã xử lý" && i.View.Record.Status != ReupItemStatus.Ready && i.View.Record.Status != ReupItemStatus.Duplicate) return false;
+                if (status == "Lỗi" && i.View.Record.Status != ReupItemStatus.Failed) return false;
+                if (status == "Bỏ qua" && i.View.Record.Status != ReupItemStatus.Ignored) return false;
+            }
+
+            if (post != "Tất cả")
+            {
+                var total = i.View.Posts.Count;
+                var published = i.View.Posts.Count(p => p.Status == PublicationStatus.Published);
+                if (post == "Đã đăng xong" && (total == 0 || published < total)) return false;
+                if (post == "Chưa đăng" && (total == 0 || published == total)) return false;
+                if (post == "Chưa có bài" && total > 0) return false;
+            }
+
+            return true;
+        }).ToList());
+        if (version != _filterVersion) return;
+
+        _syncing = true;
+        try
+        {
+            Items.Sync(filtered, i => i.Id, i => (i.Title, i.Status, i.Detail, i.Posts, string.Join(',', i.View.Posts.Select(p => p.Status))));
+            SelectedItem = Items.FirstOrDefault(i => i.Id == (keepItem ?? SelectedItem?.Id));
+        }
+        finally { _syncing = false; }
+        OnSelectedItemChanged(SelectedItem);
+        OnPropertyChanged(nameof(ItemCountSummary));
+        OnPropertyChanged(nameof(EmptyItemsText));
+        OnPropertyChanged(nameof(CanLoadMoreItems));
+    }
     /// <summary>ComboBox hồ sơ của từng kênh: theo tài khoản / các hồ sơ / cài đặt chung.</summary>
     public ObservableCollection<ReupChoice> ProfileChoices { get; } = [];
     public ObservableCollection<ReupChoice> SourceRoutes { get; } = [];
@@ -87,8 +199,10 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     public partial RuleRow? SelectedRule { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(ApproveCommand), nameof(RetryItemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApproveCommand), nameof(RetryItemCommand), nameof(PlayVideoCommand), nameof(OpenVideoFolderCommand), nameof(OpenSourceUrlCommand))]
     public partial ReupItemRow? SelectedItem { get; set; }
+
+    public bool HasFinishedVideo => SelectedItem?.HasFinishedFile == true;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ResendCommand), nameof(CancelPostCommand))]
@@ -113,7 +227,11 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     [ObservableProperty] public partial string Exclude { get; set; } = "";
     [ObservableProperty] public partial double MinSeconds { get; set; }
     [ObservableProperty] public partial double MaxSeconds { get; set; }
-    [ObservableProperty] public partial ReupChoice Processing { get; set; } = Processings[0];
+    [ObservableProperty] public partial long MinViews { get; set; }
+    [ObservableProperty] public partial long MaxViews { get; set; }
+    [ObservableProperty] public partial DateTime? PublishedFrom { get; set; }
+    [ObservableProperty] public partial DateTime? PublishedTo { get; set; }
+    [ObservableProperty] public partial ReupChoice Processing { get; set; } = Processings[1];
     [ObservableProperty] public partial ReupPreset? Preset { get; set; }
     [ObservableProperty] public partial ReupChoice PublishMode { get; set; } = PublishModes[0];
     [ObservableProperty] public partial string TitleTemplate { get; set; } = "{title}";
@@ -124,10 +242,58 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     [ObservableProperty] public partial int DailyLimit { get; set; } = 20;
     [ObservableProperty] public partial int Retries { get; set; } = 2;
     [ObservableProperty] public partial string Status { get; set; } = "";
+    [ObservableProperty] public partial string OutputFolder { get; set; } = "";
+    [ObservableProperty] public partial string FileNameTemplate { get; set; } = "{date}_{author}_{title}_{id}";
+    [ObservableProperty] public partial bool TelegramNotify { get; set; } = true;
+    [ObservableProperty] public partial bool TelegramSendMedia { get; set; } = true;
+    [ObservableProperty] public partial string TelegramChatId { get; set; } = "";
+    // Không nạp token cũ vào form: chỉ ghi khi người dùng nhập mới.
+    [ObservableProperty] public partial string TelegramBotToken { get; set; } = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(TelegramTokenHint))] public partial bool TelegramTokenSaved { get; set; }
+    public string TelegramTokenHint => TelegramTokenSaved ? "Đã lưu token; nhập token mới để thay. Token tạo từ @BotFather" : "Token bot tạo từ @BotFather";
+
+    [RelayCommand]
+    private void BrowseOutputFolder()
+    {
+        if (dialogs.PickFolder("Chọn thư mục lưu video thành phẩm") is { Length: > 0 } folder)
+            OutputFolder = folder;
+    }
+
+    [RelayCommand]
+    private async Task SaveTelegramSettingsAsync()
+    {
+        var cfg = settings.Get<TelegramSettings>("notify.telegram");
+        cfg.ChatId = TelegramChatId.Trim();
+        await settings.SetAsync("notify.telegram", cfg);
+        if (!string.IsNullOrWhiteSpace(TelegramBotToken))
+        {
+            await secrets.SetAsync(TelegramNotifier.TokenKey, TelegramBotToken.Trim());
+            TelegramTokenSaved = true;
+        }
+        Status = "Đã lưu cài đặt Telegram.";
+        dialogs.Info("Telegram", "Đã lưu cài đặt Telegram.");
+    }
+
+    [RelayCommand]
+    private async Task TestTelegramAsync()
+    {
+        await SaveTelegramSettingsAsync();
+        try
+        {
+            await notifier.SendAsync("Kiểm tra kết nối Telegram từ SuperMOOO: Kết nối thành công!", CancellationToken.None);
+            dialogs.Info("Telegram", "Đã gửi tin nhắn thử nghiệm thành công! Kiểm tra Telegram của bạn.");
+        }
+        catch (Exception ex)
+        {
+            dialogs.Error("Không gửi được tin nhắn Telegram: " + ex.Message);
+        }
+    }
 
     public async Task LoadAsync()
     {
         Preset ??= Presets.FirstOrDefault();
+        TelegramChatId = settings.Get<TelegramSettings>("notify.telegram").ChatId ?? "";
+        TelegramTokenSaved = !string.IsNullOrEmpty(await secrets.GetAsync(TelegramNotifier.TokenKey));
         await Guard(async () =>
         {
             await Destinations.LoadAsync();
@@ -286,7 +452,8 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
         Status = result.Count == 0 ? "Chưa bật kênh đích nào để xem trước." : "Xem trước theo video gần nhất của luồng (hoặc video mẫu).";
     });
 
-    /// <summary>Gọi định kỳ khi màn đang hiện.</summary>
+    /// <summary>Gọi định kỳ khi màn đang hiện hoặc người dùng bấm Làm mới.</summary>
+    [RelayCommand]
     public async Task RefreshAsync()
     {
         var keepRule = SelectedRule?.Id;
@@ -305,11 +472,37 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
 
     private bool _syncing;
 
+    /// <summary>Nhịp làm mới định kỳ của view: bỏ qua khi không có luồng đang theo dõi và không có video đang chờ/xử lý.</summary>
+    public Task TickAsync() =>
+        Rules.Any(r => r.View.Record.Enabled) || _allItems.Any(i => i.View.Record.Status is ReupItemStatus.Pending or ReupItemStatus.Processing)
+            ? RefreshAsync() : Task.CompletedTask;
+
+    private bool _silent;
+    private string? _snapshot;
+
+    private string Snapshot() => JsonSerializer.Serialize(BuildConfig());
+
     partial void OnSelectedRuleChanged(RuleRow? value)
     {
-        if (_syncing) return;
+        if (_syncing || _silent) return;
+        _ = SwitchRuleAsync(value);
+    }
+
+    /// <summary>Chọn luồng khác sẽ ghi đè form; form đã sửa chưa lưu thì hỏi trước, huỷ thì giữ luồng cũ.</summary>
+    private async Task SwitchRuleAsync(RuleRow? value)
+    {
+        if (_snapshot is not null && Snapshot() != _snapshot
+            && !await dialogs.ConfirmAsync("Bỏ thay đổi?", "Luồng đang sửa có thay đổi chưa lưu. Chuyển sang luồng khác sẽ mất các thay đổi này.", "Bỏ thay đổi"))
+        {
+            _silent = true;
+            try { SelectedRule = Rules.FirstOrDefault(r => r.Id == EditingId); }
+            finally { _silent = false; }
+            return;
+        }
+
         if (value is not null) LoadIntoEditor(value);
-        _ = RefreshItemsAsync(null);
+        _itemLimit = ItemPage;
+        await Guard(() => RefreshItemsAsync(null));
     }
 
     partial void OnSelectedItemChanged(ReupItemRow? value)
@@ -322,16 +515,11 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
 
     private async Task RefreshItemsAsync(string? keepItem)
     {
-        var items = await engine.ListItemsAsync(SelectedRule?.Id);
-        var rows = items.Select(i => new ReupItemRow(i)).ToList();
-        _syncing = true;
-        try
-        {
-            Items.Sync(rows, i => i.Id, i => (i.Title, i.Status, i.Detail, i.Posts, string.Join(',', i.View.Posts.Select(p => p.Status))));
-            SelectedItem = Items.FirstOrDefault(i => i.Id == keepItem);
-        }
-        finally { _syncing = false; }
-        OnSelectedItemChanged(SelectedItem);
+        var items = await engine.ListItemsAsync(SelectedRule?.Id, limit: _itemLimit);
+        var rows = await Task.Run(() => items.Select(i => new ReupItemRow(i)).ToList());
+        _allItems.Clear();
+        _allItems.AddRange(rows);
+        await ApplyItemFilterAsync(keepItem);
     }
 
     private void LoadIntoEditor(RuleRow row)
@@ -343,28 +531,47 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
         HistoryLimit = c.HistoryLimit;
         ContentType = ContentTypes.First(h => h.Value == c.ContentType);
         (IntervalMinutes, NewestFirst, Include, Exclude, MinSeconds, MaxSeconds) = (c.IntervalMinutes, c.NewestFirst, c.Include, c.Exclude, c.MinSeconds, c.MaxSeconds);
+        (MinViews, MaxViews) = (c.MinViews, c.MaxViews);
+        PublishedFrom = c.PublishedFrom?.ToDateTime(TimeOnly.MinValue);
+        PublishedTo = c.PublishedTo?.ToDateTime(TimeOnly.MinValue);
         Processing = Processings.First(p => p.Value == (c.Processing?.Mode ?? (c.Transform ? "reup" : "none")));
         Preset = Presets.FirstOrDefault(p => p.Id == c.ReupPreset) ?? Presets.FirstOrDefault();
         PublishMode = PublishModes.First(p => p.Value == c.PublishMode);
         (TitleTemplate, CaptionTemplate, Privacy) = (c.TitleTemplate, c.CaptionTemplate, c.Privacy);
         (DelayMinutes, SpacingMinutes, DailyLimit, Retries) = (c.DelayMinutes, c.SpacingMinutes, c.DailyLimit, c.Retries);
+        OutputFolder = c.OutputFolder ?? "";
+        FileNameTemplate = string.IsNullOrWhiteSpace(c.FileNameTemplate) ? "{date}_{author}_{title}_{id}" : c.FileNameTemplate;
+        TelegramNotify = c.TelegramNotify;
+        TelegramSendMedia = c.TelegramSendMedia;
         Destinations.Select(c.DestinationIds);
         SourceRouteId = c.SourceRouteId ?? "";
         Previews.Clear();
         RebuildDestinationRows(c.Destinations);
+        _snapshot = Snapshot();
     }
 
     [RelayCommand]
     private void NewRule()
     {
-        SelectedRule = null;
+        _silent = true;
+        try { SelectedRule = null; }
+        finally { _silent = false; }
         EditingId = null;
         (RuleName, SourceUrl, Include, Exclude) = ("", "", "", "");
-        (History, ContentType, Processing, PublishMode) = (Histories[0], ContentTypes[0], Processings[0], PublishModes[0]);
+        (MinSeconds, MaxSeconds, MinViews, MaxViews, PublishedFrom, PublishedTo) = (0, 0, 0, 0, null, null);
+        (History, ContentType, Processing, PublishMode) = (Histories[0], ContentTypes[0], Processings[1], PublishModes[0]);
+        Preset = Presets.FirstOrDefault(p => p.Id == "evasion_medium") ?? Presets.FirstOrDefault();
+        OutputFolder = "";
+        FileNameTemplate = "{date}_{author}_{title}_{id}";
+        TelegramNotify = true;
+        TelegramSendMedia = true;
         Destinations.Select([]);
         SourceRouteId = "";
         Previews.Clear();
         RebuildDestinationRows([]);
+        _snapshot = Snapshot();
+        _itemLimit = ItemPage;
+        _ = Guard(() => RefreshItemsAsync(null));
         Status = "Nhập thông tin luồng mới rồi bấm Lưu luồng.";
     }
 
@@ -374,10 +581,17 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
             Name = RuleName.Trim(), SourcePlatform = Platform, SourceUrl = SourceUrl, DestinationIds = Destinations.SelectedIds,
             History = History.Value, HistoryLimit = HistoryLimit, ContentType = ContentType.Value, IntervalMinutes = IntervalMinutes,
             PublishMode = PublishMode.Value, Enabled = true, NewestFirst = NewestFirst, Include = Include, Exclude = Exclude,
-            MinSeconds = MinSeconds, MaxSeconds = MaxSeconds, Transform = Processing.Value == "reup", ReupPreset = Preset?.Id ?? "tiktok",
+            MinSeconds = MinSeconds, MaxSeconds = MaxSeconds, Transform = Processing.Value == "reup", ReupPreset = Preset?.Id ?? "evasion_medium",
+            MinViews = MinViews, MaxViews = MaxViews,
+            PublishedFrom = PublishedFrom is { } from ? DateOnly.FromDateTime(from) : null,
+            PublishedTo = PublishedTo is { } to ? DateOnly.FromDateTime(to) : null,
             Processing = Processing.Value is AutoModes.Localize or AutoModes.Review or AutoModes.Summary ? new AutoRequest { Mode = Processing.Value } : null,
             TitleTemplate = TitleTemplate, CaptionTemplate = CaptionTemplate, Privacy = Privacy, DelayMinutes = DelayMinutes,
             SpacingMinutes = SpacingMinutes, DailyLimit = DailyLimit, Retries = Retries,
+            OutputFolder = string.IsNullOrWhiteSpace(OutputFolder) ? null : OutputFolder.Trim(),
+            FileNameTemplate = string.IsNullOrWhiteSpace(FileNameTemplate) ? "{date}_{author}_{title}_{id}" : FileNameTemplate.Trim(),
+            TelegramNotify = TelegramNotify,
+            TelegramSendMedia = TelegramSendMedia,
             Destinations = [.. DestinationRows.Where(KeepOptions).Select(r => r.ToOptions())],
             SourceRouteId = string.IsNullOrEmpty(SourceRouteId) ? null : SourceRouteId
         };
@@ -385,7 +599,9 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     [RelayCommand]
     private Task SaveAsync() => Guard(async () =>
     {
+        await SaveTelegramSettingsAsync();
         EditingId = await engine.SaveRuleAsync(BuildConfig(), EditingId);
+        _snapshot = Snapshot();
         var id = EditingId;
         await RefreshAsync();
         SelectedRule = Rules.FirstOrDefault(r => r.Id == id);
@@ -412,7 +628,10 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
     {
         if (!await dialogs.ConfirmAsync("Xoá luồng", $"Xoá luồng \"{SelectedRule!.Name}\" và danh sách video của nó? Bài đã xếp lịch đăng vẫn giữ nguyên.")) return;
         await engine.DeleteRuleAsync(SelectedRule.Id);
-        SelectedRule = null;
+        _silent = true;
+        try { SelectedRule = null; }
+        finally { _silent = false; }
+        _snapshot = null;
         await RefreshAsync();
     });
 
@@ -439,6 +658,43 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
         await engine.RetryItemAsync(SelectedItem!.Id);
         await RefreshAsync();
     });
+
+    [RelayCommand(CanExecute = nameof(HasItem))]
+    private void PlayVideo()
+    {
+        if (SelectedItem is null) return;
+        try
+        {
+            if (SelectedItem.HasFinishedFile)
+                shell.OpenFile(SelectedItem.OutputPath!);
+            else if (!string.IsNullOrEmpty(SelectedItem.Url))
+                shell.OpenUrl(SelectedItem.Url);
+        }
+        catch (Exception ex)
+        {
+            dialogs.Error(ex.Message);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasFinishedVideo))]
+    private void OpenVideoFolder()
+    {
+        if (SelectedItem?.OutputPath is { Length: > 0 } path && File.Exists(path))
+        {
+            try { shell.RevealFile(path); }
+            catch (Exception ex) { dialogs.Error(ex.Message); }
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(HasItem))]
+    private void OpenSourceUrl()
+    {
+        if (SelectedItem?.Url is { Length: > 0 } url)
+        {
+            try { shell.OpenUrl(url); }
+            catch (Exception ex) { dialogs.Error(ex.Message); }
+        }
+    }
 
     [RelayCommand(CanExecute = nameof(HasPost))]
     private Task ResendAsync() => Guard(async () =>

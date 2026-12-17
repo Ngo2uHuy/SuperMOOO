@@ -7,7 +7,8 @@ using SuperMOOO.Infrastructure.Operations;
 namespace SuperMOOO.App.Features.S00;
 
 public sealed record UsageBar(string Name, double Percent, string Detail, bool Warn);
-public sealed record HealthLine(string Name, bool Ok, string Detail);
+/// <param name="Target">Tham số GoToPage ("Sxx" hoặc "Sxx:mục") mở đúng chỗ xử lý.</param>
+public sealed record HealthLine(string Name, bool Ok, string Detail, string Target = "S16:health");
 
 [Service(ServiceLifetime.Transient)]
 public sealed partial class OverviewViewModel(IJobQueue jobs, IRuntimeResources resources, DiskMonitor disks, SystemHealthService health,
@@ -48,15 +49,23 @@ public sealed partial class OverviewViewModel(IJobQueue jobs, IRuntimeResources 
     [ObservableProperty]
     public partial bool HealthOk { get; set; } = true;
 
+    private bool _healthChecked;
+    private bool _usageBusy;
+
     public async Task LoadAsync()
     {
-        RefreshUsage();
+        await RefreshUsageAsync();
         await RefreshJobsAsync();
-        await RefreshHealthAsync();
+        // Quay lại màn không kiểm tra lại: CheckAsync mở file GGUF nhiều GB; chỉ chạy lần đầu hoặc khi bấm Làm mới.
+        if (!_healthChecked) await RefreshHealthAsync();
     }
 
     [RelayCommand]
-    private Task RefreshAsync() => LoadAsync();
+    private async Task RefreshAsync()
+    {
+        _healthChecked = false;
+        await LoadAsync();
+    }
 
     public async Task RefreshJobsAsync()
     {
@@ -64,20 +73,28 @@ public sealed partial class OverviewViewModel(IJobQueue jobs, IRuntimeResources 
         Running = active.Count(j => j.Status == JobStatus.Running);
         Queued = active.Count - Running;
 
-        var today = new DateTimeOffset(DateTime.Today);
-        var finished = await jobs.ListAsync(new JobQuery(Statuses: [JobStatus.Succeeded, JobStatus.Failed, JobStatus.WaitingManualRetry], Limit: 500));
-        var finishedToday = finished.Where(j => (j.FinishedAt ?? j.CreatedAt) >= today).ToList();
-        SucceededToday = finishedToday.Count(j => j.Status == JobStatus.Succeeded);
-        FailedToday = finishedToday.Count - SucceededToday;
+        (SucceededToday, FailedToday) = await jobs.CountFinishedSinceAsync(new DateTimeOffset(DateTime.Today));
 
         var recent = await jobs.ListAsync(new JobQuery(Limit: 8));
-        RecentJobs.Clear();
-        foreach (var job in recent) RecentJobs.Add(new JobRow(job));
+        RecentJobs.Sync(recent.Select(j => new JobRow(j)).ToList(), r => r.Id, r => (r.Status, r.ProgressPercent, r.Summary, r.Stage));
 
         OpenActions = await actions.CountOpenAsync(CancellationToken.None);
     }
 
-    public void RefreshUsage()
+    public async Task RefreshUsageAsync()
+    {
+        if (_usageBusy) return;
+        _usageBusy = true;
+        try
+        {
+            // Đọc ổ đĩa có thể chậm (ổ mạng/ổ ngủ): không chạy trên UI thread.
+            var diskInfo = await Task.Run(() => disks.Read());
+            RefreshUsage(diskInfo);
+        }
+        finally { _usageBusy = false; }
+    }
+
+    private void RefreshUsage(IEnumerable<DiskStatus> diskInfo)
     {
         var machine = resources.Machine;
         var load = resources.Load;
@@ -91,7 +108,7 @@ public sealed partial class OverviewViewModel(IJobQueue jobs, IRuntimeResources 
             new("CPU", load.CpuPercent, $"{load.CpuPercent:0}%", busy),
             new("RAM", Percent(usedRam, machine.TotalMemoryBytes), $"{usedRam / Gb:0.0} / {machine.TotalMemoryBytes / Gb:0.0} GB", busy)
         ];
-        foreach (var disk in disks.Read())
+        foreach (var disk in diskInfo)
             bars.Add(new($"Ổ {disk.Root.TrimEnd('\\')} ({disk.Label})", Percent(disk.TotalBytes - disk.FreeBytes, disk.TotalBytes),
                 $"còn {disk.FreeBytes / Gb:0.0} GB", disk.Low));
         Usage = bars;
@@ -99,24 +116,27 @@ public sealed partial class OverviewViewModel(IJobQueue jobs, IRuntimeResources 
 
     private async Task RefreshHealthAsync()
     {
-        var items = (await health.CheckAsync()).Items;
+        var items = (await Task.Run(() => health.CheckAsync())).Items;
         var tools = items.Where(i => i.Name.StartsWith("Công cụ: ", StringComparison.Ordinal)).ToList();
         var missingTools = tools.Where(i => !i.Available).Select(i => i.Name["Công cụ: ".Length..]).ToList();
         var tts = items.Where(i => i.Name.StartsWith("AI: TTS local", StringComparison.Ordinal)).ToList();
         var keys = items.Count(i => i.Name.StartsWith("AI: API key", StringComparison.Ordinal) && i.Available);
 
         // API key và model tuỳ chọn thiếu là bình thường; chỉ thành phần bắt buộc mới tính là "cần kiểm tra".
-        List<HealthLine> lines = [.. items.Where(i => !i.Name.Contains(':')).Select(i => new HealthLine(i.Name, i.Available, i.Detail ?? ""))];
+        // Đĩa đầy thì dọn cache/lưu trữ ở mục Sao lưu; mục khác chưa có chỗ sửa riêng thì mở Kiểm tra hệ thống.
+        List<HealthLine> lines = [.. items.Where(i => !i.Name.Contains(':')).Select(i => new HealthLine(i.Name, i.Available, i.Detail ?? "",
+            i.Name.StartsWith("Dung lượng đĩa", StringComparison.Ordinal) ? "S16:backup" : "S16:health"))];
         lines.Add(new("Công cụ (ffmpeg, yt-dlp…)", !missingTools.Any(t => RequiredTools.Any(r => r.ToString() == t)),
-            missingTools.Count == 0 ? $"Đủ {tools.Count} công cụ" : "Thiếu " + string.Join(", ", missingTools)));
+            missingTools.Count == 0 ? $"Đủ {tools.Count} công cụ" : "Thiếu " + string.Join(", ", missingTools), "S16:paths"));
         lines.Add(new("Giọng đọc local", tts.Where(i => !i.Name.Contains("(tuỳ chọn)")).All(i => i.Available),
-            $"{tts.Count(i => i.Available)}/{tts.Count} thành phần đã cài"));
-        lines.Add(new("API key", keys > 0, keys > 0 ? $"{keys} nhà cung cấp đã nhập" : "Chưa nhập key nào (chỉ cần khi dùng AI cloud)"));
+            $"{tts.Count(i => i.Available)}/{tts.Count} thành phần đã cài", "S16:ttslocal"));
+        lines.Add(new("API key", keys > 0, keys > 0 ? $"{keys} nhà cung cấp đã nhập" : "Chưa nhập key nào (chỉ cần khi dùng AI cloud)", "S16:apikeys"));
         Components = lines;
 
         var problems = lines.Count(l => !l.Ok);
         HealthOk = problems == 0;
         HealthSummary = HealthOk ? "Hệ thống sẵn sàng" : $"{problems} mục cần kiểm tra";
+        _healthChecked = true;
     }
 
     private static double Percent(long part, long total) => total <= 0 ? 0 : Math.Clamp(part * 100d / total, 0, 100);

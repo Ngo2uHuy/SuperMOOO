@@ -7,7 +7,8 @@ using SuperMOOO.Publishing.Library;
 namespace SuperMOOO.App.Features.S14;
 
 [Service]
-public sealed class PublishMediaPreparer(IContentRepository contents, ContentIngestService ingest, FfmpegRunner ffmpeg, AppPaths paths)
+public sealed class PublishMediaPreparer(IContentRepository contents, ContentIngestService ingest, FfmpegRunner ffmpeg, AppPaths paths,
+    EncoderDetector encoders, IRuntimeResources resources)
 {
     public async Task<List<PublicationTargetRequest>> PrepareAsync(List<PublicationTargetRequest> items,
         IReadOnlyDictionary<string, string> platforms, bool strip, bool crop, string? logo, IProgress<string> progress, CancellationToken ct)
@@ -50,13 +51,24 @@ public sealed class PublishMediaPreparer(IContentRepository contents, ContentIng
                     else args.AddRange(["-map", "0:v:0"]);
                     if (strip) args.AddRange(["-map_metadata", "-1", "-map_chapters", "-1"]);
                     if (image) args.AddRange(["-frames:v", "1", "-q:v", "2", "-update", "1"]);
-                    else
+                    else args.AddRange(["-map", "0:a?"]);
+                    var encode = !image && (crop || logo is not null);
+                    var encoder = encode ? await encoders.SelectAsync(resources.Plan.Encoder, ct) : EncoderProfile.X264;
+                    for (var attempt = 0; ; attempt++)
                     {
-                        args.AddRange(["-map", "0:a?", "-c:v", crop || logo is not null ? "libx264" : "copy"]);
-                        if (crop || logo is not null) args.AddRange(["-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p"]);
-                        args.AddRange(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]);
+                        var profile = attempt == 0 ? encoder : EncoderProfile.X264;
+                        List<string> run = [.. args];
+                        if (encode) run.AddRange(profile.VideoArgs("fast", null, 20));
+                        else if (!image) run.AddRange(["-c:v", "copy"]);
+                        if (!image) run.AddRange(["-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"]);
+                        try
+                        {
+                            await ffmpeg.RunAsync(new FfmpegJob(run, output, Label: "Chuẩn bị media đăng bài"), null, ct);
+                            break;
+                        }
+                        // Driver encoder phần cứng lỗi giữa chừng: làm lại bằng x264 thay vì hỏng cả lượt đăng.
+                        catch (FfmpegException) when (attempt == 0 && profile != EncoderProfile.X264) { }
                     }
-                    await ffmpeg.RunAsync(new FfmpegJob(args, output, Label: "Chuẩn bị media đăng bài"), null, ct);
                     outputs.Add(output);
                 }
                 id = assets[0].Kind == MediaKind.Image

@@ -60,7 +60,7 @@
             </c:Field>
             <WrapPanel Margin="0,8,0,0">
               <c:Field Header="Cảnh báo khi ổ còn dưới (GB)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding WarnFreeGb}" Minimum="0" Width="170" /></c:Field>
-              <c:Field Header="Tạm dừng job khi còn dưới (MB)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding MinFreeMb}" Minimum="0" Width="170" /></c:Field>
+              <c:Field Header="Tạm dừng tác vụ khi còn dưới (MB)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding MinFreeMb}" Minimum="0" Width="170" /></c:Field>
               <c:Field Header="Giữ log (ngày, 0 = không dọn)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding LogKeepDays}" Minimum="0" Width="170" /></c:Field>
             </WrapPanel>
             <ui:Button Appearance="Primary" Content="Lưu cài đặt" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" Margin="0,12,0,0" />

@@ -31,7 +31,7 @@ public sealed partial class TargetViewModel(DestinationDto destination) : Observ
     public string Id => Destination.Id;
     public string Initial => string.IsNullOrWhiteSpace(Destination.ConnectionName) ? "?" : Destination.ConnectionName[..1].ToUpperInvariant();
     public string Display => $"{Labels.Term(Destination.Platform)} · {Destination.Title} ({Destination.ConnectionName})";
-    public string? Blocked => IsPaused ? "Tài khoản đang tạm dừng tại S23."
+    public string? Blocked => IsPaused ? "Tài khoản đang tạm dừng tại Tài khoản & kênh."
         : Destination.ConnectionApiStatus != nameof(ApiStatus.Connected)
         ? "Tài khoản chưa kết nối API hoặc cần kết nối lại." : Destination.AutoPublishBlockedReason;
     public bool IsTikTok => Destination.Platform == nameof(SocialPlatform.TikTok);
@@ -151,6 +151,19 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
     [ObservableProperty]
     public partial string AiHint { get; set; } = "";
 
+    /// <summary>Phong cách viết caption bán hàng/affiliate; Value rỗng = không ép phong cách.</summary>
+    public IReadOnlyList<S23.Opt> AiTones { get; } =
+    [
+        new("", "Tự nhiên (mặc định)"),
+        new("Review chân thực trải nghiệm sản phẩm, nêu 2-3 lợi ích nổi bật, chốt lời kêu gọi nhẹ nhàng xem link/giỏ hàng.", "Review bán chạy"),
+        new("Phong cách săn deal khẩn trương, nhấn mạnh giá hời và số lượng có hạn, kêu gọi đặt ngay.", "Flash sale / chốt đơn"),
+        new("Kể một câu chuyện ngắn đời thường, dẫn dắt tự nhiên tới sản phẩm giúp giải quyết vấn đề, kêu gọi hành động tinh tế.", "Kể chuyện"),
+        new("Chia sẻ mẹo/kiến thức chuyên môn ngắn gọn giá trị cao, gợi ý sản phẩm như giải pháp.", "Chuyên gia chia sẻ"),
+    ];
+
+    [ObservableProperty]
+    public partial string AiTone { get; set; } = "";
+
     [ObservableProperty]
     public partial bool IsAiContent { get; set; } = true;
 
@@ -174,17 +187,22 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
     /// <summary>Lần nạp gần nhất vừa nhận video từ S21: view chuyển sang tab Soạn bài rồi tự xoá cờ.</summary>
     public bool TookHandoff { get; set; }
 
-    public async Task LoadAsync()
+    /// <param name="searchOnly">Chỉ nạp lại danh sách nội dung theo ô tìm; không nạp kênh và cờ tạm dừng (tốn truy vấn theo từng kết nối).</param>
+    public async Task LoadAsync(bool searchOnly = false)
     {
         try
         {
             var (items, _) = await contents.QueryAsync(string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(), null, 1, 100, default);
-            var destinations = await oauth.ListDestinationsAsync(new ListDestinationsRequest(null), default);
+            IReadOnlyList<DestinationDto> destinations = [];
             var paused = new HashSet<string>();
-            foreach (var id in destinations.Select(d => d.ConnectionId).Distinct())
-                if (await publishSettings.GetAsync("account.paused:" + id, default) == "true") paused.Add(id);
+            if (!searchOnly)
+            {
+                destinations = await oauth.ListDestinationsAsync(new ListDestinationsRequest(null), default);
+                foreach (var id in destinations.Select(d => d.ConnectionId).Distinct())
+                    if (await publishSettings.GetAsync("account.paused:" + id, default) == "true") paused.Add(id);
+            }
             // Video được chọn từ S21 ("Soạn bài"): đưa lên đầu danh sách dù không nằm trong trang tìm kiếm hiện tại.
-            var handed = handoff.Take() is { } handedId && await contents.GetAsync(handedId, default) is { } handedDetail
+            var handed = !searchOnly && handoff.Take() is { } handedId && await contents.GetAsync(handedId, default) is { } handedDetail
                 ? Option(handedDetail) : null;
             if (handed is not null) TookHandoff = true;
             UiPost.Run(_ui, () =>
@@ -195,6 +213,7 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
                 if (handed is not null && Contents.All(c => c.Id != handed.Id)) Contents.Insert(0, handed);
                 if (handed is not null && SelectedMedia.All(c => c.Id != handed.Id)) SelectedMedia.Add(handed);
                 SelectedContent = Contents.FirstOrDefault(c => c.Id == keep);
+                if (searchOnly) return;
                 var known = Targets.ToDictionary(t => t.Id);
                 var fresh = destinations.Where(d => d.Enabled && !d.Removed).ToList();
                 foreach (var gone in Targets.Where(t => fresh.All(d => d.Id != t.Id)).ToList()) Targets.Remove(gone);
@@ -222,7 +241,7 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
     }
 
     [RelayCommand]
-    private Task SearchContentAsync() => LoadAsync();
+    private Task SearchContentAsync() => LoadAsync(searchOnly: true);
 
     [RelayCommand]
     private async Task BrowseVideoAsync()
@@ -293,9 +312,13 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
         try
         {
             var platformName = target is null ? "mạng xã hội" : Labels.Term(target.Destination.Platform);
+            var market = MarketPrompt(target, out var foreign);
             var prompt = $"Viết nội dung đăng video lên {platformName}. Tên video: \"{SelectedContent.Title}\". "
                 + (AiHint.Length > 0 ? $"Gợi ý thêm: {AiHint}. " : "")
-                + "Trả về JSON {\"title\": string (tối đa 90 ký tự), \"description\": string, \"tags\": string[] (tối đa 8, không có dấu #)} bằng tiếng Việt.";
+                + (AiTone.Length > 0 ? $"Phong cách: {AiTone} Tiêu đề mở đầu bằng một câu hook, có thể kèm 1-2 emoji. " : "") + market
+                + (foreign
+                    ? "Trả về JSON {\"title\": string (tối đa 60 ký tự), \"description\": string, \"tags\": string[] (tối đa 8, không có dấu #)}."
+                    : "Trả về JSON {\"title\": string (tối đa 90 ký tự), \"description\": string, \"tags\": string[] (tối đa 8, không có dấu #)} bằng tiếng Việt.");
             var reply = await llm.Get(ScriptAi.ProviderId).CompleteAsync(new LlmRequest([new ChatMessage(ChatRole.User, prompt)], Model: string.IsNullOrWhiteSpace(ScriptAi.Model) ? null : ScriptAi.Model.Trim(), MaxTokens: 1024, Temperature: 0.7, JsonOutput: true), default);
             var json = JsonNode.Parse(reply.Text.Trim().Trim('`').Replace("json\n", "", StringComparison.Ordinal));
             var title = json?["title"]?.GetValue<string>() ?? "";
@@ -360,6 +383,9 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
             dialogs.Error(ex.Message);
             return;
         }
+        if (mode == PublishModes.Now
+            && !await dialogs.ConfirmAsync("Đăng ngay", $"Đăng ngay {items.Count} bài lên {items.Select(i => i.DestinationId).Distinct().Count()} kênh? Bài sẽ công khai ngay khi đến lượt.", "Đăng ngay"))
+            return;
         Task<CreatePublicationsResultDto> Send(bool ack) =>
             publications.CreateAsync(new CreatePublicationsRequest(items, mode, null, UseNativeSchedule && mode == PublishModes.Schedule, ack, ack,
                 AllowRepeatedSchedule: IsRepeating), default);
@@ -372,7 +398,7 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
                     {
                         target.IsPaused = true;
                         target.IsSelected = false;
-                        throw new InvalidOperationException($"{target.Display}: tài khoản đang tạm dừng. Tiếp tục tài khoản ở S23 rồi cập nhật danh sách.");
+                        throw new InvalidOperationException($"{target.Display}: tài khoản đang tạm dừng. Tiếp tục tài khoản ở Tài khoản & kênh rồi cập nhật danh sách.");
                     }
             if (AddWatermark && string.IsNullOrWhiteSpace(LogoPath)) throw new InvalidOperationException("Chọn logo trước khi chèn watermark.");
             items = await mediaPreparer.PrepareAsync(items, Targets.ToDictionary(t => t.Id, t => t.Destination.Platform),

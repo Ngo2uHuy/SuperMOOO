@@ -44,6 +44,7 @@ public sealed class PublishJobHandler(
     PublishOptions options,
     ILogger<PublishJobHandler> logger,
     IpCountryGuard ipGuard,
+    ISettingsStore appSettings,
     ICampaignPublishGate? campaignGate = null) : IJobHandler
 {
     private static readonly PublicationStatus[] Runnable =
@@ -226,9 +227,19 @@ public sealed class PublishJobHandler(
         if (detail is null || media is null) return await FailAsync(pub, "Không tìm thấy nội dung hoặc file media.", ct);
 
         var size = media.SizeBytes;
+        var language = pub.DefaultLanguage ?? (string.IsNullOrWhiteSpace(detail.Item.Language) ? null : detail.Item.Language.Trim());
         var variant = new PublishVariant(pub.Title, pub.Description, PublishText.ParseTags(pub.TagsJson), pub.Privacy, pub.MadeForKids,
-            pub.ContainsSyntheticMedia, pub.UseNativeSchedule ? pub.ScheduledUtc : null, detail.Item.DurationMs, pub.PlatformSettingsJson);
+            pub.ContainsSyntheticMedia, pub.UseNativeSchedule ? pub.ScheduledUtc : null, detail.Item.DurationMs, pub.PlatformSettingsJson,
+            language, YouTubePostRules.Parse<LocalizedText>(pub.LocalizationsJson) is { Count: > 0 } localizations ? localizations : null);
         var info = PublicationService.ToInfo(destination);
+        // Khối affiliate của hồ sơ thị trường nối lúc upload (áp cho cả bài chiến dịch/tự động); làm mô tả vượt giới hạn nền tảng thì bỏ qua.
+        var affiliate = appSettings.Get<SuperMOOO.Core.Models.MarketSettings>(SuperMOOO.Core.Models.MarketSettings.Section).ProfileOf(connection.Id)?.AffiliateBlock;
+        if (YouTubePostRules.WithAffiliate(variant.Description, affiliate) is var withAffiliate && withAffiliate != variant.Description)
+        {
+            var extended = variant with { Description = withAffiliate };
+            if (connector.Validate(extended, media, info).Count <= connector.Validate(variant, media, info).Count) variant = extended;
+            else logger.LogWarning("Bỏ khối affiliate cho publication {Id}: mô tả vượt giới hạn của {Platform}", pub.Id, destination.Platform);
+        }
 
         // Validate lại lúc chạy: file có thể đã bị xóa/đổi sau khi lên lịch. Đã có session thì file đang là nguồn upload, không đổi được nữa.
         if (pub.UploadSessionUri is null)
@@ -313,8 +324,10 @@ public sealed class PublishJobHandler(
         switch (status.State)
         {
             case RemoteState.Ready:
-                await publications.MarkPublishedAsync(pub.Id, clock.UtcNow, status.PrivacyStatus, RemoteUrlFrom(status.Detail), ct);
+                var marked = await publications.MarkPublishedAsync(pub.Id, clock.UtcNow, status.PrivacyStatus, RemoteUrlFrom(status.Detail), ct);
                 await ResolveAllAsync(pub.Id, ct);
+                // Chỉ lượt đã chuyển sang Published mới chạy: kiểm tra trạng thái lặp lại không đăng trùng bình luận/phụ đề.
+                if (marked) await AfterPublishAsync(pub, connection, destination, connector, session, ct);
                 return new Step("Published");
             case RemoteState.Failed when awaitingUser:
                 // Hết hạn hộp thư: KHÔNG tự upload lại (người dùng có thể đã đăng tay hoặc bài nháp còn trong app).
@@ -335,6 +348,28 @@ public sealed class PublishJobHandler(
         if (polls > options.MaxProcessingPolls)
             return await NeedsActionAsync(pub, $"Nền tảng xử lý video quá lâu; kiểm tra trực tiếp trên {destination.Platform}.", null, ct);
         return new Step("Processing", status.Detail, Defer(polls, "Video đang được xử lý."));
+    }
+
+    /// <summary>Thumbnail, phụ đề, bình luận đầu sau khi video xử lý xong; mọi lỗi chỉ thành mục "cần xem" (video đã đăng).</summary>
+    private async Task AfterPublishAsync(Publication pub, SocialConnection connection, SocialDestination destination, ISocialConnector connector,
+        ConnectorSession session, CancellationToken ct)
+    {
+        if (connector is not IPostPublishConnector post || pub.RemoteId is null) return;
+        var extras = new PostPublishExtras(destination.RemoteId, pub.ThumbnailPath, YouTubePostRules.Parse<string>(pub.SubtitlesJson), pub.FirstComment);
+        if (extras.IsEmpty) return;
+        IReadOnlyList<string> notes;
+        try
+        {
+            notes = await post.AfterPublishAsync(session, pub.RemoteId, extras, connection.Scopes, (units, c) => quota.ConsumeAsync(connection, units, c), ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            logger.LogWarning(e, "Việc sau đăng của publication {Id} lỗi", pub.Id);
+            notes = [$"Việc sau đăng (thumbnail/phụ đề/bình luận) lỗi: {e.Message}"];
+        }
+        if (notes.Count > 0)
+            await actions.RaiseAsync(ActionKinds.PublishFollowUp, pub.Id, $"\"{Short(pub.Title)}\" đã đăng: việc cần xem thêm",
+                string.Join(" ", notes), CancellationToken.None);
     }
 
     /// <summary>Video đã vào hộp thư: chờ người dùng hoàn tất trong app (không phải Published), hỏi lại thưa để tôn trọng rate limit.</summary>

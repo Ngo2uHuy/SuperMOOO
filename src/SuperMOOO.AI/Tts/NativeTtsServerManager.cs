@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Sockets;
@@ -162,35 +163,46 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
     private static string G2pLibrary(string exe) => Path.Combine(Path.GetDirectoryName(exe)!, "sea_g2p_rs.dll");
     private static string G2pDictionary(string exe) => Path.Combine(Path.GetDirectoryName(exe)!, "sea_g2p.bin");
 
+    // Cache theo (kích thước, giờ ghi) để không mở file nhiều GB mỗi lần hỏi IsInstalled; cài/xoá/thay file vẫn thấy ngay qua stat.
+    private static readonly ConcurrentDictionary<string, (long Length, DateTime Written, bool Ok)> GgufCache = new(StringComparer.OrdinalIgnoreCase);
+
     private static bool IsGguf(string path)
     {
         try
         {
+            var info = new FileInfo(path);
+            if (!info.Exists) return false;
+            if (GgufCache.TryGetValue(path, out var hit) && hit.Length == info.Length && hit.Written == info.LastWriteTimeUtc) return hit.Ok;
             using var stream = File.OpenRead(path);
             Span<byte> magic = stackalloc byte[4];
-            return stream.Read(magic) == 4 && magic.SequenceEqual("GGUF"u8);
+            var ok = stream.Read(magic) == 4 && magic.SequenceEqual("GGUF"u8);
+            GgufCache[path] = (info.Length, info.LastWriteTimeUtc, ok);
+            return ok;
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>
-    /// Runtime v0.9.2 của Supertonic/Qwen3/CosyVoice3/Irodori/Chatterbox/Breeze: bản AVX (audiocpp_v0.9.2_cpu) vì bản portable dựng baseline không SIMD, chậm ~5 lần.
+    /// Runtime mới (v0.9.4, lùi về v0.9.2) của Supertonic/Qwen3/CosyVoice3/Irodori/Chatterbox/Breeze: bản AVX (audiocpp_v*_cpu) vì bản portable dựng baseline không SIMD, chậm ~5 lần.
     /// VieNeu/OmniVoice trả null (runtime cũ hoặc Vulkan).
     /// </summary>
-    public string? RuntimeExe(string family) => CpuFamilies.Contains(family) ? V092Exe("audiocpp_v0.9.2_cpu", Models[family].Family) : null;
+    public string? RuntimeExe(string family) => CpuFamilies.Contains(family) ? V092Exe("cpu", Models[family].Family) : null;
 
-    /// <summary>Runtime v0.9.2 bản Vulkan cho OmniVoice trên GPU tích hợp.</summary>
-    public string? VulkanExe() => V092Exe("audiocpp_v0.9.2_vulkan", "omnivoice");
+    /// <summary>Runtime bản Vulkan cho OmniVoice trên GPU tích hợp.</summary>
+    public string? VulkanExe() => V092Exe("vulkan", "omnivoice");
+
+    // Mới trước: v0.9.4 đã chạy thử đủ 7 model với đúng payload của app; thiếu thư mục thì dùng bản cũ.
+    private static readonly string[] RuntimeVersions = ["v0.9.4", "v0.9.2"];
 
     /// <summary>Tìm cạnh thư mục runtime cũ (dev đặt đường dẫn tay) rồi trong tools của app; runtime phải có model_specs của family.</summary>
-    private string? V092Exe(string folder, string specFamily)
+    private string? V092Exe(string backend, string specFamily)
     {
         var roots = new List<string>();
         if (_tools.TryResolve(ToolKind.NativeTtsServer, out var exe) && Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(exe))) is { } parent)
             roots.Add(parent);
         roots.Add(_paths.ToolsDir);
-        return roots.Select(r => Path.Combine(r, folder, "audiocpp_server.exe"))
+        return RuntimeVersions.SelectMany(v => roots.Select(r => Path.Combine(r, $"audiocpp_{v}_{backend}", "audiocpp_server.exe")))
             .FirstOrDefault(p => File.Exists(p) && File.Exists(Path.Combine(Path.GetDirectoryName(p)!, "model_specs", specFamily + ".json")));
     }
 
@@ -268,12 +280,12 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
             else if (server == _cpu)
             {
                 exe = CpuFamilies.Select(RuntimeExe).FirstOrDefault(p => p is not null)
-                    ?? throw new InvalidOperationException("Chưa có runtime audio.cpp v0.9.2 (tools\\audiocpp_v0.9.2_cpu).");
+                    ?? throw new InvalidOperationException("Chưa có runtime audio.cpp (tools\\audiocpp_v0.9.4_cpu).");
                 build = port => BuildCpuConfig(settings, port);
             }
             else
             {
-                exe = VulkanExe() ?? throw new InvalidOperationException("Chưa có runtime audio.cpp v0.9.2 Vulkan (tools\\audiocpp_v0.9.2_vulkan).");
+                exe = VulkanExe() ?? throw new InvalidOperationException("Chưa có runtime audio.cpp Vulkan (tools\\audiocpp_v0.9.4_vulkan).");
                 build = port => BuildVulkanConfig(settings, port);
             }
 

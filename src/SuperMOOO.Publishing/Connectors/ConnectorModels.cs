@@ -57,9 +57,21 @@ public interface IAccessTokenSource
 public sealed record ConnectorSession(string ConnectionId, HttpClient Http, IAccessTokenSource Tokens);
 
 /// <param name="PlatformSettingsJson">Lựa chọn riêng của nền tảng do người dùng nhập (vd form TikTok Direct Post); connector tự đọc phần của mình.</param>
+/// <param name="DefaultLanguage">BCP-47 của tiêu đề/mô tả/tiếng (YouTube defaultLanguage + defaultAudioLanguage).</param>
+/// <param name="Localizations">Bản dịch tiêu đề/mô tả theo ngôn ngữ (YouTube localizations).</param>
 public sealed record PublishVariant(
     string Title, string Description, IReadOnlyList<string> Tags, PublishPrivacy Privacy, bool MadeForKids,
-    bool ContainsSyntheticMedia, DateTimeOffset? PublishAtUtc, long? DurationMs = null, string? PlatformSettingsJson = null);
+    bool ContainsSyntheticMedia, DateTimeOffset? PublishAtUtc, long? DurationMs = null, string? PlatformSettingsJson = null,
+    string? DefaultLanguage = null, IReadOnlyDictionary<string, LocalizedText>? Localizations = null);
+
+public sealed record LocalizedText(string Title, string Description);
+
+/// <param name="ChannelId">Kênh đích (YouTube commentThreads cần channelId).</param>
+/// <param name="Subtitles">Ngôn ngữ BCP-47 → file .srt/.vtt/.sbv.</param>
+public sealed record PostPublishExtras(string ChannelId, string? ThumbnailPath, IReadOnlyDictionary<string, string> Subtitles, string? FirstComment)
+{
+    public bool IsEmpty => ThumbnailPath is null && Subtitles.Count == 0 && string.IsNullOrWhiteSpace(FirstComment);
+}
 
 public sealed record MediaFile(string Path, long SizeBytes, IReadOnlyList<MediaFile>? Images = null)
 {

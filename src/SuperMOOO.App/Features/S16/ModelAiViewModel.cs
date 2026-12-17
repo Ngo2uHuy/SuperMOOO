@@ -37,6 +37,11 @@ public sealed partial class ModelAiViewModel : ObservableObject
 
         var edge = settings.Get<TtsEdgeSettings>("tts.edge");
         EdgeEnabled = edge.Enabled;
+
+        var eleven = settings.Get<TtsElevenLabsSettings>("tts.elevenlabs");
+        ElevenStability = eleven.Stability;
+        ElevenSimilarity = eleven.SimilarityBoost;
+        ElevenStyle = eleven.Style;
     }
 
     public IReadOnlyList<string> TextProviders { get; } = LlmProviderSpec.All.Select(p => p.Id).ToList();
@@ -93,6 +98,15 @@ public sealed partial class ModelAiViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool EdgeEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial double ElevenStability { get; set; }
+
+    [ObservableProperty]
+    public partial double ElevenSimilarity { get; set; }
+
+    [ObservableProperty]
+    public partial double ElevenStyle { get; set; }
 
     [ObservableProperty]
     public partial string? Status { get; set; }
@@ -152,6 +166,10 @@ public sealed partial class ModelAiViewModel : ObservableObject
             var edge = _settings.Get<TtsEdgeSettings>("tts.edge");
             edge.Enabled = EdgeEnabled;
             await _settings.SetAsync("tts.edge", edge);
+            await _settings.SetAsync("tts.elevenlabs", new TtsElevenLabsSettings
+            {
+                Stability = Math.Round(ElevenStability, 2), SimilarityBoost = Math.Round(ElevenSimilarity, 2), Style = Math.Round(ElevenStyle, 2)
+            });
             Status = "Đã lưu.";
         }
         catch (ArgumentException e)

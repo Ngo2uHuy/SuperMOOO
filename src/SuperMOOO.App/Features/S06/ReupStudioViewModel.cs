@@ -16,16 +16,31 @@ using SuperMOOO.Workflows.Localize;
 using SuperMOOO.Workflows.Reup;
 using SuperMOOO.Workflows.Subtitles;
 using SuperMOOO.Core.Jobs;
+using SuperMOOO.Core.Persistence;
 
 namespace SuperMOOO.App.Features.S06;
 
 public sealed record DownloadedVideo(string Path, string Name, string Source);
 
+/// <summary>Lựa chọn lần trước của S06 (khoá ui.s06), nạp lại khi mở app.</summary>
+public sealed class ReupUiSettings
+{
+    public string PresetId { get; set; } = "";
+    public string Language { get; set; } = "";
+    public string? VoiceId { get; set; }
+    public string OutputFolder { get; set; } = "";
+    public string Aspect { get; set; } = "";
+    public string Fit { get; set; } = "";
+    public int Height { get; set; }
+    public int Fps { get; set; }
+}
+
 /// <summary>S06: preset + hiệu ứng reup, giọng đọc kịch bản, xem trước đúng filter graph xuất (D2), xuất đơn/hàng loạt qua pipeline `reup`.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class ReupStudioViewModel(ReupStudioService reup, SubtitleEditorViewModel subtitleEditor, VoiceCatalogService voices,
     MediaToolsService tools, MediaLibraryService library, IMediaProbe probe, EncoderDetector encoders, VoiceEffectPresets effects, SubtitleStylePresets stylePresets,
-    ShellService shell, JobTracker tracker, IDialogService dialogs, Features.S17.TimelineNavigation timeline) : JobViewModelBase(tracker, dialogs)
+    ShellService shell, JobTracker tracker, IDialogService dialogs, Features.S17.TimelineNavigation timeline, ModelProfileService models, ISettingsStore settings)
+    : JobViewModelBase(tracker, dialogs)
 {
     protected override string JobsOwner => JobOwner.Screen("S06");
 
@@ -90,6 +105,7 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
     [ObservableProperty] public partial double VoiceSpeed { get; set; } = 1.0;
     [ObservableProperty] public partial double VoicePitch { get; set; }
     [ObservableProperty] public partial double ScrubSeconds { get; set; }
+    [ObservableProperty] public partial double ScrubMax { get; set; } = 600;
     [ObservableProperty] public partial string? PreviewFramePath { get; set; }
     [ObservableProperty] public partial string OutputFolder { get; set; } = "";
     [ObservableProperty] public partial string? OutputVideo { get; set; }
@@ -101,10 +117,22 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
         subtitleEditor.ShowTranslation = false;
         subtitleEditor.JobsScreen = "S06";
         subtitleEditor.Initialize();
-        Language ??= Languages[0];
-        SelectedPreset ??= Presets.FirstOrDefault();
+        var saved = settings.Get<ReupUiSettings>("ui.s06");
+        _restoring = true;
+        try
+        {
+            Language = Languages.FirstOrDefault(l => l.Code == saved.Language) ?? Languages[0];
+            SelectedPreset = Presets.FirstOrDefault(p => p.Id == saved.PresetId) ?? Presets.FirstOrDefault();
+        }
+        finally { _restoring = false; }
+        _savedVoiceId = saved.VoiceId;
         SelectedStylePreset ??= StylePresets.FirstOrDefault();
         if (SelectedPreset is not null) LoadProfile(reup.DefaultProfile(SelectedPreset.Id));
+        if (ReupStudioViewModel.Aspects.Contains(saved.Aspect)) Settings.Aspect = saved.Aspect;
+        if (ReupStudioViewModel.Fits.Contains(saved.Fit)) Settings.Fit = saved.Fit;
+        if (Heights.Contains(saved.Height)) Settings.Height = saved.Height;
+        if (FpsChoices.Contains(saved.Fps)) Settings.Fps = saved.Fps;
+        if (!string.IsNullOrWhiteSpace(saved.OutputFolder) && Directory.Exists(saved.OutputFolder)) OutputFolder = saved.OutputFolder;
 
         Settings.PropertyChanged += (_, e) =>
         {
@@ -112,23 +140,72 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
         };
         await GuardAsync(async () =>
         {
+            Encoders.Add("auto");
             foreach (var e in await encoders.AvailableAsync(CancellationToken.None)) Encoders.Add(e.Key);
             RefreshEncodePresets();
-            var list = await voices.ListAsync(Language.Code);
-            foreach (var v in list) Voices.Add(v);
-            SelectedVoice = Voices.FirstOrDefault();
+            await ReloadVoicesAsync();
         });
         await LoadDownloadedAsync();
     }
+
+    private bool _restoring;
+    private int _voiceVersion;
+    private string? _savedVoiceId;
+
+    partial void OnLanguageChanged(LanguageChoice? value)
+    {
+        if (!_restoring) _ = GuardAsync(ReloadVoicesAsync);
+    }
+
+    private async Task ReloadVoicesAsync()
+    {
+        var version = ++_voiceVersion;
+        var language = Language?.Code ?? Languages[0].Code;
+        var list = await voices.ListAsync(language);
+        if (version != _voiceVersion) return;
+        var keep = SelectedVoice?.Id ?? _savedVoiceId;
+        _savedVoiceId = null;
+        var fallback = models.DefaultVoice(language).Voice;
+        Voices.Sync(list, v => v.Id, v => v.DisplayName);
+        SelectedVoice = Voices.FirstOrDefault(v => v.Id == keep) ?? Voices.FirstOrDefault(v => v.Id == fallback) ?? Voices.FirstOrDefault();
+    }
+
+    private void SaveSettings() => _ = settings.SetAsync("ui.s06", new ReupUiSettings
+    {
+        PresetId = SelectedPreset?.Id ?? "", Language = Language?.Code ?? "", VoiceId = SelectedVoice?.Id, OutputFolder = OutputFolder,
+        Aspect = Settings.Aspect, Fit = Settings.Fit, Height = Settings.Height, Fps = Settings.Fps
+    });
 
     partial void OnSelectedSourceChanged(string? value)
     {
         if (value is not null) _ = GuardAsync(() => ShowInfoAsync(value));
     }
 
+    private bool _hasVideo = true;
+    private CancellationTokenSource? _scrub;
+
+    partial void OnScrubSecondsChanged(double value)
+    {
+        if (SelectedSource is not { } source || !_hasVideo) return;
+        // Kéo thanh sinh rất nhiều giá trị; chỉ chụp khung khi người dùng dừng tay để không chạy ffmpeg liên tục.
+        _scrub?.Cancel();
+        _scrub = new CancellationTokenSource();
+        var ct = _scrub.Token;
+        _ = GuardAsync(async () =>
+        {
+            try { await Task.Delay(250, ct); }
+            catch (OperationCanceledException) { return; }
+            var frame = await reup.PreviewFrameAsync(source, BuildProfile(), TimeSpan.FromSeconds(value), ct);
+            if (!ct.IsCancellationRequested) PreviewFramePath = frame;
+        });
+    }
+
     private async Task ShowInfoAsync(string path)
     {
         var info = await probe.ProbeAsync(path, CancellationToken.None);
+        _hasVideo = info.Video is not null;
+        ScrubMax = Math.Max(0, Math.Floor(info.Duration.TotalSeconds - 0.1));
+        if (ScrubSeconds > ScrubMax) ScrubSeconds = ScrubMax;
         var video = info.Video is null ? "chỉ âm thanh" : $"{info.Video.Width}×{info.Video.Height} · {info.Video.Fps:0.##} fps";
         InfoText = $"{video} · {info.Duration:hh\\:mm\\:ss} · {(info.Audio is null ? "không có âm thanh" : $"{info.Audio.SampleRate} Hz")}";
     }
@@ -151,48 +228,56 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
     private ReupEffectProfile BuildProfile() => Settings.Build(SubtitleEntries.ToDocument(subtitleEditor.Entries, useTranslation: false));
 
     /// <summary>Nguồn thêm bằng nút hoặc kéo-thả: file đơn → xem thử/xuất; nhiều file → xử lý hàng loạt.</summary>
-    public void AddSources(IEnumerable<string> paths)
+    public async Task AddSourcesAsync(IEnumerable<string> paths)
     {
-        foreach (var path in paths)
-        {
-            var files = Directory.Exists(path) ? LocalizeService.ScanSources(path, recursive: false) : [path];
-            foreach (var f in files.Where(f => File.Exists(f) && !Sources.Contains(f))) Sources.Add(f);
-        }
+        var list = paths.ToList();
+        var found = await Task.Run(() => list
+            .SelectMany(path => Directory.Exists(path) ? LocalizeService.ScanSources(path, recursive: false) : [path])
+            .Where(File.Exists).ToList());
+        var have = Sources.ToHashSet();
+        foreach (var f in found)
+            if (have.Add(f)) Sources.Add(f);
 
         SelectedSource ??= Sources.FirstOrDefault();
     }
 
     [RelayCommand]
-    private void AddFile()
+    private async Task AddFile()
     {
-        if (Dialogs.OpenFile("Chọn video", "Video|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.flv;*.ts|Tất cả|*.*") is { } file) AddSources([file]);
+        if (Dialogs.OpenFile("Chọn video", "Video|*.mp4;*.mkv;*.mov;*.avi;*.webm;*.flv;*.ts|Tất cả|*.*") is { } file) await AddSourcesAsync([file]);
     }
 
     [RelayCommand]
-    private void AddFolder()
+    private async Task AddFolder()
     {
-        if (Dialogs.PickFolder("Chọn thư mục video") is { } folder) AddSources([folder]);
+        if (Dialogs.PickFolder("Chọn thư mục video") is { } folder) await AddSourcesAsync([folder]);
     }
 
-    /// <summary>Video đã tải ở S09/S10/S11 (kho media_file kind download), chỉ file video còn trên đĩa.</summary>
+    /// <summary>Video đã tải ở S09/S11 (kho media_file kind download), chỉ file video còn trên đĩa.</summary>
     [RelayCommand]
     private Task LoadDownloadedAsync() => GuardAsync(async () =>
     {
+        // Mỗi lần gõ lọc là một lượt; lượt cũ về sau lượt mới thì bỏ để không ghi đè kết quả mới.
+        var version = ++_downloadedVersion;
         var text = string.IsNullOrWhiteSpace(DownloadedFilter) ? null : DownloadedFilter.Trim();
         var rows = await library.HistoryAsync(text);
-        Downloaded.Clear();
-        foreach (var r in rows.Where(r => r.Kind == "download" && VideoExtensions.Contains(Path.GetExtension(r.Path)) && File.Exists(r.Path)))
-            Downloaded.Add(new DownloadedVideo(r.Path, Path.GetFileNameWithoutExtension(r.Path), r.SourceUrl ?? r.Path));
+        var list = await Task.Run(() => rows
+            .Where(r => r.Kind == "download" && VideoExtensions.Contains(Path.GetExtension(r.Path)) && File.Exists(r.Path))
+            .Select(r => new DownloadedVideo(r.Path, Path.GetFileNameWithoutExtension(r.Path), r.SourceUrl ?? r.Path)).ToList());
+        if (version != _downloadedVersion) return;
+        Downloaded.Sync(list, v => v.Path, v => (v.Name, v.Source));
     });
+
+    private int _downloadedVersion;
 
     partial void OnDownloadedFilterChanged(string value) => LoadDownloadedCommand.Execute(null);
 
     [RelayCommand]
-    private void AddDownloaded(System.Collections.IList? selected)
+    private async Task AddDownloaded(System.Collections.IList? selected)
     {
         var paths = selected?.OfType<DownloadedVideo>().Select(v => v.Path).ToList() ?? [];
         if (paths.Count == 0) { Dialogs.Error("Chọn một hoặc nhiều video đã tải."); return; }
-        AddSources(paths);
+        await AddSourcesAsync(paths);
         Status = $"Đã thêm {paths.Count} video vào danh sách nguồn.";
     }
 
@@ -302,6 +387,7 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
     {
         if (SelectedSource is not { } source) { Dialogs.Error("Chọn một video nguồn trước."); return; }
         if (!TryProfile(out var profile)) return;
+        SaveSettings();
         var job = await RunJobAsync(ct => reup.StartExportAsync(new ReupExportRequest(source, profile, FolderOrNull()), ct), "Đang xuất video…");
         if (job is not null) OutputVideo = PipelineResult.Value(job.Result, "video");
     }
@@ -311,6 +397,7 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
     {
         if (Sources.Count == 0) throw new InvalidOperationException("Chưa thêm video nào.");
         if (!TryProfile(out var profile) || !await Dialogs.ConfirmAsync("Xuất hàng loạt", $"Xuất {Sources.Count} video với cùng thiết lập?")) return;
+        SaveSettings();
         using var owner = OwnJobs();
         var ids = await reup.StartBatchAsync([.. Sources], profile, FolderOrNull());
         Status = $"Đã đưa {ids.Count} video vào hàng đợi (theo dõi ở khung Tác vụ của màn này).";

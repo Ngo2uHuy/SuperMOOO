@@ -5,8 +5,8 @@
              xmlns:c="clr-namespace:SuperMOOO.App.Controls"
              xmlns:s11="clr-namespace:SuperMOOO.App.Features.S11">
   <DockPanel Margin="{StaticResource PagePadding}">
-    <c:ScreenHeader DockPanel.Dock="Top" Title="Theo dõi &amp; Social Listening"
-                    Description="Theo dõi kênh/từ khoá theo lịch, xem biểu đồ chỉ số, hạn mức API và gọi các tác vụ social listening." />
+    <c:ScreenHeader DockPanel.Dock="Top" Title="Theo dõi &amp; lắng nghe MXH"
+                    Description="Theo dõi kênh/từ khoá theo lịch, xem biểu đồ chỉ số, hạn mức API và lắng nghe MXH." />
     <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Text="{Binding Status}" Margin="0,8,0,0"
                Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
 
@@ -51,7 +51,7 @@
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Danh sách theo dõi" Margin="0" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                  <ui:Button Content="Kiểm tra ngay" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding CheckNowCommand}" ToolTip="Xếp job kiểm tra mục đang chọn" />
+                  <ui:Button Content="Kiểm tra ngay" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding CheckNowCommand}" ToolTip="Xếp tác vụ kiểm tra mục đang chọn" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới" Command="{Binding RefreshWatchCommand}" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Xoá mục đang chọn" Command="{Binding DeleteWatchCommand}" />
                 </StackPanel>

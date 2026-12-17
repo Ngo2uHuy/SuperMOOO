@@ -16,11 +16,23 @@ public sealed class GoogleOAuthProvider(OptionalScopeFlags? optional = null) : I
     public const string ReadonlyScope = "https://www.googleapis.com/auth/youtube.readonly";
     /// <summary>YouTube Analytics API (watch time, chia sẻ); chỉ xin khi người dùng bật "YouTube Analytics" rồi kết nối lại.</summary>
     public const string AnalyticsScope = "https://www.googleapis.com/auth/yt-analytics.readonly";
+    /// <summary>Đăng phụ đề (captions.insert) và bình luận (commentThreads.insert); chỉ xin khi bật "phụ đề và bình luận YouTube".</summary>
+    public const string ForceSslScope = "https://www.googleapis.com/auth/youtube.force-ssl";
+    /// <summary>Quyền quản lý YouTube đầy đủ: app không xin, chỉ nhận khi token đã có (tương đương force-ssl cho channels.update).</summary>
+    public const string ManageScope = "https://www.googleapis.com/auth/youtube";
+    /// <summary>Doanh thu/CPM của YouTube Analytics; chỉ xin khi bật "doanh thu YouTube" (kênh phải bật kiếm tiền).</summary>
+    public const string MonetaryScope = "https://www.googleapis.com/auth/yt-analytics-monetary.readonly";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
 
     public string Platform => "YouTube";
     public string Provider => "Google";
-    public IReadOnlyList<string> Scopes => optional is { YouTubeAnalytics: true } ? [UploadScope, ReadonlyScope, AnalyticsScope] : [UploadScope, ReadonlyScope];
+    public IReadOnlyList<string> Scopes =>
+    [
+        UploadScope, ReadonlyScope,
+        .. optional is { YouTubeAnalytics: true } ? [AnalyticsScope] : Array.Empty<string>(),
+        .. optional is { YouTubeForceSsl: true } ? [ForceSslScope] : Array.Empty<string>(),
+        .. optional is { YouTubeMonetary: true } ? [MonetaryScope] : Array.Empty<string>()
+    ];
 
     public string? ValidateClient(OAuthClientCredentials client)
     {

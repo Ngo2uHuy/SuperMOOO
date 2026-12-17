@@ -20,14 +20,14 @@
       <ui:Card Style="{StaticResource Section}">
         <StackPanel>
           <TextBlock Style="{StaticResource CardTitle}" Text="Chọn VPN Windows" />
-          <TextBlock Text="Chọn kết nối đã tạo trong Windows, rồi bấm Nối VPN." TextWrapping="Wrap" Margin="0,0,0,12" />
+          <TextBlock Text="Chọn kết nối đã tạo trong Windows, rồi bấm Kết nối VPN." TextWrapping="Wrap" Margin="0,0,0,12" />
           <c:Field Header="Kết nối VPN">
             <ComboBox ItemsSource="{Binding Vpns}" SelectedItem="{Binding SelectedVpn}" MinWidth="260" HorizontalAlignment="Left" BorderBrush="{DynamicResource TextFillColorSecondaryBrush}" />
           </c:Field>
           <TextBlock Text="Chưa có VPN để chọn. Bấm Cài đặt VPN Windows để thêm kết nối, sau đó quay lại bấm Làm mới VPN."
                      TextWrapping="Wrap" Margin="0,0,0,12" Visibility="{Binding Vpns.Count, Converter={StaticResource EmptyToVis}}" />
           <WrapPanel>
-            <ui:Button Content="Nối VPN" Appearance="Primary" Icon="{ui:SymbolIcon Shield24}" Command="{Binding ConnectVpnCommand}" Margin="0,0,8,8" />
+            <ui:Button Content="Kết nối VPN" Appearance="Primary" Icon="{ui:SymbolIcon Shield24}" Command="{Binding ConnectVpnCommand}" Margin="0,0,8,8" />
             <ui:Button Content="Làm mới VPN" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding RefreshVpnsCommand}" Margin="0,0,8,8" />
             <ui:Button Content="Cài đặt VPN Windows" Icon="{ui:SymbolIcon Settings24}" Command="{Binding OpenWindowsVpnSettingsCommand}" Margin="0,0,0,8" />
           </WrapPanel>
@@ -84,7 +84,7 @@
             <c:Field Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Header="Mật khẩu (tuỳ chọn)" Margin="0,0,8,0">
               <PasswordBox x:Name="PasswordBox" />
             </c:Field>
-            <ui:Button Grid.Row="1" Grid.Column="3" Content="Lưu" Icon="{ui:SymbolIcon Save24}" Click="OnSaveProfile" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" />
+            <ui:Button Grid.Row="1" Grid.Column="3" Content="Lưu hồ sơ" Icon="{ui:SymbolIcon Save24}" Click="OnSaveProfile" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" />
           </Grid>
         </StackPanel>
       </ui:Card>

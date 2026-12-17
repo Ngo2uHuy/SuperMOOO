@@ -74,7 +74,7 @@ public sealed class LibraryRepository(IDbConnectionFactory factory)
     public async Task<IReadOnlyList<LibraryItem>> QueryAsync(LibraryFilter filter, CancellationToken ct = default)
     {
         var like = string.IsNullOrWhiteSpace(filter.Text) ? null : "%" + Escape(filter.Text.Trim()) + "%";
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<Row>(new CommandDefinition($"""
             {Select}
             WHERE c.in_library = 1
@@ -95,24 +95,33 @@ public sealed class LibraryRepository(IDbConnectionFactory factory)
 
     public async Task<LibraryItem?> GetAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"{Select} WHERE c.id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : ToItem(row);
     }
 
-    /// <summary>Gắn file đã tải cho các mục thư viện có cùng URL (không ghi đè mục đã có file khác).</summary>
+    /// <summary>Gắn file đã tải cho các mục thư viện có cùng URL: chỉ mục chưa có file, đã gắn đúng file này, hoặc file đang gắn không còn trên đĩa (tải lại file thiếu).</summary>
     public async Task<int> LinkMediaByUrlAsync(string url, long mediaFileId, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
+        var rows = (await db.QueryAsync<(long Id, long? MediaFileId, string? Path)>(new CommandDefinition(
+            """
+            SELECT c.id, c.media_file_id, m.path FROM content_item c LEFT JOIN media_file m ON m.id = c.media_file_id
+            WHERE c.in_library = 1 AND c.url = @url
+            """, new { url }, cancellationToken: ct))).ToList();
+        var ids = rows
+            .Where(r => r.MediaFileId is null || r.MediaFileId == mediaFileId || r.Path is null || !File.Exists(r.Path))
+            .Select(r => r.Id).ToArray();
+        if (ids.Length == 0) return 0;
         return await db.ExecuteAsync(new CommandDefinition(
-            "UPDATE content_item SET media_file_id = @mediaFileId WHERE in_library = 1 AND url = @url",
-            new { url, mediaFileId }, cancellationToken: ct));
+            "UPDATE content_item SET media_file_id = @mediaFileId WHERE id IN @ids",
+            new { mediaFileId, ids }, cancellationToken: ct));
     }
 
     public async Task<LibraryItem?> UpdateAsync(long id, LibraryPatch patch, CancellationToken ct = default)
     {
-        await using (var db = factory.Open())
+        await using (var db = await factory.OpenAsync().ConfigureAwait(false))
         {
             await db.ExecuteAsync(new CommandDefinition("""
                 UPDATE content_item SET
@@ -136,7 +145,7 @@ public sealed class LibraryRepository(IDbConnectionFactory factory)
     public async Task<int> DeleteAsync(IReadOnlyList<long> ids, CancellationToken ct = default)
     {
         if (ids.Count == 0) return 0;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "DELETE FROM content_item WHERE in_library = 1 AND id IN (SELECT value FROM json_each(@ids))",
             new { ids = JsonSerializer.Serialize(ids) }, cancellationToken: ct));

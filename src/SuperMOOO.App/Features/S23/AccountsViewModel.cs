@@ -49,7 +49,14 @@ public sealed partial class AccountRow(string id, string platform, string name, 
     public partial string BrowserVerification { get; set; } = "";
 }
 
-public sealed record DestinationRow(string Title, string Platform, string State, string Capabilities, string? Blocked);
+public sealed record DestinationRow(string Title, string Platform, string State, string Capabilities, string? Blocked)
+{
+    public string Id { get; init; } = "";
+    /// <summary>Nền tảng có sửa thông tin kênh qua API (kể cả khi còn thiếu quyền); NotSupported thì ẩn nút.</summary>
+    public bool ShowEditInfo { get; init; }
+    public bool CanEditInfo { get; init; }
+    public string? EditInfoHint { get; init; }
+}
 public sealed record PublicationEntry(string Id, string Title, string Destination, string State, string At, double Progress, bool Indeterminate);
 public sealed record AttemptEntry(string Title, string At, string Outcome, string Detail);
 
@@ -80,6 +87,9 @@ public sealed partial class AccountsViewModel : ObservableObject
     private static readonly TimeSpan TestLockWait = TimeSpan.FromSeconds(30);
     private bool _loading;
     private int _detailLoadVersion;
+    private CancellationTokenSource? _connectCts;
+    private static readonly PublicationStatus[] OpenStatuses =
+        [PublicationStatus.Scheduled, PublicationStatus.RetryScheduled, PublicationStatus.Uploading, PublicationStatus.Processing];
     private IReadOnlyList<PublicationRow> _publicationRows = [];
     private (string RouteId, string Ip)? _testedIp;
 
@@ -137,6 +147,9 @@ public sealed partial class AccountsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsConnecting { get; set; }
 
     // --- Tài khoản ---
     [ObservableProperty]
@@ -272,6 +285,9 @@ public sealed partial class AccountsViewModel : ObservableObject
         });
     }
 
+    /// <summary>Lượt làm mới định kỳ: chỉ nạp lại danh sách tài khoản, không nạp lại tuyến/thị trường/tuỳ chọn tham chiếu.</summary>
+    public Task ReloadPeriodicAsync() => Guard(() => ReloadAccountsAsync(SelectedAccount?.Id));
+
     [RelayCommand]
     private void OpenAddAccount() => SelectedTabIndex = 1;
 
@@ -309,8 +325,12 @@ public sealed partial class AccountsViewModel : ObservableObject
     [RelayCommand]
     private Task ConnectAsync() => Guard(async () =>
     {
-        if (IsBusy) return;
+        // Bấm lại khi đang chờ đăng nhập OAuth: huỷ vòng chờ cũ, bắt đầu phiên mới.
+        var previous = _connectCts;
+        if (IsBusy && previous is null) return;
+        previous?.Cancel();
         var a = Require();
+        var cts = _connectCts = new CancellationTokenSource();
         IsBusy = true;
         try
         {
@@ -325,10 +345,11 @@ public sealed partial class AccountsViewModel : ObservableObject
             if (launch.Blocked) throw new InvalidOperationException(launch.Message);
             if (!launch.Ok) _shell.OpenUrl(start.AuthorizeUrl);
             Status = "Hoàn tất đăng nhập trong trình duyệt…";
+            IsConnecting = true;
             OAuthSessionDto session;
             do
             {
-                await Task.Delay(TimeSpan.FromSeconds(2));
+                await Task.Delay(TimeSpan.FromSeconds(2), cts.Token);
                 session = _oauth.GetSession(new OAuthSessionRequest(start.SessionId));
             } while (!OAuthSessionStates.IsFinal(session.State));
 
@@ -340,9 +361,26 @@ public sealed partial class AccountsViewModel : ObservableObject
             else _dialogs.Error(session.Message ?? "Kết nối không thành công.");
             Status = session.Message;
         }
-        finally { IsBusy = false; }
+        finally
+        {
+            // Phiên bị thay bởi lần bấm mới thì để phiên mới giữ cờ bận.
+            if (_connectCts == cts)
+            {
+                _connectCts = null;
+                IsBusy = false;
+                IsConnecting = false;
+            }
+            cts.Dispose();
+        }
         await ReloadAccountsAsync(a.Id);
     });
+
+    [RelayCommand]
+    private void CancelConnect()
+    {
+        _connectCts?.Cancel();
+        Status = "Đã huỷ chờ đăng nhập.";
+    }
 
     [RelayCommand]
     private Task DisconnectAsync() => DisconnectCoreAsync(revoke: false);
@@ -386,6 +424,40 @@ public sealed partial class AccountsViewModel : ObservableObject
     });
 
     [RelayCommand]
+    private Task EditChannelInfoAsync(DestinationRow? row) => Guard(async () =>
+    {
+        if (row is null || IsBusy) return;
+        if (!row.CanEditInfo) throw new InvalidOperationException(row.EditInfoHint ?? "Kênh này chưa sửa được thông tin qua API.");
+        ChannelInfoDto current;
+        IsBusy = true;
+        try { current = await _oauth.GetChannelInfoAsync(new GetChannelInfoRequest(row.Id), CancellationToken.None); }
+        finally { IsBusy = false; }
+
+        var hasKeywords = current.Keywords is not null;
+        var (description, keywords) = (current.Description, string.Join(", ", current.Keywords ?? []));
+        while (true)
+        {
+            List<PromptField> fields = [new("Mô tả kênh", description, Multiline: true, Hint: hasKeywords ? "YouTube: tối đa 1000 ký tự. Tên kênh chỉ đổi được trong YouTube Studio." : "Phần giới thiệu (about) của Page.")];
+            if (hasKeywords) fields.Add(new("Từ khoá kênh", keywords, Hint: "Cách nhau bằng dấu phẩy; tổng tối đa 500 ký tự, không dùng dấu nháy kép."));
+            var values = await _dialogs.PromptAsync($"Sửa thông tin kênh · {row.Title}", fields);
+            if (values is null) return;
+            description = values[0];
+            if (hasKeywords) keywords = values[1];
+            IsBusy = true;
+            try
+            {
+                await _oauth.UpdateChannelInfoAsync(new UpdateChannelInfoRequest(row.Id, description,
+                    hasKeywords ? [.. keywords.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)] : null), CancellationToken.None);
+                _dialogs.Info("Tài khoản", $"Đã cập nhật thông tin kênh \"{row.Title}\".");
+                return;
+            }
+            // Mở lại hộp nhập với nội dung vừa gõ để người dùng sửa theo lỗi, không phải gõ lại.
+            catch (PublishingException ex) { _dialogs.Error(ex.Message); }
+            finally { IsBusy = false; }
+        }
+    });
+
+    [RelayCommand]
     private Task OpenBrowserAsync() => Guard(() => OpenAccountBrowserAsync(Require()));
 
     private async Task OpenAccountBrowserAsync(AccountRow a)
@@ -416,11 +488,19 @@ public sealed partial class AccountsViewModel : ObservableObject
         var rows = new List<AccountRow>();
         var connections = await _connections.ListAsync(CancellationToken.None);
         var warnings = await AccountWarningsAsync(connections, routes);
-        foreach (var c in connections)
+        // Mỗi kết nối cần 2-3 truy vấn cài đặt độc lập nhau: chạy song song thay vì nối tiếp.
+        var perConnection = connections.ToDictionary(c => c.Id, async c =>
         {
             var mode = await ConnectionModes.GetAsync(_publishSettings, c.Id, CancellationToken.None);
+            var hasSession = mode == ConnectionModes.WebSession && await _webSessions.HasSessionAsync(c.Id, CancellationToken.None);
+            var paused = await _publishSettings.GetAsync("account.paused:" + c.Id, CancellationToken.None) == "true";
+            return (mode, hasSession, paused);
+        });
+        await Task.WhenAll(perConnection.Values);
+        foreach (var c in connections)
+        {
+            var (mode, hasWebSession, paused) = await perConnection[c.Id];
             var web = mode == ConnectionModes.WebSession;
-            var hasWebSession = web && await _webSessions.HasSessionAsync(c.Id, CancellationToken.None);
             var policy = AccountIpPolicy.FromJson(c.IpPolicyJson);
             var route = policy is null ? "Tuyến chung của app" : routes.FirstOrDefault(r => r.Id == policy.RouteId)?.Name ?? "(tuyến đã xoá)";
             var limits = $"Tối đa {(c.MaxPostsPerDay is { } m ? m.ToString() : "mặc định nền tảng")} bài/ngày · cách nhau tối thiểu {(c.MinGapMinutes is { } g ? g + " phút" : "mặc định")}";
@@ -431,49 +511,58 @@ public sealed partial class AccountsViewModel : ObservableObject
                 ConnectionMode = mode,
                 IsChecked = checkedIds.Contains(c.Id),
                 BrowserChecked = browserCheckedIds.Contains(c.Id),
+                RunState = paused ? "Tạm dừng" : "Đang chạy",
                 DailyLimit = c.MaxPostsPerDay,
                 IsConnected = !web && c.ApiStatus == ApiStatus.Connected,
                 Warning = warnings.GetValueOrDefault(c.Id)
             });
         }
-        Accounts.Clear();
-        foreach (var r in rows)
-        {
-            r.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(AccountRow.IsChecked)) OnPropertyChanged(nameof(AccountSelectionSummary));
-            };
-            Accounts.Add(r);
-        }
+        var previousSelected = SelectedAccount;
+        Accounts.Sync(rows, r => r.Id, r => (r.Status, r.Token, r.Limits, r.Route, r.ConnectionMode, r.DailyLimit, r.IsConnected, r.Warning));
         foreach (var r in Accounts)
-            r.RunState = await _publishSettings.GetAsync("account.paused:" + r.Id, CancellationToken.None) == "true" ? "Tạm dừng" : "Đang chạy";
+        {
+            r.PropertyChanged -= OnAccountRowChanged;
+            r.PropertyChanged += OnAccountRowChanged;
+            r.RunState = rows.First(x => x.Id == r.Id).RunState;
+        }
         FilterAccounts();
         FilterBrowserAccounts();
         SelectedBrowserAccount = Accounts.FirstOrDefault(r => r.Id == browserSelectedId);
         RefreshBrowserStates();
         await ReloadPublicationsAsync();
         SelectedAccount = Accounts.FirstOrDefault(r => r.Id == select) ?? Accounts.FirstOrDefault();
+        // Hàng giữ nguyên thì không có sự kiện đổi chọn; vẫn nạp lại chi tiết (hàng đợi/lịch sử) như trước.
+        if (SelectedAccount is not null && ReferenceEquals(previousSelected, SelectedAccount)) await LoadAccountDetailAsync(SelectedAccount);
+    }
+
+    private void OnAccountRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AccountRow.IsChecked)) OnPropertyChanged(nameof(AccountSelectionSummary));
     }
 
     private void FilterAccounts()
     {
-        VisibleAccounts.Clear();
-        foreach (var row in Accounts.Where(x =>
-                     (AccountPlatformFilter == "Tất cả" || x.Platform == AccountPlatformFilter)
-                     && (AccountSearch.Length == 0 || x.Name.Contains(AccountSearch, StringComparison.CurrentCultureIgnoreCase))))
-            VisibleAccounts.Add(row);
+        var visible = Accounts.Where(x =>
+            (AccountPlatformFilter == "Tất cả" || x.Platform == AccountPlatformFilter)
+            && (AccountSearch.Length == 0 || x.Name.Contains(AccountSearch, StringComparison.CurrentCultureIgnoreCase))).ToList();
+        VisibleAccounts.Sync(visible, r => r.Id, r => r);
         OnPropertyChanged(nameof(AccountSelectionSummary));
     }
 
     private async Task ReloadPublicationsAsync()
     {
-        var rows = new List<PublicationRow>();
-        for (var page = 1; ; page++)
-        {
-            var result = await _publications.QueryAsync(new PublicationQuery(null, null, null, null, page, 500), CancellationToken.None);
-            rows.AddRange(result.Items);
-            if (rows.Count >= result.Total || result.Items.Count == 0) break;
-        }
+        // Không nạp toàn bộ lịch sử: 500 bài mới nhất (đủ cho "hôm nay" và lịch sử gần đây) + mọi bài đang chờ/đang chạy.
+        var byId = new Dictionary<string, PublicationRow>();
+        foreach (var row in (await _publications.QueryAsync(new PublicationQuery(null, null, null, null, 1, 500), CancellationToken.None)).Items)
+            byId[row.Publication.Id] = row;
+        foreach (var status in OpenStatuses)
+            for (var page = 1; ; page++)
+            {
+                var result = await _publications.QueryAsync(new PublicationQuery(status, null, null, null, page, 500), CancellationToken.None);
+                foreach (var row in result.Items) byId[row.Publication.Id] = row;
+                if (page * 500 >= result.Total || result.Items.Count == 0) break;
+            }
+        var rows = byId.Values.ToList();
         _publicationRows = rows;
         var localDay = _clock.UtcNow.ToLocalTime().Date;
         foreach (var account in Accounts)
@@ -521,34 +610,44 @@ public sealed partial class AccountsViewModel : ObservableObject
     private async Task LoadAccountDetailAsync(AccountRow? a)
     {
         var version = ++_detailLoadVersion;
-        Destinations.Clear();
-        Queue.Clear();
-        History.Clear();
         IpHistory.Clear();
         PendingApproval = null;
         PendingCountry = null;
-        if (a is null) return;
+        if (a is null)
+        {
+            Destinations.Clear();
+            Queue.Clear();
+            History.Clear();
+            return;
+        }
         SelectedConnectionMode = a.ConnectionMode;
 
         var posts = _publicationRows.Where(x => ShowAllAccountActivity || x.ConnectionId == a.Id).ToList();
+        var queue = new List<PublicationEntry>();
         foreach (var row in posts.Where(x => x.Publication.Status is PublicationStatus.Scheduled or PublicationStatus.RetryScheduled or PublicationStatus.Uploading or PublicationStatus.Processing)
                      .OrderByDescending(x => x.Publication.Status == PublicationStatus.Uploading)
                      .ThenBy(x => x.Publication.ScheduledUtc ?? x.Publication.CreatedUtc).Take(6))
-            Queue.Add(new PublicationEntry(row.Publication.Id, row.Publication.Title, $"{row.ConnectionName} · {row.DestinationTitle}",
+            queue.Add(new PublicationEntry(row.Publication.Id, row.Publication.Title, $"{row.ConnectionName} · {row.DestinationTitle}",
                 QueueState(row.Publication.Status), (row.Publication.ScheduledUtc ?? row.Publication.CreatedUtc).ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
                 row.Publication.UploadBytesTotal is > 0 ? Math.Clamp(100.0 * row.Publication.UploadBytesConfirmed / row.Publication.UploadBytesTotal.Value, 0, 100) : 0,
                 row.Publication.Status == PublicationStatus.Uploading && row.Publication.UploadBytesTotal is not > 0));
-        foreach (var row in posts.OrderByDescending(x => x.Publication.CreatedUtc).Take(30))
+        var recent = posts.OrderByDescending(x => x.Publication.CreatedUtc).Take(30).ToList();
+        var attemptsByPublication = (await _publications.ListAttemptsAsync(recent.Select(x => x.Publication.Id).ToList(), CancellationToken.None))
+            .ToLookup(x => x.PublicationId);
+        if (version != _detailLoadVersion || SelectedAccount?.Id != a.Id) return;
+        var history = new List<AttemptEntry>();
+        foreach (var row in recent)
         {
-            foreach (var attempt in await _publications.ListAttemptsAsync(row.Publication.Id, CancellationToken.None))
+            foreach (var attempt in attemptsByPublication[row.Publication.Id])
             {
-                if (version != _detailLoadVersion || SelectedAccount?.Id != a.Id) return;
-                if (History.Count >= 12) break;
-                History.Add(new AttemptEntry($"{row.ConnectionName} · {row.Publication.Title}", attempt.StartedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
+                if (history.Count >= 12) break;
+                history.Add(new AttemptEntry($"{row.ConnectionName} · {row.Publication.Title}", attempt.StartedUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm"),
                     AttemptState(attempt.Outcome), attempt.Error ?? ""));
             }
-            if (History.Count >= 12) break;
+            if (history.Count >= 12) break;
         }
+        Queue.Sync(queue, x => x.Id, x => x);
+        History.Sync(history, x => $"{x.Title}|{x.At}", x => x);
 
         var conn = await _connections.GetAsync(a.Id, CancellationToken.None);
         if (version != _detailLoadVersion || SelectedAccount?.Id != a.Id) return;
@@ -564,11 +663,24 @@ public sealed partial class AccountsViewModel : ObservableObject
         await LoadIpHistoryAsync(a);
         if (SelectedAccount?.Id != a.Id) return;
 
+        var destinations = new List<DestinationRow>();
         if (a.ConnectionMode == ConnectionModes.OAuth)
             foreach (var d in await _oauth.ListDestinationsAsync(new ListDestinationsRequest(a.Id), CancellationToken.None))
-                Destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Không còn trên nền tảng" : d.Enabled ? "Đang bật" : "Đang tắt",
+            {
+                var edit = d.Capabilities.FirstOrDefault(c => c.Capability == CapabilityNames.UpdateChannelInfo);
+                destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Không còn trên nền tảng" : d.Enabled ? "Đang bật" : "Đang tắt",
                     string.Join("; ", d.Capabilities.Select(c => $"{c.Capability}: {c.Status}{(string.IsNullOrEmpty(c.Note) ? "" : $" ({c.Note})")}")),
-                    d.AutoPublishBlockedReason));
+                    d.AutoPublishBlockedReason)
+                {
+                    Id = d.Id,
+                    ShowEditInfo = !d.Removed && edit is not null && edit.Status != CapabilityStatuses.NotSupported,
+                    CanEditInfo = edit?.Status == CapabilityStatuses.Supported,
+                    EditInfoHint = edit?.Note
+                });
+            }
+
+        if (SelectedAccount?.Id != a.Id) return;
+        Destinations.Sync(destinations, x => x.Id, x => x);
 
         var ask = (await _actions.ListOpenByKindAsync(ActionKinds.RouteFailoverAsk, CancellationToken.None)).FirstOrDefault(x => x.RefId == a.Id);
         PendingApproval = ask?.Detail;

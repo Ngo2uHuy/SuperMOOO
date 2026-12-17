@@ -23,7 +23,7 @@
         </c:Field>
         <ui:Button Appearance="Primary" Content="Nhập dữ liệu" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportCommand}" HorizontalAlignment="Left" />
         <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
-                   Text="Dữ liệu được đọc từ bản sao tạm của DB; job và dự án đang dở không được chuyển, chỉ file output được thêm vào Kho file." />
+                   Text="Dữ liệu được đọc từ bản sao tạm của DB; tác vụ và dự án đang dở không được chuyển, chỉ file output được thêm vào Kho thành phẩm." />
       </StackPanel>
     </ui:Card>
     <ui:Card Style="{StaticResource FillSection}" Margin="0">

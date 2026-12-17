@@ -3,6 +3,7 @@ using SuperMOOO.AI.Catalog;
 using SuperMOOO.AI.Llm;
 using SuperMOOO.Media.Talkshow;
 using SuperMOOO.Workflows.Projects;
+using SuperMOOO.Workflows.Prompts;
 using SuperMOOO.Workflows.Steps;
 
 namespace SuperMOOO.Workflows.Talkshow;
@@ -89,7 +90,7 @@ public sealed class TalkshowProject
 
 /// <summary>S03 Talkshow: kịch bản AI (chia phần 3 phút để nối mạch và có điểm huỷ) hoặc mẫu offline, 2 giọng, sân khấu, xem trước, xuất qua pipeline `talkshow`.</summary>
 [Service]
-public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor stage, IJobQueue jobs, ProjectIndex projects, AppPaths paths)
+public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor stage, IJobQueue jobs, ProjectIndex projects, AppPaths paths, ScriptPrompts prompts)
 {
     public static readonly IReadOnlyList<string> Topics =
     [
@@ -119,16 +120,20 @@ public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor sta
             progress?.Report(new ProgressInfo((double)i / parts, $"AI viết phần {i + 1}/{parts}…"));
             var length = Math.Min(MinutesPerPart, minutes - i * MinutesPerPart);
             var context = turns.Count == 0 ? "" : TalkshowScript.Format(turns.TakeLast(4));
-            var instruction =
-                $"Viết phần {i + 1}/{parts} của một kịch bản talkshow hư cấu mới bằng {LanguageCatalog.TextLanguage(language)}. " +
-                $"Phần này khoảng {length} phút, {length * 210} từ. Tổng chương trình {minutes} phút. Chủ đề: {topic}. Yêu cầu của người dùng: {prompt}. " +
-                "MC hỏi chuyện một khách mời. Diễn biến cụ thể, câu hỏi tự nhiên, chi tiết đời thường, cảm xúc tiết chế. " +
-                (i == 0 ? "Mở đầu thu hút, giới thiệu câu chuyện. " : "Tiếp nối câu chuyện, giữ nguyên nhân vật và các chi tiết đã kể; không chào lại khán giả. ") +
-                (i == parts - 1 ? "Kết thúc có sự thấu hiểu và lời chào ngắn. " : "Chưa kết thúc câu chuyện; mở đường cho phần tiếp theo. ") +
-                "Không dùng tên, danh tính hay lời thoại của MC hoặc kênh có thật. Không khẳng định câu chuyện là có thật. " +
-                "Chỉ trả về đối thoại; mỗi đoạn bắt đầu đúng MC: hoặc KHÁCH:. Không tiêu đề, không markdown, không chỉ dẫn sân khấu. MC nói ngắn, khách kể dài hơn. " +
-                "Khách kể ở ngôi thứ nhất, tự xưng tôi; MC xưng tôi và gọi khách là bạn. Câu văn tự nhiên khi đọc, ngắt đoạn mỗi 2 đến 4 câu. " +
-                (context.Length > 0 ? "Các đoạn gần nhất để nối mạch:\n" + context[^Math.Min(3500, context.Length)..] : "");
+            var instruction = prompts.Render(ScriptPromptKind.Talkshow, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["part"] = (i + 1).ToString(CultureInfo.InvariantCulture),
+                ["parts"] = parts.ToString(CultureInfo.InvariantCulture),
+                ["language"] = LanguageCatalog.TextLanguage(language),
+                ["minutes"] = length.ToString(CultureInfo.InvariantCulture),
+                ["words"] = (length * 210).ToString(CultureInfo.InvariantCulture),
+                ["totalMinutes"] = minutes.ToString(CultureInfo.InvariantCulture),
+                ["topic"] = topic,
+                ["request"] = prompt,
+                ["opening"] = i == 0 ? "Mở đầu thu hút, giới thiệu câu chuyện. " : "Tiếp nối câu chuyện, giữ nguyên nhân vật và các chi tiết đã kể; không chào lại khán giả. ",
+                ["ending"] = i == parts - 1 ? "Kết thúc có sự thấu hiểu và lời chào ngắn. " : "Chưa kết thúc câu chuyện; mở đường cho phần tiếp theo. ",
+                ["context"] = context.Length > 0 ? "Các đoạn gần nhất để nối mạch:\n" + context[^Math.Min(3500, context.Length)..] : ""
+            });
             var text = (await provider.CompleteAsync(new LlmRequest([new ChatMessage(ChatRole.User, instruction)], Model: model, MaxTokens: 8192, Temperature: 0.8), ct)).Text;
             turns.AddRange(TalkshowScript.Parse(text, validate: false));
             if (turns.Count > TalkshowScript.MaxTurns) throw new FormatException($"Kịch bản vượt {TalkshowScript.MaxTurns} lượt thoại; giảm thời lượng.");

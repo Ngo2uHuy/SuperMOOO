@@ -147,6 +147,29 @@ public sealed partial class YouTubeDataApiClient(CrawlHttp http, PlatformCredent
         return result;
     }
 
+    /// <summary>
+    /// Video đăng sau mốc publishedAfter xếp theo lượt xem (search.list order=viewCount, 100 đơn vị) rồi videos.list lấy số liệu + tags (1 đơn vị); tối đa 50.
+    /// regionCode chỉ lọc video xem được ở khu vực, không phải bảng xếp hạng riêng của khu vực.
+    /// </summary>
+    public async Task<IReadOnlyList<(ContentItem Video, IReadOnlyList<string> Tags)>> SearchTopViewedAsync(string regionCode, DateTimeOffset publishedAfter, int max,
+        CancellationToken ct = default, DateTimeOffset? publishedBefore = null, string? categoryId = null)
+    {
+        var search = await CallAsync("search", new()
+        {
+            ["part"] = "snippet", ["type"] = "video", ["order"] = "viewCount", ["regionCode"] = regionCode, ["videoCategoryId"] = categoryId,
+            ["publishedAfter"] = publishedAfter.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            ["publishedBefore"] = publishedBefore?.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture),
+            ["maxResults"] = Math.Clamp(max, 1, 50).ToString()
+        }, QuotaCost.YoutubeSearch, ct);
+        var ids = JsonX.Objects(search, "items").Select(i => JsonX.Str(i, "id", "videoId")).OfType<string>().Distinct().ToList();
+        if (ids.Count == 0) return [];
+
+        var data = await CallAsync("videos", new() { ["part"] = "snippet,statistics,contentDetails", ["id"] = string.Join(',', ids) }, QuotaCost.YoutubeList, ct);
+        return JsonX.Objects(data, "items").Select(v => (ToVideo(v), (IReadOnlyList<string>)((JsonX.At(v, "snippet", "tags") as JsonArray)?
+                .Select(t => t?.ToString()).OfType<string>().ToList() ?? [])))
+            .OrderByDescending(v => v.Item1.ViewCount ?? 0).ToList();
+    }
+
     private static ContentItem ToVideo(JsonObject v)
     {
         var id = JsonX.Str(v, "id")!;

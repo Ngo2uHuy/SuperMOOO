@@ -59,7 +59,17 @@ public sealed class WatchlistService(IWatchTargetStore store, CrawlService crawl
     {
         var target = await store.GetAsync(id, ct) ?? throw new KeyNotFoundException("Không tìm thấy mục theo dõi.");
         var kind = target.TargetType switch { "hashtag" => CrawlKind.Hashtag, "search" or "keyword" => CrawlKind.Search, "profile" => CrawlKind.Profile, _ => CrawlKind.Channel };
-        var result = await crawl.CrawlAsync(new CrawlRequest(kind, target.Url, 10), new CrawlOptions(target.Platform, "watch"), progress, ct);
+        CrawlResult result;
+        try
+        {
+            result = await crawl.CrawlAsync(new CrawlRequest(kind, target.Url, 10), new CrawlOptions(target.Platform, "watch"), progress, ct);
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            // Lỗi (URL sai, thiếu key, hết quota) vẫn tính là đã kiểm tra: không thì mục hỏng bị xếp lại mỗi 30 phút thay vì theo tần suất của nó.
+            await store.MarkCheckedAsync(id, DateTimeOffset.UtcNow, null, ct);
+            throw;
+        }
 
         if (result.Owner is not null) await metrics.RecordItemAsync(result.Owner, ct);
         foreach (var item in result.Items.Take(TopItemsToRecord)) await metrics.RecordItemAsync(item, ct);

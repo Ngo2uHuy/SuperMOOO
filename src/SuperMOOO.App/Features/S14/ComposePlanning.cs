@@ -38,6 +38,7 @@ public sealed partial class ComposeViewModel
     [ObservableProperty] public partial bool ShowLibrary { get; set; }
     [ObservableProperty] public partial string RepeatMode { get; set; } = "None";
     [ObservableProperty] public partial string RepeatCount { get; set; } = "2";
+    partial void OnScheduleModeChanged(string value) => OnPropertyChanged(nameof(QueueButtonText));
     public bool IsRepeating => RepeatMode != "None";
     public bool CanEdit => !IsBusy;
     public IReadOnlyList<TikTokOption> RepeatModes { get; } = [new("None", "Không"), new("Daily", "Hằng ngày"), new("Weekly", "Hằng tuần")];
@@ -47,7 +48,7 @@ public sealed partial class ComposeViewModel
         get
         {
             var repeats = IsRepeating && ScheduleMode != "Now" && int.TryParse(RepeatCount, out var count) && count >= 2 ? count : 1;
-            return $"Thêm vào hàng đợi ({(long)SelectedMedia.Count * Targets.Count(t => t.IsSelected) * repeats})";
+            return $"{(ScheduleMode == "Now" ? "Đăng ngay" : "Thêm vào hàng đợi")} ({(long)SelectedMedia.Count * Targets.Count(t => t.IsSelected) * repeats})";
         }
     }
     [RelayCommand] private void ToggleLibrary() => ShowLibrary = !ShowLibrary;
@@ -165,6 +166,8 @@ public sealed partial class ComposeViewModel
                     throw new InvalidOperationException("Khung giờ không đủ chỗ cho tất cả lượt đăng với giãn cách tối thiểu đã chọn.");
             }
         }
+        var youTube = targets.Any(t => t.IsYouTube) ? YouTubeOptions() : null;
+        if (youTube is not null) ValidateYouTube(youTube);
         var result = new List<PublicationTargetRequest>();
         var at = start;
         foreach (var content in media)
@@ -184,7 +187,7 @@ public sealed partial class ComposeViewModel
             var tagList = Expand(tags).Split([',', '\n', '#'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToArray();
             if (ShuffleTags) Random.Shared.Shuffle(tagList);
             var item = request with { Title = Expand(title), Description = Expand(description), Tags = [.. tagList],
-                ContainsSyntheticMedia = target.ContainsSyntheticMedia || IsAiContent };
+                ContainsSyntheticMedia = target.ContainsSyntheticMedia || IsAiContent, YouTube = target.IsYouTube ? youTube : null };
             if (mode != PublishModes.Draft) ValidateText(target, item);
             result.Add(item);
         }

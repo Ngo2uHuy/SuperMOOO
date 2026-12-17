@@ -41,7 +41,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task<IReadOnlyList<SocialConnection>> ListAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_connections ORDER BY display_name COLLATE NOCASE, id", cancellationToken: ct)))
             .Select(r => r.ToConnection()).ToList();
@@ -49,7 +49,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task<SocialConnection?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_connections WHERE id = @id", new { id }, cancellationToken: ct));
         return row?.ToConnection();
@@ -57,7 +57,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task UpsertAsync(SocialConnection c, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // Sửa thông tin không đụng các cột OAuth: đổi tên/tuyến mạng không được làm mất trạng thái kết nối API.
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_connections(id, platform, display_name, home_url, route_profile_id, ip_policy_json, api_status,
@@ -79,7 +79,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
     public async Task UpdateOAuthAsync(string id, ApiStatus status, string? provider, string? externalAccountId, string? scopes,
         DateTimeOffset? tokenExpiresUtc, string? statusDetail, DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_connections SET api_status = @status, provider = @provider, external_account_id = @externalAccountId,
               scopes = @scopes, token_expires_at = @expires, status_detail = @statusDetail, updated_at = @now
@@ -90,7 +90,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task SetApiStatusAsync(string id, ApiStatus status, string? statusDetail, DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_connections SET api_status = @status, status_detail = @statusDetail, updated_at = @now WHERE id = @id",
             new { id, status = status.ToString(), statusDetail, now = ToMs(now) }, cancellationToken: ct));
@@ -98,7 +98,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task SetTokenExpiryAsync(string id, DateTimeOffset? tokenExpiresUtc, DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_connections SET token_expires_at = @expires, updated_at = @now WHERE id = @id",
             new { id, expires = ToMs(tokenExpiresUtc), now = ToMs(now) }, cancellationToken: ct));
@@ -106,7 +106,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task<SocialConnection?> FindByExternalAsync(string provider, string externalAccountId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_connections WHERE provider = @provider AND external_account_id = @externalAccountId",
             new { provider, externalAccountId }, cancellationToken: ct));
@@ -115,7 +115,7 @@ public sealed class ConnectionRepository(IDbConnectionFactory factory) : IConnec
 
     public async Task<bool> RemoveAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "DELETE FROM pub_connections WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
@@ -156,7 +156,7 @@ public sealed class DestinationRepository(IDbConnectionFactory factory) : IDesti
 
     public async Task<IReadOnlyList<SocialDestination>> ListAsync(string? connectionId, bool includeRemoved, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_destinations
             WHERE (@connectionId IS NULL OR connection_id = @connectionId) AND (@includeRemoved = 1 OR removed_at IS NULL)
@@ -166,7 +166,7 @@ public sealed class DestinationRepository(IDbConnectionFactory factory) : IDesti
 
     public async Task<SocialDestination?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_destinations WHERE id = @id", new { id }, cancellationToken: ct));
         return row?.ToDestination();
@@ -176,7 +176,7 @@ public sealed class DestinationRepository(IDbConnectionFactory factory) : IDesti
         CancellationToken ct)
     {
         var at = ToMs(now);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         foreach (var d in current)
             await db.ExecuteAsync(new CommandDefinition("""

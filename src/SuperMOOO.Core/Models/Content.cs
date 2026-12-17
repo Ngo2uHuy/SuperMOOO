@@ -31,7 +31,7 @@ public sealed record SubtitleDocument(IReadOnlyList<SubtitleCue> Cues)
 public sealed record SubtitleStyle(string FontName = "Arial", int FontSize = 48, string PrimaryColor = "#FFFFFF",
     string OutlineColor = "#000000", int Outline = 2, int MarginV = 40, string Alignment = "bottom",
     string BackColor = "#000000", double BackOpacity = 0.5, bool BoxBackground = false, bool Bold = false,
-    double? PositionY = null, string? KaraokeColor = null, double? BoxLeft = null, double? BoxWidth = null);
+    double? PositionY = null, string? KaraokeColor = null, double? BoxLeft = null, double? BoxWidth = null, bool WordPop = false);
 
 public sealed record VoiceEffect(string Id, string Name, double PitchSemitones = 0, double Tempo = 1, string? FfmpegFilter = null);
 

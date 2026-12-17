@@ -18,7 +18,7 @@ namespace SuperMOOO.App.Controls;
 /// </summary>
 public static class ComboSearch
 {
-    private const int MinItems = 1;
+    private const int MinItems = 8;
 
     public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached("IsEnabled", typeof(bool), typeof(ComboSearch),
         new PropertyMetadata(false, OnChanged));

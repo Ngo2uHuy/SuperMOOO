@@ -3,7 +3,7 @@ using SuperMOOO.Data.Sqlite;
 
 namespace SuperMOOO.Data.Repositories.Jobs;
 
-public sealed record ClaimedJob(string Id, string Type, string Title, string PayloadJson, int Attempts, int MaxAttempts);
+public sealed record ClaimedJob(string Id, string Type, string Title, string PayloadJson, int Attempts, int MaxAttempts, int Priority = JobPriority.Normal);
 
 public sealed record JobStepRecord(int Idx, string StepId, string Kind, JobStatus Status, bool CloudBilled,
     int Attempts, string? StateJson, string? Error);
@@ -45,6 +45,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
         public string PayloadJson { get; set; } = "";
         public int Attempts { get; set; }
         public int MaxAttempts { get; set; }
+        public int Priority { get; set; }
     }
 
     private sealed class StepFullRow
@@ -66,7 +67,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
     {
         var id = Guid.NewGuid().ToString("N");
         var now = DapperSetup.NowMs;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO job(id, type, title, lane, status, priority, payload_json, max_attempts, parent_id, pipeline_id,
                             owner, not_before, created_at, updated_at)
@@ -84,7 +85,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
 
     public async Task<JobSnapshot?> GetAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<JobRow>(new CommandDefinition(
             $"SELECT {JobColumns} FROM job WHERE id = @id", new { id }, cancellationToken: ct));
         if (row is null) return null;
@@ -103,7 +104,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
         if (query.Ids is not null) filters.Add("id IN @ids");
         var where = filters.Count == 0 ? "" : "WHERE " + string.Join(" AND ", filters);
 
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = (await db.QueryAsync<JobRow>(new CommandDefinition($"""
             SELECT {JobColumns} FROM job {where}
             ORDER BY created_at DESC LIMIT @limit
@@ -115,12 +116,22 @@ public sealed class JobRepository(IDbConnectionFactory factory)
         return rows.Select(r => ToSnapshot(r, steps)).ToList();
     }
 
+    public async Task<(int Succeeded, int Failed)> CountFinishedSinceAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
+        var row = await db.QuerySingleAsync<(int? Succeeded, int? Failed)>(new CommandDefinition("""
+            SELECT SUM(status = 'Succeeded') AS Succeeded, SUM(status <> 'Succeeded') AS Failed
+            FROM job WHERE status IN ('Succeeded', 'Failed', 'WaitingManualRetry') AND COALESCE(finished_at, created_at) >= @since
+            """, new { since = since.ToUnixTimeMilliseconds() }, cancellationToken: ct));
+        return (row.Succeeded ?? 0, row.Failed ?? 0);
+    }
+
     public async Task SetStatusAsync(string id, JobStatus status, string? error = null, JsonNode? result = null,
         bool countAttempt = false, CancellationToken ct = default)
     {
         var terminal = status is JobStatus.Succeeded or JobStatus.Failed or JobStatus.Cancelled;
         var now = DapperSetup.NowMs;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE job SET status = @status, error = @error, result_json = COALESCE(@result, result_json),
               attempts = attempts + @attempt,
@@ -135,7 +146,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
 
     public async Task SetProgressAsync(string id, double fraction, string? message, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE job SET progress = CASE WHEN @fraction < 0 THEN progress ELSE @fraction END, message = @message, updated_at = @now WHERE id = @id",
             new { id, fraction, message, now = DapperSetup.NowMs }, cancellationToken: ct));
@@ -143,7 +154,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
 
     public async Task UpsertStepAsync(string jobId, JobStepRecord step, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO job_step(job_id, idx, step_id, kind, status, cloud_billed, attempts, state_json, error, started_at, finished_at)
             VALUES (@jobId, @Idx, @StepId, @Kind, @status, @cloud, @Attempts, @StateJson, @Error, @now, NULL)
@@ -155,27 +166,30 @@ public sealed class JobRepository(IDbConnectionFactory factory)
                   step.Attempts, step.StateJson, step.Error, now = DapperSetup.NowMs }, cancellationToken: ct));
     }
 
-    /// <summary>Nhận job Queued kế tiếp của lane (số priority nhỏ chạy trước) và chuyển Running trong một câu lệnh nên không thể bị 2 worker cùng nhận.</summary>
-    public async Task<ClaimedJob?> ClaimNextAsync(JobLane lane, CancellationToken ct = default)
+    /// <summary>
+    /// Nhận job Queued kế tiếp của lane (số priority nhỏ chạy trước) và chuyển Running trong một câu lệnh nên không thể bị 2 worker cùng nhận.
+    /// maxPriority: slot riêng của lane chỉ nhận job từ mức này trở xuống.
+    /// </summary>
+    public async Task<ClaimedJob?> ClaimNextAsync(JobLane lane, CancellationToken ct = default, int maxPriority = int.MaxValue)
     {
         var now = DapperSetup.NowMs;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<ClaimRow>(new CommandDefinition("""
             UPDATE job SET status = 'Running', attempts = attempts + 1, error = NULL, finished_at = NULL, started_at = @now, updated_at = @now
             WHERE id = (SELECT id FROM job
-                        WHERE status = 'Queued' AND lane = @lane AND (not_before IS NULL OR not_before <= @now)
+                        WHERE status = 'Queued' AND lane = @lane AND priority <= @maxPriority AND (not_before IS NULL OR not_before <= @now)
                           AND NOT EXISTS (SELECT 1 FROM job r WHERE r.status = 'Running'
                                           AND json_extract(r.payload_json, '$.concurrencyKey') = json_extract(job.payload_json, '$.concurrencyKey'))
                         ORDER BY priority, created_at LIMIT 1)
-            RETURNING id, type, title, payload_json, attempts, max_attempts
-            """, new { lane = lane.ToString(), now }, cancellationToken: ct));
-        return row is null ? null : new ClaimedJob(row.Id, row.Type, row.Title, row.PayloadJson, row.Attempts, row.MaxAttempts);
+            RETURNING id, type, title, payload_json, attempts, max_attempts, priority
+            """, new { lane = lane.ToString(), now, maxPriority }, cancellationToken: ct));
+        return row is null ? null : new ClaimedJob(row.Id, row.Type, row.Title, row.PayloadJson, row.Attempts, row.MaxAttempts, row.Priority);
     }
 
     /// <summary>Đưa job đang Running về Queued, không chạy trước notBefore; refundAttempt trừ lại lượt thử mà ClaimNextAsync đã cộng (dời lịch không phải lỗi).</summary>
     public async Task RequeueAsync(string id, DateTimeOffset notBefore, bool refundAttempt, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE job SET status = 'Queued', error = NULL, finished_at = NULL, not_before = @notBefore,
               attempts = MAX(0, attempts - @refund), updated_at = @now
@@ -186,7 +200,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
     /// <summary>Job còn Running sau khi app tắt đột ngột: về Queued, riêng job đang ở bước cloud tính phí thì chờ người dùng quyết định.</summary>
     public async Task<int> RecoverInterruptedAsync(CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE job SET updated_at = @now,
               status = CASE WHEN EXISTS (SELECT 1 FROM job_step s WHERE s.job_id = job.id AND s.cloud_billed = 1 AND s.status = 'Running')
@@ -197,7 +211,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
 
     public async Task<IReadOnlyList<JobStepRecord>> GetStepsAsync(string jobId, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<StepFullRow>(new CommandDefinition(
             "SELECT idx, step_id, kind, status, cloud_billed, attempts, state_json, error FROM job_step WHERE job_id = @jobId ORDER BY idx",
             new { jobId }, cancellationToken: ct));
@@ -209,7 +223,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
     public async Task<bool> TryCancelIdleAsync(string id, CancellationToken ct = default)
     {
         var now = DapperSetup.NowMs;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE job SET status = 'Cancelled', finished_at = @now, updated_at = @now
             WHERE id = @id AND status IN ('Queued', 'WaitingManualRetry')
@@ -219,7 +233,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
     /// <summary>Đưa job Failed/Cancelled/WaitingManualRetry về Queued, cho thêm ít nhất một lần chạy; keepSteps=false xoá checkpoint để chạy lại từ đầu.</summary>
     public async Task<bool> ResetForRetryAsync(string id, bool keepSteps, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         var changed = await db.ExecuteAsync(new CommandDefinition("""
             UPDATE job SET status = 'Queued', error = NULL, finished_at = NULL, max_attempts = MAX(max_attempts, attempts + 1),
@@ -234,7 +248,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
 
     public async Task AddEventAsync(string jobId, string level, string message, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "INSERT INTO job_event(job_id, at, level, message) VALUES (@jobId, @now, @level, @message)",
             new { jobId, level, message, now = DapperSetup.NowMs }, cancellationToken: ct));
@@ -245,7 +259,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
 
     public async Task<bool> AnyFinishedBeforeAsync(DateTimeOffset cutoff, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<bool>(new CommandDefinition(
             $"SELECT EXISTS (SELECT 1 FROM job WHERE {FinishedBefore})", new { cutoff = cutoff.ToUnixTimeMilliseconds() }, cancellationToken: ct));
     }
@@ -268,7 +282,7 @@ public sealed class JobRepository(IDbConnectionFactory factory)
             """;
         var args = new { cutoff = cutoff.ToUnixTimeMilliseconds(), batchSize };
         var total = 0;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         while (true)
         {
             var deleted = await db.ExecuteAsync(new CommandDefinition(sql, args, cancellationToken: ct));

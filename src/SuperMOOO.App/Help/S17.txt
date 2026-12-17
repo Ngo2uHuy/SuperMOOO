@@ -1,16 +1,16 @@
-Dựng video / Timeline
+Dựng video (Timeline)
 
 Dùng để:
 Dựng clip, voiceover, nhạc và phụ đề trên timeline; lưu dự án và xuất video.
 
 Các bước:
-1. Dự án: "Mới", "Mở dự án", "Lưu" (Ctrl+S), "Lưu thành…". Hoàn tác / làm lại bằng Ctrl+Z / Ctrl+Y.
+1. Dự án: "Dự án mới", "Mở dự án…", "Lưu" (Ctrl+S), "Lưu thành…". Hoàn tác / làm lại bằng Ctrl+Z / Ctrl+Y.
 2. Panel "Thêm vào timeline": bấm "Video", "Voiceover", "Nhạc nền", "Phụ đề", "Nhập SRT", hoặc kéo thả file vào màn.
 3. Chỉnh trên timeline: kéo thân clip để di chuyển, kéo 2 mép để cắt, bấm vào thước để đặt vạch đỏ.
-4. Dưới timeline: "Cắt đôi" (phím S), "Xoá" (Delete), mũi tên ← / → để đưa clip đang chọn lên trước / ra sau, "Bắt dính", "Vừa khung".
+4. Dưới timeline: "Cắt đôi" (phím S), "Xoá" (Delete), Space phát/dừng xem trước, mũi tên ← / → để đưa clip đang chọn lên trước / ra sau, "Bắt dính", "Vừa khung".
 5. Panel "Thuộc tính clip": sửa điểm vào/ra, vị trí rồi "Áp dụng"; "Đổi nguồn" để thay file.
 6. Panel "Thiết lập dự án": tên, tỉ lệ, độ phân giải rồi "Áp dụng dự án".
-7. Thêm một video chưa cắt để phát nguồn ngay. Bấm "Xem bản dựng" để xem hình, âm thanh và phụ đề sau chỉnh sửa; sau đó "Xuất video" ở đầu màn.
+7. Thêm một video chưa cắt để phát nguồn ngay. Bấm "Xem bản dựng" để xem hình, âm thanh và phụ đề sau chỉnh sửa; sau đó "Xuất video" ở đầu màn. Xuất chạy trong hàng đợi (khung "Tác vụ của màn này" ở cuối màn): có thể rời màn, và xếp thêm nhiều bản xuất; mỗi bản dùng bản chụp timeline tại lúc bấm.
 
 Mẹo:
 - Khi sửa timeline, khung xem giữ bản cũ và báo cần cập nhật. Chỉ dựng lại khi bấm "Xem bản dựng" để tránh làm chậm thao tác.

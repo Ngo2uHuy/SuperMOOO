@@ -9,8 +9,6 @@ namespace SuperMOOO.App.Features.S03;
 [Screen("S03", "Video YouTube & Talkshow", ScreenRegistry.Creative, 1)]
 public partial class YouTubeCreatorView : UserControl, IAsyncScreen
 {
-    private readonly MediaPreviewPane _youTubeClip;
-    private readonly MediaPreviewPane _talkClip;
     private Task _load = Task.CompletedTask;
 
     public YouTubeCreatorView(CreatorViewModel viewModel, MediaPreviewPane youTubeClip, MediaPreviewPane talkClip, ScreenJobsViewModel jobs)
@@ -18,8 +16,6 @@ public partial class YouTubeCreatorView : UserControl, IAsyncScreen
         InitializeComponent();
         ScreenJobs.Attach(jobs, JobOwner.Screen("S03"));
         DataContext = viewModel;
-        _youTubeClip = youTubeClip;
-        _talkClip = talkClip;
         youTubeClip.EmptyText = "Video YouTube sẽ phát được ở đây khi dựng xong.";
         ClipHost.Content = youTubeClip;
         viewModel.YouTube.ResultReady += (_, path) => youTubeClip.Open(path);
@@ -31,11 +27,6 @@ public partial class YouTubeCreatorView : UserControl, IAsyncScreen
             else viewModel.YouTube.ShowResult(path);
         };
         Loaded += OnLoaded;
-        Unloaded += (_, _) =>
-        {
-            _youTubeClip.Dispose();
-            _talkClip.Dispose();
-        };
     }
 
     public Task WhenLoadedAsync() => _load;
@@ -53,6 +44,7 @@ public partial class YouTubeCreatorView : UserControl, IAsyncScreen
     {
         if (e.OriginalSource != Tabs) return;
         RunButton.Content = Tabs.SelectedIndex == 0 ? "Dựng video YouTube" : "Dựng talkshow";
+        BatchButton.Visibility = Tabs.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnRun(object sender, RoutedEventArgs e)
@@ -61,8 +53,10 @@ public partial class YouTubeCreatorView : UserControl, IAsyncScreen
         else ViewModel.Talkshow.StartCommand.Execute(null);
     }
 
-    private void OnSlidesDrop(object sender, DragEventArgs e)
+    private void OnBatch(object sender, RoutedEventArgs e) => ViewModel.Talkshow.StartBatchCommand.Execute(null);
+
+    private async void OnSlidesDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) ViewModel.YouTube.AddSlides(paths);
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) await ViewModel.YouTube.AddSlides(paths);
     }
 }

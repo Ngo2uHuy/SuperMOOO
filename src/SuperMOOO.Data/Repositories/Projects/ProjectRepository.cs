@@ -11,7 +11,7 @@ public sealed class ProjectRepository(IDbConnectionFactory factory) : IProjectSt
 
     public async Task<IReadOnlyList<ProjectRecord>> ListAsync(string kind, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM project WHERE kind = @kind ORDER BY updated_at DESC", new { kind }, cancellationToken: ct));
         return rows.Select(ToModel).ToList();
@@ -19,7 +19,7 @@ public sealed class ProjectRepository(IDbConnectionFactory factory) : IProjectSt
 
     public async Task<ProjectRecord?> GetByFolderAsync(string folder, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM project WHERE folder = @folder", new { folder }, cancellationToken: ct));
         return row is null ? null : ToModel(row);
@@ -27,7 +27,7 @@ public sealed class ProjectRepository(IDbConnectionFactory factory) : IProjectSt
 
     public async Task UpsertAsync(ProjectRecord p, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO project(id, kind, name, folder, state_json, updated_at) VALUES (@Id, @Kind, @Name, @Folder, @StateJson, @now)
             ON CONFLICT(folder) DO UPDATE SET kind = excluded.kind, name = excluded.name, state_json = excluded.state_json, updated_at = excluded.updated_at
@@ -36,7 +36,7 @@ public sealed class ProjectRepository(IDbConnectionFactory factory) : IProjectSt
 
     public async Task<bool> DeleteAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM project WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 

@@ -24,14 +24,17 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ScreenRegistry _registry;
     private readonly ISettingsStore _settings;
     private readonly IDialogService _dialogs;
+    private readonly ScreenVisibility _visibility;
     private readonly Dictionary<string, ScreenVisit> _visits;
     private readonly SemaphoreSlim _usageSave = new(1, 1);
     private readonly bool _trackUsage = SmokeRunner.ParseArgs(Environment.GetCommandLineArgs()) is null;
 
     public MainViewModel(ScreenRegistry registry, IServiceProvider services, HelpService help, IJobQueue jobs,
-        ISettingsStore settings, IDialogService dialogs)
+        ISettingsStore settings, IDialogService dialogs, ScreenVisibility visibility)
     {
         _services = services;
+        _visibility = visibility;
+        visibility.Changed += (_, _) => RefreshFrequentScreens();
         _help = help;
         _jobs = jobs;
         _registry = registry;
@@ -72,13 +75,13 @@ public sealed partial class MainViewModel : ObservableObject
         if (!_trackUsage || screen.Id is "S15" or "S16") return;
         var count = _visits.GetValueOrDefault(screen.Id)?.Count ?? 0;
         _visits[screen.Id] = new ScreenVisit(count < long.MaxValue ? count + 1 : count, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        RefreshFrequentScreens();
+        // Nhóm HAY DÙNG chỉ tính lại lúc khởi động/đổi hiển thị màn: tính mỗi lần chọn màn làm mục điều hướng nhảy chỗ.
         _ = SaveUsageAsync();
     }
 
     private void RefreshFrequentScreens()
     {
-        var frequent = _registry.All.Where(s => s.Id is not ("S15" or "S16") && _visits.ContainsKey(s.Id))
+        var frequent = _registry.All.Where(s => s.Id is not ("S15" or "S16") && _visits.ContainsKey(s.Id) && _visibility.IsVisible(s.Id))
             .OrderByDescending(s => _visits[s.Id].Count)
             .ThenByDescending(s => _visits[s.Id].LastVisited)
             .ThenBy(s => s.Order).Take(5).ToList();
@@ -110,6 +113,28 @@ public sealed partial class MainViewModel : ObservableObject
                 : _services.GetRequiredService(value.ViewType);
         CurrentView = view;
     }
+
+    /// <summary>
+    /// Dựng sẵn view của các màn hay dùng lúc UI rảnh (từng màn một) để lần mở đầu không mất 30–260 ms dựng XAML + ViewModel.
+    /// Chỉ màn hay dùng: nhiều ViewModel chạy timer/nạp dữ liệu ngay khi khởi tạo, dựng hết thì tốn tài nguyên cho màn không mở tới.
+    /// </summary>
+    public async Task PrewarmAsync()
+    {
+        foreach (var screen in FrequentScreens.ToList())
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            if (screen.ViewType is null || _views.ContainsKey(screen.Id)) continue;
+            try { _views[screen.Id] = _services.GetRequiredService(screen.ViewType); }
+            catch (Exception)
+            {
+                // Lỗi dựng màn sẽ hiện đúng chỗ khi người dùng mở màn đó; dựng sẵn chỉ là tối ưu.
+            }
+        }
+    }
+
+    /// <summary>Cảnh báo thoát của các màn đã mở (chỉ màn đã dựng mới có việc dang dở).</summary>
+    public IEnumerable<string> ExitWarnings() =>
+        _views.Values.OfType<System.Windows.FrameworkElement>().Select(v => (v.DataContext as Controls.IExitGuard)?.ExitWarning).OfType<string>();
 
     [RelayCommand]
     private Task ShowHelpAsync() => Selected is null ? Task.CompletedTask : _help.ShowAsync(Selected.Id);

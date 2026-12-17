@@ -9,7 +9,13 @@ public sealed class OptionalScopeFlags
 {
     private volatile bool _youTubeAnalytics;
     private volatile bool _metaInsights;
+    private volatile bool _youTubeForceSsl;
+    private volatile bool _youTubeMonetary;
+    private volatile bool _metaPageInfo;
 
     public bool YouTubeAnalytics { get => _youTubeAnalytics; set => _youTubeAnalytics = value; }
+    public bool YouTubeForceSsl { get => _youTubeForceSsl; set => _youTubeForceSsl = value; }
+    public bool YouTubeMonetary { get => _youTubeMonetary; set => _youTubeMonetary = value; }
     public bool MetaInsights { get => _metaInsights; set => _metaInsights = value; }
+    public bool MetaPageInfo { get => _metaPageInfo; set => _metaPageInfo = value; }
 }

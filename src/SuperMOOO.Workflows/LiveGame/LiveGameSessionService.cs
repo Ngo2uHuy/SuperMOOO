@@ -14,7 +14,7 @@ public sealed class LiveGameSessionService(LiveGameEngine engine, LiveGameServer
     private int _simulationIndex;
     public bool IsRunning => _cts is not null;
     public bool Simulated { get; private set; }
-    /// <summary>URL phát (cửa sổ Edge, OBS): đã ẩn bảng giả lập và HUD.</summary>
+    /// <summary>URL phát (cửa sổ Chromium, OBS): đã ẩn bảng giả lập và HUD.</summary>
     public string Url => server.ObsUrl;
     /// <summary>URL xem thử có bảng giả lập; không dùng để phát.</summary>
     public string PreviewUrl => server.Url;
@@ -89,13 +89,12 @@ public sealed class LiveGameSessionService(LiveGameEngine engine, LiveGameServer
     public void OpenWindow(bool preview = false)
     {
         if (!IsRunning) throw new InvalidOperationException("Bắt đầu phiên trước khi mở cửa sổ phát.");
-        var edge = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) }
-            .Select(p => Path.Combine(p, "Microsoft", "Edge", "Application", "msedge.exe")).FirstOrDefault(File.Exists)
-            ?? throw new FileNotFoundException("Không tìm thấy Microsoft Edge.");
-        var info = new ProcessStartInfo(edge) { UseShellExecute = false };
+        var chromium = ChromiumLocator.Find()
+            ?? throw new FileNotFoundException("Chưa có Chromium trên máy. Bấm \"Lấy thông tin\" ở Cài đặt → Nền tảng một lần để app tự tải.");
+        var info = new ProcessStartInfo(chromium) { UseShellExecute = false };
         info.ArgumentList.Add("--app=" + (preview ? PreviewUrl : Url));
         info.ArgumentList.Add("--window-size=1080,1920");
-        // Hồ sơ Edge riêng để cờ dòng lệnh luôn có hiệu lực (Edge đang mở sẽ bỏ qua cờ); tự phát âm thanh vì cửa sổ phát không có nút bật tiếng.
+        // Hồ sơ riêng để cờ dòng lệnh luôn có hiệu lực (trình duyệt đang mở sẽ bỏ qua cờ); tự phát âm thanh vì cửa sổ phát không có nút bật tiếng.
         info.ArgumentList.Add("--user-data-dir=" + paths.CacheDir("livegame_edge"));
         info.ArgumentList.Add("--autoplay-policy=no-user-gesture-required");
         info.ArgumentList.Add("--no-first-run");
@@ -103,7 +102,7 @@ public sealed class LiveGameSessionService(LiveGameEngine engine, LiveGameServer
         // Cửa sổ bị che vẫn phải vẽ và chạy timer để LIVE Studio bắt hình liên tục.
         info.ArgumentList.Add("--disable-backgrounding-occluded-windows");
         info.ArgumentList.Add("--disable-renderer-backgrounding");
-        var process = Process.Start(info) ?? throw new InvalidOperationException("Không mở được Edge.");
+        var process = Process.Start(info) ?? throw new InvalidOperationException("Không mở được Chromium.");
         var lease = resources.TrackProcess(process);
         _ = ReleaseAsync(process, lease);
     }

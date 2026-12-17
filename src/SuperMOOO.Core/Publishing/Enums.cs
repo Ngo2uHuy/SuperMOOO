@@ -56,6 +56,8 @@ public static class ActionKinds
     public const string MediaMissing = "MediaMissing";
     /// <summary>RefId = connection id: IP ra ngoài khác quốc gia so với lần đăng thành công trước; bài dời tới khi người dùng chấp nhận quốc gia mới.</summary>
     public const string IpCountryChanged = "IpCountryChanged";
+    /// <summary>RefId = publication id: video đã đăng nhưng việc sau đăng (thumbnail, phụ đề, bình luận đầu) cần người dùng xem/làm tay.</summary>
+    public const string PublishFollowUp = "PublishFollowUp";
 }
 
 public static class PublishJobTypes
@@ -114,10 +116,16 @@ public static class SettingKeys
 
     /// <summary>Xin scope yt-analytics.readonly khi kết nối YouTube (watch time, chia sẻ); đổi cờ thì phải kết nối lại để có quyền.</summary>
     public const string YouTubeAnalyticsEnabled = "youtube_analytics_enabled";
+    /// <summary>Xin scope youtube.force-ssl khi kết nối YouTube (đăng phụ đề, bình luận đầu); đổi cờ thì phải kết nối lại.</summary>
+    public const string YouTubeForceSslEnabled = "youtube_force_ssl_enabled";
+    /// <summary>Xin scope yt-analytics-monetary.readonly khi kết nối YouTube (doanh thu, RPM theo quốc gia); đổi cờ thì phải kết nối lại.</summary>
+    public const string YouTubeMonetaryEnabled = "youtube_monetary_enabled";
     /// <summary>Xin video.list + user.info.stats khi kết nối TikTok (view/like của từng video, follower).</summary>
     public const string TikTokRequestStatsScopes = "tiktok_request_stats_scopes";
     /// <summary>Xin read_insights + instagram_manage_insights khi kết nối Meta.</summary>
     public const string MetaRequestInsightsScopes = "meta_request_insights_scopes";
+    /// <summary>Xin pages_manage_metadata khi kết nối Meta (sửa giới thiệu Page); app Meta phải được duyệt quyền này.</summary>
+    public const string MetaRequestPageInfoScope = "meta_request_page_info_scope";
     /// <summary>Số ngày giữ snapshot chi tiết; quá hạn thì gộp thành daily_aggregates.</summary>
     public const string AnalyticsRetentionDays = "analytics_snapshot_retention_days";
     /// <summary>Tự tạm dừng chiến dịch liên quan khi sức khỏe tài khoản bất thường (mặc định tắt: chỉ cảnh báo).</summary>

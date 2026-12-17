@@ -194,8 +194,13 @@ public sealed partial class MusicStudioViewModel : JobViewModelBase
     [RelayCommand] private Task PickImageAsync() => SafeAsync(async () =>
     {
         if (Selected is null) return;
-        var file = Dialogs.OpenFile("Chọn ảnh nền", "Ảnh|*.png;*.jpg;*.jpeg;*.webp;*.bmp");
-        if (file is null || !await SaveCoreAsync()) return;
+        await SetImageAsync(Dialogs.OpenFile("Chọn ảnh nền", "Ảnh|*.png;*.jpg;*.jpeg;*.webp;*.bmp"));
+    });
+
+    /// <summary>Dùng chung cho hộp chọn file và kéo-thả; phần mở rộng do nơi gọi lọc.</summary>
+    public Task SetImageAsync(string? file) => SafeAsync(async () =>
+    {
+        if (Selected is null || file is null || !await SaveCoreAsync()) return;
         Selected.ImagePath = file; Selected.ImagePrompt = ""; Selected.ImageGenerationKey = null;
         await SaveCoreAsync(); Display(Project, Selected.Id);
     });
@@ -203,8 +208,12 @@ public sealed partial class MusicStudioViewModel : JobViewModelBase
     [RelayCommand] private void PickReference()
     {
         if (!CanEdit || Selected is null) return;
-        var file = Dialogs.OpenFile("Chọn nhạc tham chiếu", AudioFilter);
-        if (file is null) return;
+        SetReference(Dialogs.OpenFile("Chọn nhạc tham chiếu", AudioFilter));
+    }
+
+    public void SetReference(string? file)
+    {
+        if (!CanEdit || Selected is null || file is null) return;
         Selected.SourceAudioPath = file; Display(ProjectWithTracks(), Selected.Id);
     }
 
@@ -250,9 +259,9 @@ public sealed partial class MusicStudioViewModel : JobViewModelBase
     [RelayCommand] private Task CheckProviderAsync() => SafeAsync(async () =>
     {
         var provider = Selected?.ProviderId;
-        if (provider is null or "import") throw new InvalidOperationException("Chọn provider tạo nhạc trong bài nhạc trước.");
+        if (provider is null or "import") throw new InvalidOperationException("Chọn nhà cung cấp tạo nhạc cho bài trước.");
         var result = await _music.CheckAsync(provider, CancellationToken.None);
-        Dialogs.Info("Kiểm tra provider", result.Message ?? "Đã kiểm tra.");
+        Dialogs.Info("Kiểm tra nhà cung cấp", result.Message ?? "Đã kiểm tra.");
     });
 
     [RelayCommand] private Task ConnectSunoAsync() => SafeAsync(async () =>

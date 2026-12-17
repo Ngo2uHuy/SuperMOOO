@@ -94,7 +94,7 @@ public static class AssWriter
         return TimeSpan.FromSeconds(Math.Max(0, v));
     }
 
-    private static string Escape(string text) =>
+    internal static string Escape(string text) =>
         text.Replace("{", "").Replace("}", "").Replace("\\", "").Replace("\r\n", "\n").Replace("\r", "\n").Trim().Replace("\n", "\\N");
 
     // \kf = tô dần theo thời lượng từng từ (centi-giây). Không có mốc từ thì chia theo số ký tự trong cue.
@@ -111,7 +111,16 @@ public static class AssWriter
         for (var i = 0; i < words.Count; i++)
         {
             var next = i + 1 < words.Count ? words[i + 1].Start : cue.End;
-            sb.Append("{\\kf").Append(Cs(Math.Max(0.01, (next - words[i].Start).TotalSeconds / speed))).Append('}')
+            sb.Append("{\\kf").Append(Cs(Math.Max(0.01, (next - words[i].Start).TotalSeconds / speed)));
+            if (style.WordPop)
+            {
+                // Phóng 115% rồi về 100% trong ~120 ms ngay lúc từ đến lượt; mốc \t tính từ đầu cue.
+                var at = (int)Math.Round(Math.Max(0, (words[i].Start - cue.Start).TotalSeconds / speed) * 1000);
+                sb.Append("\\t(").Append(at).Append(',').Append(at + 50).Append(",\\fscx115\\fscy115)")
+                    .Append("\\t(").Append(at + 50).Append(',').Append(at + 120).Append(",\\fscx100\\fscy100)");
+            }
+
+            sb.Append('}')
                 .Append(BreakLong(Escape(words[i].Text), width, style)).Append(i + 1 < words.Count ? " " : "");
         }
 
@@ -199,7 +208,7 @@ public static class AssWriter
         }
     }
 
-    private static bool IsWide(char ch) =>
+    internal static bool IsWide(char ch) =>
         ch is >= 'ᄀ' and <= 'ᇿ' or >= '⺀' and <= '꓏' or >= '가' and <= '힣' or >= '豈' and <= '﫿'
             or >= '︰' and <= '﹏' or >= '＀' and <= '｠' or >= '￠' and <= '￦';
 
@@ -209,5 +218,5 @@ public static class AssWriter
     private static bool NoLineStart(char ch) => ch is '、' or '。' or '，' or '．' or '！' or '？' or '；' or '：' or '」' or '』' or '）'
         or ',' or '.' or '!' or '?' or 'ー' or 'っ' or 'ッ' or 'ゃ' or 'ゅ' or 'ょ' or 'ャ' or 'ュ' or 'ョ';
 
-    private static string Cs(double seconds) => Math.Max(1, (int)Math.Round(seconds * 100)).ToString(CultureInfo.InvariantCulture);
+    internal static string Cs(double seconds) => Math.Max(1, (int)Math.Round(seconds * 100)).ToString(CultureInfo.InvariantCulture);
 }

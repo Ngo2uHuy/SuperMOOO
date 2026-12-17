@@ -21,10 +21,64 @@ public sealed class ProbeStep(IMediaProbe probe) : PipelineStep<ProbeOptions>
     protected override async Task<StepOutput> RunAsync(StepContext c, ProbeOptions o, CancellationToken ct)
     {
         var source = Io.Source(c);
-        if (!File.Exists(source)) throw new FileNotFoundException("Không tìm thấy file nguồn.", source);
+        var rawSource = Io.Str(c, "source");
+        var url = Io.Str(c, "sourceUrl") ?? (rawSource is not null && Auto.SourceKinds.IsUrl(rawSource) ? rawSource : null);
+        var title = Io.Str(c, "sourceTitle") ?? Io.Str(c, "title") ?? Io.Str(c, "name");
+        var linkTag = !string.IsNullOrWhiteSpace(url) ? $"Link: {url} | " : "";
+        var nameTag = !string.IsNullOrWhiteSpace(title) ? $"'{title}'" : Path.GetFileName(source);
+
+        if (!File.Exists(source)) throw new FileNotFoundException($"{linkTag}Không tìm thấy file nguồn ({nameTag}).", source);
         var info = await probe.ProbeAsync(source, ct);
-        if (o.RequireVideo && info.Video is null) throw new MediaProbeException("File nguồn phải có video hợp lệ.");
-        if (info.Duration <= TimeSpan.Zero) throw new MediaProbeException("Không xác định được thời lượng file nguồn.");
+        if (o.RequireVideo && info.Video is null)
+        {
+            var fileName = Path.GetFileName(source);
+            var fi = new FileInfo(source);
+            var ext = fi.Extension.ToLowerInvariant();
+
+            if (fi.Length == 0)
+                throw new MediaProbeException($"{linkTag}File nguồn tải về bị rỗng (0 KB): {nameTag}. Nền tảng có thể đã chặn tải hoặc kết nối bị ngắt.");
+
+            if (fi.Length < 100 * 1024)
+            {
+                try
+                {
+                    using var fs = File.OpenRead(source);
+                    var buf = new byte[Math.Min(1024, (int)fi.Length)];
+                    var read = fs.Read(buf, 0, buf.Length);
+                    var head = Encoding.UTF8.GetString(buf, 0, read).Trim();
+                    if (head.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase) ||
+                        head.StartsWith("<html", StringComparison.OrdinalIgnoreCase) ||
+                        head.Contains("<title>Access Denied", StringComparison.OrdinalIgnoreCase) ||
+                        head.Contains("Cloudflare", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new MediaProbeException($"{linkTag}File tải về là trang web HTML thay vì video ({nameTag}). Nền tảng đang chặn IP hoặc yêu cầu xác thực/cookie.");
+                    }
+                }
+                catch (MediaProbeException) { throw; }
+                catch { /* bỏ qua lỗi đọc text */ }
+            }
+
+            if (ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".gif" or ".bmp")
+                throw new MediaProbeException($"{linkTag}Nguồn là hình ảnh tĩnh ({ext}): {nameTag}. Bài đăng dạng ảnh không có luồng video để Reup.");
+
+            if (info.Audio is not null)
+            {
+                var dur = info.Duration > TimeSpan.Zero ? $"{info.Duration.TotalSeconds:F1}s" : "không rõ";
+                throw new MediaProbeException($"{linkTag}Bài {nameTag} ({fileName}) chỉ có âm thanh ({info.Audio.Codec}, {dur}), không có hình ảnh video. Đây là bài đăng dạng Album ảnh / Slideshow kèm nhạc nền trên TikTok/Instagram.");
+            }
+
+            var sizeStr = fi.Length switch
+            {
+                < 1024 => $"{fi.Length} B",
+                < 1024 * 1024 => $"{fi.Length / 1024.0:F1} KB",
+                _ => $"{fi.Length / (1024.0 * 1024.0):F1} MB"
+            };
+            throw new MediaProbeException($"{linkTag}File nguồn {nameTag} ({sizeStr}, {info.Container ?? ext}) không chứa luồng video hợp lệ để Reup.");
+        }
+
+        if (info.Duration <= TimeSpan.Zero)
+            throw new MediaProbeException($"{linkTag}Không xác định được thời lượng của {nameTag} (file tải về có thể bị lỗi hoặc chưa hoàn tất).");
+
         var (w, h) = info.Video is null ? (0, 0) : info.DisplaySize();
         return Io.Out([("duration", Io.Fmt(info.Duration.TotalSeconds)), ("hasVideo", (info.Video is not null).ToString()),
             ("hasAudio", (info.Audio is not null).ToString()), ("width", w.ToString(CultureInfo.InvariantCulture)),
@@ -93,6 +147,10 @@ public sealed class SeparateVocalsOptions
 {
     /// <summary>roformer: Mel-Band RoFormer (PyTorch, chất lượng cao); mdx: UVR MDX-Net Voc_FT (ONNX, nhanh).</summary>
     [RegularExpression("roformer|mdx", ErrorMessage = "Quality phải là roformer hoặc mdx.")] public string Quality { get; set; } = SeparationQuality.Default;
+    /// <summary>Ghi thêm track giọng (= tiếng gốc − nền) vào state "vocalsAudio" để karaoke nhận diện lời trên giọng sạch.</summary>
+    public bool KeepVocals { get; set; }
+    /// <summary>Không tách được thì báo lỗi thay vì lùi về tiếng gốc (karaoke còn lời thì vô nghĩa).</summary>
+    public bool Required { get; set; }
 }
 
 /// <summary>
@@ -110,7 +168,8 @@ public sealed class SeparateVocalsStep(FfmpegRunner ffmpeg, AudioCleanupService 
 
     protected override async Task<StepOutput> RunAsync(StepContext c, SeparateVocalsOptions o, CancellationToken ct)
     {
-        if (Io.StateOrNull(c, "hasAudio") == "False") return Io.Out([]);
+        if (Io.StateOrNull(c, "hasAudio") == "False")
+            return o.Required ? throw new InvalidOperationException("File nguồn không có âm thanh.") : Io.Out([]);
         var warnings = new List<string>();
         var models = new List<string>();
         if (o.Quality == SeparationQuality.Roformer)
@@ -119,20 +178,17 @@ public sealed class SeparateVocalsStep(FfmpegRunner ffmpeg, AudioCleanupService 
             else warnings.Add(Warn(FastFallback, "thiếu PyTorch hoặc model RoFormer, cài ở S16 → AI worker"));
         }
         if (cleanup.CanSeparateVocals) models.Add(WorkerLocation.SeparationModel(paths));
-        if (models.Count == 0) return Skip(c, warnings, "thiếu model tách giọng hoặc AI worker, cài ở S16 → Tải model");
+        if (models.Count == 0) return Skip(c, o, warnings, "thiếu model tách giọng hoặc AI worker, cài ở S16 → Tải model");
 
         var source = Io.Source(c);
         string hash;
         await using (var stream = File.OpenRead(source))
             hash = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct));
         string Cache(string model) => Path.Combine(paths.CacheDir("separation"), $"{hash}_{Path.GetFileNameWithoutExtension(model)}.wav");
-        if (File.Exists(Cache(models[0]))) return Done(c, warnings, Cache(models[0]));
+        if (File.Exists(Cache(models[0]))) return await DoneAsync(c, o, warnings, Cache(models[0]), source, null, ct);
 
         Directory.CreateDirectory(paths.CacheDir("separation"));
-        var input = Io.Work(c, "separate_in.wav");
-        var rate = AudioCleanupService.SeparationRate.ToString(CultureInfo.InvariantCulture);
-        await ffmpeg.RunAsync(new FfmpegJob(["-i", source, "-vn", "-map", "0:a:0", "-ac", "2", "-ar", rate, "-c:a", "pcm_s16le"], input,
-            Label: "Tách âm thanh"), null, ct);
+        var input = await ExtractInputAsync(c, source, ct);
         try
         {
             for (var i = 0; ; i++)
@@ -142,7 +198,7 @@ public sealed class SeparateVocalsStep(FfmpegRunner ffmpeg, AudioCleanupService 
                 {
                     // Worker ghi qua .partial rồi đổi tên nên file cache tồn tại là đã đủ.
                     if (!File.Exists(cache)) await cleanup.SeparateVocalsAsync(input, cache, models[i], resources.Plan.AiThreads, c.Progress, ct);
-                    return Done(c, warnings, cache);
+                    return await DoneAsync(c, o, warnings, cache, source, input, ct);
                 }
                 catch (AiWorkerException e) when (e.Code == Grpc.Core.StatusCode.FailedPrecondition && i + 1 < models.Count)
                 {
@@ -153,24 +209,67 @@ public sealed class SeparateVocalsStep(FfmpegRunner ffmpeg, AudioCleanupService 
         catch (AiWorkerException e) when (e.Code is Grpc.Core.StatusCode.Unavailable or Grpc.Core.StatusCode.Unimplemented
                                               or Grpc.Core.StatusCode.FailedPrecondition)
         {
-            return Skip(c, warnings, e.Message);
+            return Skip(c, o, warnings, e.Message);
         }
         finally
         {
-            try { File.Delete(input); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* file tạm, không che lỗi gốc */ }
+            DeleteTemp(input);
         }
     }
 
-    private static StepOutput Done(StepContext c, List<string> warnings, string background)
+    private async Task<StepOutput> DoneAsync(StepContext c, SeparateVocalsOptions o, List<string> warnings, string background, string source,
+        string? input, CancellationToken ct)
     {
         var values = new List<(string, string)> { ("backgroundAudio", background) };
+        if (o.KeepVocals) values.Add(("vocalsAudio", await VocalsAsync(c, background, source, input, ct)));
         if (warnings.Count > 0) values.Add(("warnings", Io.Warnings(c, warnings)));
         return Io.Out(values, background);
     }
 
-    private StepOutput Skip(StepContext c, List<string> warnings, string reason)
+    /// <summary>
+    /// Worker trả nền = tiếng gốc − giọng (cả RoFormer lẫn MDX) nên giọng = tiếng gốc − nền, trừ từng mẫu trên đúng bản WAV đưa vào tách
+    /// (cùng lệnh trích nên trùng mẫu); không phải đổi RPC của worker. Cache cạnh file nền.
+    /// </summary>
+    private async Task<string> VocalsAsync(StepContext c, string background, string source, string? input, CancellationToken ct)
     {
+        var vocals = Path.ChangeExtension(background, null) + "_vocals.wav";
+        if (File.Exists(vocals)) return vocals;
+        var own = input is null;
+        input ??= await ExtractInputAsync(c, source, ct);
+        var temp = Io.Work(c, "vocals_partial.wav");
+        try
+        {
+            await ffmpeg.RunAsync(new FfmpegJob(["-i", input, "-i", background, "-filter_complex",
+                "[0:a][1:a]amerge=inputs=2,pan=stereo|c0=c0-c2|c1=c1-c3[v]", "-map", "[v]", "-c:a", "pcm_s16le"], temp, Label: "Lấy track giọng"), null, ct);
+            File.Move(temp, vocals, overwrite: true);
+        }
+        finally
+        {
+            if (own) DeleteTemp(input);
+        }
+
+        return vocals;
+    }
+
+    private async Task<string> ExtractInputAsync(StepContext c, string source, CancellationToken ct)
+    {
+        var input = Io.Work(c, "separate_in.wav");
+        var rate = AudioCleanupService.SeparationRate.ToString(CultureInfo.InvariantCulture);
+        await ffmpeg.RunAsync(new FfmpegJob(["-i", source, "-vn", "-map", "0:a:0", "-ac", "2", "-ar", rate, "-c:a", "pcm_s16le"], input,
+            Label: "Tách âm thanh"), null, ct);
+        return input;
+    }
+
+    private static void DeleteTemp(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* file tạm, không che lỗi gốc */ }
+    }
+
+    private StepOutput Skip(StepContext c, SeparateVocalsOptions o, List<string> warnings, string reason)
+    {
+        if (o.Required)
+            throw new InvalidOperationException($"Không tách được lời khỏi nhạc ({reason}). Karaoke cần tách giọng: cài model tách giọng ở S16 → Tải model.");
         warnings.Add(Warn(Fallback, reason));
         return Io.Out([("warnings", Io.Warnings(c, warnings))]);
     }

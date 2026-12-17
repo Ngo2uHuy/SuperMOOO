@@ -469,6 +469,74 @@ public sealed class OAuthConnectService(
         return list;
     }
 
+    // --- Thông tin kênh ---
+
+    public async Task<ChannelInfoDto> GetChannelInfoAsync(GetChannelInfoRequest r, CancellationToken ct)
+    {
+        var (connection, destination, connector) = await ChannelInfoTargetAsync(r.DestinationId, ct);
+        var info = await CallChannelInfoAsync(connection, destination, "Không đọc được thông tin kênh",
+            (session, consume) => connector.GetChannelInfoAsync(session, destination.RemoteId, consume, ct), ct);
+        return new ChannelInfoDto(info.Description, info.Keywords?.ToList());
+    }
+
+    public async Task UpdateChannelInfoAsync(UpdateChannelInfoRequest r, CancellationToken ct)
+    {
+        var (connection, destination, connector) = await ChannelInfoTargetAsync(r.DestinationId, ct);
+        var info = new ChannelInfo((r.Description ?? "").Trim(),
+            r.Keywords?.Select(k => k.Trim()).Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        if (connector.ValidateChannelInfo(info) is { } error) throw Invalid(error);
+        await CallChannelInfoAsync(connection, destination, "Không cập nhật được thông tin kênh", async (session, consume) =>
+        {
+            await connector.UpdateChannelInfoAsync(session, destination.RemoteId, info, consume, ct);
+            return info;
+        }, ct);
+        // Không ghi nội dung mô tả vào audit.
+        await audit.WriteAsync("ipc", "channel.info.update", destination.Id, null, ct);
+    }
+
+    /// <summary>Chỉ đích OAuth còn trên nền tảng, connector có <see cref="IChannelInfoConnector"/> và capability đang Supported.</summary>
+    private async Task<(SocialConnection, SocialDestination, IChannelInfoConnector)> ChannelInfoTargetAsync(string destinationId, CancellationToken ct)
+    {
+        var destination = await destinations.GetAsync(destinationId, ct) ?? throw NotFound("Không tìm thấy kênh đích.");
+        if (destination.RemovedUtc is not null) throw Invalid("Kênh không còn trên nền tảng; bấm Đồng bộ kênh.");
+        if (await ConnectionModes.GetAsync(settings, destination.ConnectionId, ct) == ConnectionModes.WebSession)
+            throw Invalid("Tài khoản đang chọn phiên web; sửa thông tin kênh cần phương án 1 (OAuth).");
+        var connection = await connections.GetAsync(destination.ConnectionId, ct) ?? throw NotFound("Không tìm thấy tài khoản.");
+        if (connection.ApiStatus != ApiStatus.Connected) throw Invalid("Tài khoản chưa kết nối API hoặc cần kết nối lại.");
+        var connector = registry.Find(destination.Platform);
+        var capability = connector is null ? null
+            : DestinationCapabilities.For(connector, connection, destination).FirstOrDefault(c => c.Capability == Capability.UpdateChannelInfo);
+        if (connector is not IChannelInfoConnector channel || capability?.Status != CapabilityStatus.Supported)
+            throw Invalid(capability?.Note ?? "Nền tảng không hỗ trợ sửa thông tin kênh qua API.");
+        return (connection, destination, channel);
+    }
+
+    private async Task<T> CallChannelInfoAsync<T>(SocialConnection connection, SocialDestination destination, string failure,
+        Func<ConnectorSession, Func<int, CancellationToken, Task>, Task<T>> call, CancellationToken ct)
+    {
+        await http.EnsureRouteAsync(connection.Id, ct);
+        try
+        {
+            // Meta: Page token riêng của đích; YouTube: token của kết nối.
+            var session = new ConnectorSession(connection.Id, await http.GetForConnectionAsync(connection.Id, ct), tokens.SourceFor(connection, destination));
+            return await call(session, (units, c) => quota.ConsumeAsync(connection, units, c));
+        }
+        catch (ConnectorException e) when (e.Kind == ConnectorErrorKind.Auth)
+        {
+            await tokens.MarkNeedsReauthAsync(connection, e.Message, ct);
+            throw Invalid(e.Message);
+        }
+        catch (ConnectorException e) when (e.Kind == ConnectorErrorKind.QuotaExceeded)
+        {
+            await quota.MarkExhaustedAsync(connection, ct);
+            throw Invalid($"{failure}: {e.Message}");
+        }
+        catch (Exception e) when (e is ConnectorException or NetworkRequestBlockedException)
+        {
+            throw Invalid($"{failure}: {e.Message}");
+        }
+    }
+
     public void Dispose()
     {
         foreach (var s in _sessions.Values)

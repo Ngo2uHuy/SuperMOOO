@@ -24,7 +24,7 @@ public sealed class WatchTargetRepository(IDbConnectionFactory factory) : IWatch
 
     public async Task<long> AddAsync(WatchTarget target, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO watch_target(name, url, platform, target_type, frequency_hours, status, content_item_id, created_at)
             VALUES (@Name, @Url, @Platform, @TargetType, @FrequencyHours, @Status, @ContentItemId, @now)
@@ -35,14 +35,14 @@ public sealed class WatchTargetRepository(IDbConnectionFactory factory) : IWatch
 
     public async Task<IReadOnlyList<WatchTarget>> ListAsync(CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<Row>(new CommandDefinition($"SELECT {Columns} FROM watch_target ORDER BY id", cancellationToken: ct));
         return rows.Select(ToTarget).ToList();
     }
 
     public async Task<WatchTarget?> GetAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM watch_target WHERE id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : ToTarget(row);
@@ -50,13 +50,13 @@ public sealed class WatchTargetRepository(IDbConnectionFactory factory) : IWatch
 
     public async Task<bool> DeleteAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM watch_target WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 
     public async Task MarkCheckedAsync(long id, DateTimeOffset at, long? contentItemId = null, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE watch_target SET last_checked_at = @at, content_item_id = COALESCE(@contentItemId, content_item_id) WHERE id = @id
             """, new { id, at = at.ToUnixTimeMilliseconds(), contentItemId }, cancellationToken: ct));

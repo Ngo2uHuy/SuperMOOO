@@ -23,10 +23,28 @@ public sealed partial class ScriptRow(ScriptFile file) : ObservableObject
 
 public sealed record WaveColor(string Name, string Hex);
 
+public sealed class YouTubeCreatorUiSettings
+{
+    public string Language { get; set; } = "vi";
+    public string? VoiceId { get; set; }
+    public double Speed { get; set; } = 1.0;
+    public int Height { get; set; } = 1080;
+    public string ScriptFolder { get; set; } = "";
+    public string SlideFolder { get; set; } = "";
+    public string IntroPath { get; set; } = "";
+    public string OutroPath { get; set; } = "";
+    public string OutputFolder { get; set; } = "";
+    public bool KenBurns { get; set; } = true;
+    public bool Fade { get; set; } = true;
+    public bool Waveform { get; set; } = true;
+    public string WaveColor { get; set; } = "";
+    public SlideOrder SlideOrder { get; set; } = SlideOrder.Random;
+}
+
 /// <summary>S03 tab YouTube: kịch bản TXT/DOCX (thư mục hoặc dán), slide ảnh/clip, giọng đọc, hiệu ứng, intro/outro; mỗi kịch bản một video.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creator, ScriptLibrary scripts, SlideLibrary slides, VoiceCatalogService voices,
-    VoiceSpeed voiceSpeed, IAudioPlayer player, ShellService shell, JobTracker tracker, IDialogService dialogs) : JobViewModelBase(tracker, dialogs)
+    VoiceSpeed voiceSpeed, IAudioPlayer player, ShellService shell, ISettingsStore settings, JobTracker tracker, IDialogService dialogs) : JobViewModelBase(tracker, dialogs)
 {
     protected override string JobsOwner => JobOwner.Screen("S03");
 
@@ -72,9 +90,37 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
 
     public async Task LoadAsync()
     {
-        Language ??= Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
+        var s = settings.Get<YouTubeCreatorUiSettings>("ui.s03");
+        Language ??= Languages.FirstOrDefault(l => l.Code == s.Language) ?? Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
+        _savedVoiceId = s.VoiceId;
+        if (s.Speed is >= 0.5 and <= 2) Speed = s.Speed;
+        if (Heights.Contains(s.Height)) Height = s.Height;
+        KenBurns = s.KenBurns;
+        Fade = s.Fade;
+        Waveform = s.Waveform;
+        SelectedWaveColor = WaveColors.FirstOrDefault(c => c.Hex == s.WaveColor) ?? WaveColors[0];
+        SelectedSlideOrder = SlideOrders.FirstOrDefault(o => o.Value == s.SlideOrder) ?? SlideOrders[0];
+        if (File.Exists(s.IntroPath)) IntroPath = s.IntroPath;
+        if (File.Exists(s.OutroPath)) OutroPath = s.OutroPath;
+        if (Directory.Exists(s.OutputFolder)) OutputFolder = s.OutputFolder;
+        if (Directory.Exists(s.ScriptFolder) && ScriptFolder.Length == 0)
+        {
+            ScriptFolder = s.ScriptFolder;
+            await ScanScriptsAsync();
+        }
+
+        if (Directory.Exists(s.SlideFolder) && SlideFolder.Length == 0) await ScanSlidesAsync(s.SlideFolder);
         await ReloadVoicesAsync();
     }
+
+    private string? _savedVoiceId;
+
+    private void SaveSettings() => _ = settings.SetAsync("ui.s03", new YouTubeCreatorUiSettings
+    {
+        Language = Language?.Code ?? "vi", VoiceId = SelectedVoice?.Id, Speed = Speed, Height = Height, ScriptFolder = ScriptFolder, SlideFolder = SlideFolder,
+        IntroPath = IntroPath, OutroPath = OutroPath, OutputFolder = OutputFolder,
+        KenBurns = KenBurns, Fade = Fade, Waveform = Waveform, WaveColor = SelectedWaveColor.Hex, SlideOrder = SelectedSlideOrder.Value
+    });
 
     partial void OnLanguageChanged(LanguageChoice? value)
     {
@@ -85,7 +131,8 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
     {
         await GuardAsync(async () =>
         {
-            var keep = SelectedVoice?.Id;
+            var keep = SelectedVoice?.Id ?? _savedVoiceId;
+            _savedVoiceId = null;
             var list = await voices.ListAsync(Language?.Code);
             Voices.Clear();
             foreach (var v in list) Voices.Add(v);
@@ -94,20 +141,21 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
     }
 
     [RelayCommand]
-    private void BrowseScriptFolder()
+    private async Task BrowseScriptFolder()
     {
         if (Dialogs.PickFolder("Chọn thư mục kịch bản (.txt, .docx)") is not { } folder) return;
         ScriptFolder = folder;
-        ScanScripts();
+        await ScanScriptsAsync();
     }
 
     [RelayCommand]
-    private void ScanScripts()
+    private async Task ScanScriptsAsync()
     {
         if (string.IsNullOrWhiteSpace(ScriptFolder)) { Dialogs.Error("Chọn thư mục kịch bản trước."); return; }
         try
         {
-            var found = scripts.Scan(ScriptFolder);
+            var folder = ScriptFolder;
+            var found = await Task.Run(() => scripts.Scan(folder));
             Scripts.Clear();
             foreach (var f in found) Scripts.Add(new ScriptRow(f));
             Status = found.Count == 0 ? "Thư mục không có file .txt/.docx nào." : $"Tìm thấy {found.Count} kịch bản.";
@@ -140,14 +188,20 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
     }
 
     [RelayCommand]
-    private void BrowseSlideFolder()
+    private async Task BrowseSlideFolder()
     {
         if (Dialogs.PickFolder("Chọn thư mục ảnh/clip nền") is not { } folder) return;
+        await ScanSlidesAsync(folder);
+    }
+
+    private async Task ScanSlidesAsync(string folder)
+    {
         SlideFolder = folder;
         try
         {
+            var found = await Task.Run(() => slides.Scan(folder));
             Slides.Clear();
-            foreach (var s in slides.Scan(folder)) Slides.Add(s);
+            foreach (var s in found) Slides.Add(s);
             Status = Slides.Count == 0 ? "Thư mục không có ảnh/clip nào." : $"Tìm thấy {Slides.Count} slide.";
         }
         catch (IOException ex) { Dialogs.Error(ex.Message); }
@@ -163,11 +217,14 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
     private void ClearSlides() => Slides.Clear();
 
     /// <summary>Kéo-thả vào danh sách slide: file ảnh/clip hoặc thư mục.</summary>
-    public void AddSlides(IEnumerable<string> paths)
+    public async Task AddSlides(IEnumerable<string> paths)
     {
-        foreach (var path in paths)
-            foreach (var f in Directory.Exists(path) ? slides.Scan(path) : [path])
-                if (SlideLibrary.Extensions.Contains(Path.GetExtension(f)) && !Slides.Contains(f)) Slides.Add(f);
+        var list = paths.ToList();
+        var found = await Task.Run(() => list.SelectMany(path => Directory.Exists(path) ? slides.Scan(path) : [path])
+            .Where(f => SlideLibrary.Extensions.Contains(Path.GetExtension(f))).ToList());
+        var have = Slides.ToHashSet();
+        foreach (var f in found)
+            if (have.Add(f)) Slides.Add(f);
     }
 
     [RelayCommand]
@@ -209,6 +266,7 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
         if (picked.Count == 0) { Dialogs.Error("Chọn kịch bản từ thư mục hoặc dán nội dung kịch bản."); return; }
         if (SelectedVoice is null) { Dialogs.Error("Chưa chọn giọng đọc."); return; }
         var options = Options();
+        SaveSettings();
 
         if (picked.Count == 1)
         {

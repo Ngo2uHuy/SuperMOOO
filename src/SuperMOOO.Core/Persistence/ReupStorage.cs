@@ -31,7 +31,7 @@ public interface IReupStore
     /// <summary>false nếu (rule, source_key) đã có.</summary>
     Task<bool> InsertItemAsync(ReupItemRecord item, CancellationToken ct = default);
     Task<ReupItemRecord?> GetItemAsync(string id, CancellationToken ct = default);
-    Task<IReadOnlyList<ReupItemRecord>> ListItemsAsync(string? ruleId, string? status = null, int limit = 200, int offset = 0, CancellationToken ct = default);
+    Task<IReadOnlyList<ReupItemRecord>> ListItemsAsync(string? ruleId, string? status = null, int limit = 1000, int offset = 0, CancellationToken ct = default);
     Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>>> CountByStatusAsync(CancellationToken ct = default);
     /// <summary>Nhận 1 item `pending` đến hạn của rule đang bật (atomic) → processing; thứ tự theo `newestFirst` của rule.</summary>
     Task<ReupItemRecord?> ClaimPendingAsync(DateTimeOffset now, CancellationToken ct = default);

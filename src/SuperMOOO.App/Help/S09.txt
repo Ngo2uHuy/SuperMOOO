@@ -1,30 +1,35 @@
-Tải video
+Tải & quét video
 
 Dùng để:
-Tải video từ liên kết, kết quả tìm kiếm, danh sách tập hoặc file Excel/CSV và quản lý kho file đã tải.
+Lấy danh sách video từ liên kết, playlist, kênh, từ khoá, hashtag hoặc bảng xu hướng vào một bảng chung; chọn mục rồi tải, xuất Excel, lưu vào Thư viện hoặc lấy bình luận. Kho file đã tải nằm ở thẻ thứ hai.
 
 Các bước:
-1. Chọn thẻ nền tảng (Trung Quốc / Quốc tế) để xem gợi ý định dạng link. Dán liên kết vào ô "Liên kết video" (mỗi dòng một liên kết, hoặc bấm "Dán"), hoặc bấm "Nhập Excel / CSV…".
-2. Nếu cần, chọn "Từ ngày", "Đến ngày" và "Sắp xếp" (Mới nhất, Cũ nhất, Phổ biến nhất). Sau khi đổi bộ lọc của danh sách đang xem, bấm "Áp dụng bộ lọc" để lấy lại thông tin và xem kết quả. Chọn "Định dạng" và, nếu cần, "Chọn thư mục tải…".
-3. Bấm "Tải xuống". Mỗi liên kết là một tác vụ, theo dõi ở khung "Tác vụ của màn này".
-4. File xong nằm trong "Kho file đã tải". Tích checkbox từng file hoặc bấm "Chọn tất cả" / "Bỏ chọn"; dùng nút sao chép đường dẫn hoặc xoá trên thanh công cụ để thao tác các file đã tích. Khi chưa tích checkbox, thao tác áp dụng cho dòng đang chọn.
-5. Chuột phải vào một file để "Xem video / Mở file", "Sao chép đường dẫn" hoặc "Xoá file". Menu luôn áp dụng riêng cho file được bấm chuột phải; video mở bằng trình phát mặc định, file khác mở bằng ứng dụng tương ứng.
+1. Dán liên kết video, playlist, kênh (mỗi dòng một mục) hoặc gõ từ khoá / #hashtag vào ô nhập; có thể bấm "Dán" hoặc "Nhập Excel / CSV…". Nền tảng và Loại để "Tự động" là đủ; chỉ chọn khi cần ép nền tảng hoặc loại (Video / playlist, Kênh / hồ sơ, Tìm kiếm, Hashtag, Xu hướng / khám phá).
+2. Nếu cần, mở "Bộ lọc & số lượng": Từ ngày, Đến ngày, Sắp xếp, Số mục tối đa (mặc định 50), Loại nội dung YouTube, Số bình luận tối đa.
+3. Bấm "Lấy danh sách" (hoặc Enter trong ô nhập). Kết quả mọi nguồn về bảng ở thẻ "Kết quả"; bấm "Huỷ" để dừng, giữ các mục đã lấy.
+4. Tick các dòng cần dùng (hoặc "Chọn tất cả"), rồi bấm "Tải mục đã chọn" (mỗi mục một tác vụ, theo dõi ở khung Tác vụ phía dưới), "Xuất Excel" hoặc "Lấy bình luận". Menu "⋯" cạnh đó chứa: Không watermark, Chọn / Mở thư mục tải, Lưu vào thư viện, Xuất bình luận.
+5. File tải xong nằm ở thẻ "Kho file đã tải": tick để xoá/sao chép đường dẫn nhiều file, chuột phải để mở, sao chép đường dẫn hoặc xoá từng file.
 
 Mẹo:
-- Chuột phải vào một dòng trong "Tác vụ của màn này" để sao chép tên / liên kết, thông báo / lỗi đầy đủ hoặc toàn bộ thông tin tác vụ.
-- "Xem thông tin" đọc tiêu đề, thời lượng, định dạng của liên kết đầu tiên mà không tải. Nếu liên kết là playlist/series/danh sách tập, app liệt kê các mục: tích chọn từng mục (hoặc "Chọn tất cả") rồi "Tải mục đã chọn" (mỗi mục một tác vụ).
-- Bộ lọc áp dụng cho mục đã lấy: tối đa 200 mục đầu của danh sách và 20 kết quả tìm kiếm đầu. Video thiếu ngày đăng không khớp khoảng ngày; mục thiếu lượt xem được xếp cuối khi chọn "Phổ biến nhất". "Tải xuống" với bộ lọc cũng chọn các mục khớp trước khi đưa vào hàng đợi.
-- Thẻ nền tảng gợi ý định dạng link; app chọn bộ tải theo link. Ô "Tìm theo từ khoá" chỉ hiện với YouTube và Bilibili (20 kết quả đầu, có thumbnail); chọn kết quả rồi "Tải mục đã chọn".
+- Phím tắt: Enter trong ô nhập = Lấy danh sách, Shift+Enter = xuống dòng. Ô "Số mục tối đa" và "Số bình luận tối đa": Enter = Lấy danh sách. Ô lọc nhanh: lọc ngay khi gõ, Esc xoá lọc. Trên bảng kết quả: Space tick / bỏ tick các dòng đang chọn, Enter mở liên kết dòng đang chọn. Ở Kho file: Delete xoá file đã chọn (có xác nhận).
+- Chế độ Tự động: liên kết kênh/hồ sơ được quét, playlist/series/danh sách tập được liệt kê, video đơn hiện ngay rồi tự điền tiêu đề, thời lượng, ảnh; chữ thường là tìm kiếm (mặc định trên YouTube), bắt đầu bằng # là hashtag (mặc định trên TikTok). Chọn nền tảng khác để đổi.
+- Lỗi từng dòng được gom và báo một lần ở cuối, không dừng cả lượt. "Giữ kết quả cũ" thêm vào bảng hiện có thay vì thay mới; liên kết trùng chỉ giữ một.
+- Bộ lọc ngày (tính cả hai ngày, mục thiếu ngày đăng bị loại) và Sắp xếp (Mặc định, Mới nhất, Cũ nhất, Phổ biến theo lượt xem) áp dụng cho mọi nguồn trong số mục lấy được theo "Số mục tối đa", không bảo đảm bao phủ toàn bộ kênh; mục thiếu chỉ số xếp cuối.
+- Xu hướng / khám phá: chọn nền tảng, có thể chọn "Chuyên mục" (có ô tìm, gõ không dấu cũng được; có cho TikTok, Douyin, Bilibili, Xiaohongshu) và để trống ô nhập. YouTube không có bảng xu hướng chung: nhập từ khoá.
+- "Xuất Excel" xuất các dòng đã chọn, chưa chọn thì xuất toàn bộ dòng đang hiển thị. "Lưu vào thư viện" ghi các dòng đã chọn vào Thư viện (S12).
+- "Lấy bình luận" chạy lần lượt các dòng đã chọn, tự chấm cảm xúc và tách khách tiềm năng (SĐT, email, hỏi mua); chiến dịch lưu ở S12 > Chiến dịch, "Xuất bình luận" ghi Excel bình luận vừa lấy.
+- Cột bảng bấm tiêu đề để sắp xếp; chuột phải một dòng: Mở liên kết, Sao chép liên kết, Tải dòng này, Lấy bình luận. Chuột phải vào dòng trong "Tác vụ của màn này" để sao chép tên / liên kết hoặc thông tin lỗi.
+- Định dạng tải: Best, 4K, 1080p, 720p, 480p, chỉ âm thanh (MP3 320k), video không tiếng. "Không watermark" bỏ nguồn được đánh dấu có watermark (TikTok chất lượng Best có thêm nguồn sạch dự phòng), không xoá logo đã gắn vào hình. Tối đa 3 tải chạy song song.
 - Excel/CSV đọc .xlsx/.csv/.txt (không hỗ trợ .xls: lưu lại thành .xlsx). "Lưu Excel mẫu…" tạo file mẫu.
-- Định dạng: Best, 4K, 1080p, 720p, 480p, chỉ âm thanh (MP3 320k), video không tiếng.
-- "Không watermark (khi nguồn hỗ trợ)" áp dụng cho mọi nền tảng: bỏ định dạng được nguồn đánh dấu có watermark, giữ lựa chọn chất lượng. TikTok ở chất lượng Best có thêm nguồn sạch dự phòng. Không xoá logo đã gắn vào hình; nguồn không cung cấp thông tin watermark vẫn có thể chứa logo. Chỉ âm thanh không cần bộ lọc này.
-- Tối đa 3 tải chạy song song.
+- YouTube dùng Data API khi đã lưu key/token và còn hạn mức, nếu không tự chuyển sang yt-dlp. Quét kênh/tìm kiếm/khám phá cũng được ghi vào dữ liệu của app.
 
 Lưu ý / lỗi thường gặp:
-- Nội dung cần đăng nhập: nhập cookie ở Cài đặt > Nền tảng. Proxy/VPN lấy từ Cài đặt > Mạng.
-- "Xoá file đã chọn khỏi ổ đĩa" chỉ xoá được trong thư mục tải hoặc thư mục xuất.
-- Xoá một hoặc nhiều file đều cần xác nhận và không thể hoàn tác. File xoá lỗi vẫn nằm trong danh sách để thử lại. Sao chép nhiều đường dẫn sẽ đặt mỗi đường dẫn trên một dòng.
-- Hongguo: dán link hongguoduanju.com/detail?series_id=… hoặc /player/…; Xem thông tin tìm tập có video công khai (kiểm tra tối đa 20 liên kết tập). Tập chỉ mở trong ứng dụng chưa hỗ trợ.
-- ReelShort: dán link /movie/… rồi Xem thông tin và Tải mục đã chọn, hoặc tải trực tiếp link /episodes/… công khai. Không tải tập khóa/trả phí.
-- Plex: chọn thẻ Plex, nhập địa chỉ gốc Plex Media Server rồi Lưu server Plex. Nhập token ở Cài đặt > Nền tảng > Plex. Dán link chi tiết Plex Web hoặc địa chỉ server/library/metadata/ID; tải phim/tập một file trong thư viện cá nhân có quyền truy cập. Với thư mục/mùa phim, mở liên kết của thư mục đó để liệt kê tiếp. Không hỗ trợ phim của dịch vụ plex.tv.
+- Nội dung cần đăng nhập: nhập cookie ở Cài đặt > Nền tảng. Proxy/VPN lấy từ Cài đặt > Mạng. Dòng gợi ý dưới ô nhập cho biết nền tảng đang nhận và có cần cookie không.
+- Nền tảng chưa hỗ trợ loại đang chọn (vd. Kuaishou quét kênh, TikTok tìm kiếm) sẽ có cảnh báo đỏ và nút Lấy danh sách bị khoá.
+- Weibo, Instagram hồ sơ, Xiaohongshu (khám phá, chuyên mục, hồ sơ) cần cookie đăng nhập. Bilibili bình luận khi chưa lưu cookie/SESSDATA chỉ lấy được vài bình luận đầu.
+- TikTok khám phá/hashtag lấy qua nguồn tikwm: "Tất cả" là feed đề xuất theo vùng của máy; tikwm thỉnh thoảng lỗi tạm, chạy lại sau ít phút.
+- Douyin chỉ có bảng nổi bật (chuyên mục/tìm kiếm = lọc trong bảng nổi bật); tìm kiếm toàn Douyin chưa hỗ trợ. Facebook chỉ đọc được liên kết video/reel cụ thể, không đọc trang.
+- Hongguo: dán link hongguoduanju.com/detail?series_id=… hoặc /player/…; kiểm tra tối đa 20 liên kết tập, tập chỉ mở trong ứng dụng chưa hỗ trợ. ReelShort: dán link /movie/… để liệt kê tập, hoặc link /episodes/… công khai; không tải tập khóa/trả phí.
+- Plex: nhập địa chỉ gốc Plex Media Server rồi "Lưu server Plex" (hiện khi nhận link/nền tảng Plex), token ở Cài đặt > Nền tảng > Plex. Dán link chi tiết Plex Web hoặc địa chỉ server/library/metadata/ID; không hỗ trợ phim của dịch vụ plex.tv.
 - Kuaishou: yt-dlp có thể chưa hỗ trợ đủ; Mango TV chỉ tải được nội dung xem miễn phí. App không vượt đăng nhập, trả phí hay DRM.
+- Xoá file chỉ làm được trong thư mục tải hoặc thư mục xuất, cần xác nhận và không thể hoàn tác; file xoá lỗi vẫn nằm trong danh sách để thử lại.

@@ -51,32 +51,43 @@ public sealed partial class CampaignsViewModel(CommentCampaignService campaigns,
     [ObservableProperty]
     public partial string? Status { get; set; }
 
+    private int _commentsVersion;
+
     partial void OnSelectedChanged(CampaignRow? value) => _ = LoadCommentsAsync();
 
     partial void OnLeadsOnlyChanged(bool value) => _ = LoadCommentsAsync();
 
     public async Task LoadAsync()
     {
-        Campaigns.Clear();
-        foreach (var c in await campaigns.ListAsync()) Campaigns.Add(new CampaignRow(c));
+        var rows = (await campaigns.ListAsync()).Select(c => new CampaignRow(c)).ToList();
+        Campaigns.Sync(rows, r => r.Id.ToString(), r => (r.Title, r.Platform, r.Comments, r.Sentiment, r.Leads, r.Created));
     }
 
-    [RelayCommand]
-    private async Task CrawlAsync()
+    [RelayCommand(IncludeCancelCommand = true)]
+    private async Task CrawlAsync(CancellationToken ct)
     {
         IsBusy = true;
         Status = "Đang quét bình luận…";
         dialogs.Info("Đã bắt đầu", "Đang quét bình luận của chiến dịch.");
         try
         {
-            var result = await campaigns.CrawlAsync(NewUrl, MaxComments);
+            var progress = new Progress<ProgressInfo>(p =>
+            {
+                if (!string.IsNullOrEmpty(p.Message)) Status = p.Message;
+            });
+            var result = await campaigns.CrawlAsync(NewUrl, MaxComments, progress, ct);
             Status = $"Đã lưu chiến dịch: {result.Comments.Count} bình luận, {result.LeadCount} lead.";
             await LoadAsync();
             Selected = Campaigns.FirstOrDefault(c => c.Id == result.CampaignId);
         }
+        catch (OperationCanceledException)
+        {
+            Status = "Đã huỷ quét bình luận.";
+        }
         catch (Exception ex) when (ex is ProviderException or ArgumentException or InvalidOperationException)
         {
             Status = $"Lỗi: {ex.Message}";
+            dialogs.Error(ex.Message);
         }
         finally
         {
@@ -86,9 +97,18 @@ public sealed partial class CampaignsViewModel(CommentCampaignService campaigns,
 
     public async Task LoadCommentsAsync()
     {
+        var version = ++_commentsVersion;
+        if (Selected is not { } row)
+        {
+            Comments.Clear();
+            return;
+        }
+
+        // Tải xong mới thay để chọn nhanh giữa các chiến dịch không trộn bình luận hai bên.
+        var loaded = await campaigns.GetCommentsAsync(row.Id, LeadsOnly);
+        if (version != _commentsVersion) return;
         Comments.Clear();
-        if (Selected is not { } row) return;
-        foreach (var c in await campaigns.GetCommentsAsync(row.Id, LeadsOnly)) Comments.Add(new CampaignCommentRow(c));
+        foreach (var c in loaded) Comments.Add(new CampaignCommentRow(c));
     }
 
     [RelayCommand]

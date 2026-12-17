@@ -79,6 +79,17 @@ public sealed partial class RuleEditor : ObservableObject
     public partial AspectFilter Aspect { get; set; }
 }
 
+public sealed record GoldenHourPreset(string Label, string TimeZoneId, string[] Times)
+{
+    public static IReadOnlyList<GoldenHourPreset> All { get; } =
+    [
+        new("Mỹ (Eastern)", "America/New_York", ["18:00", "20:00", "22:00"]),
+        new("Hàn Quốc", "Asia/Seoul", ["19:00", "21:00", "23:00"]),
+        new("Đức", "Europe/Berlin", ["17:00", "19:00", "21:00"]),
+        new("Việt Nam", "Asia/Ho_Chi_Minh", ["20:00", "21:30", "23:00"])
+    ];
+}
+
 public sealed record SlotRow(CampaignSlot Slot, string DestinationText)
 {
     public string Text => $"{CampaignsText.Day(Slot.Day)} {CampaignsText.Hm(Slot.Time)}";
@@ -121,6 +132,8 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
 {
     private List<DestinationDto> _destinations = [];
     private bool _loading;
+    private int _editorVersion;
+    private string? _editorSnapshot;
 
     public ObservableCollection<CampaignRow> Campaigns { get; } = [];
     public ObservableCollection<RuleEditor> Rules { get; } = [];
@@ -145,7 +158,7 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
 
     public IReadOnlyList<Option<LateMode>> LateOptions { get; } =
     [
-        new(LateMode.Skip, "Bỏ bài trễ"), new(LateMode.Shift, "Dời sang slot kế tiếp"), new(LateMode.CatchUp, "Đăng bù (có trần)")
+        new(LateMode.Skip, "Bỏ bài trễ"), new(LateMode.Shift, "Dời sang khung giờ kế tiếp"), new(LateMode.CatchUp, "Đăng bù (có trần)")
     ];
 
     public IReadOnlyList<Option<AspectFilter>> AspectOptions { get; } =
@@ -165,6 +178,11 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
 
     public IReadOnlyList<string> TimeZoneOptions { get; } =
         ["Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Tokyo", "Asia/Seoul", "Europe/London", "America/New_York", "America/Los_Angeles", "UTC"];
+
+    public IReadOnlyList<GoldenHourPreset> GoldenHourPresets { get; } = GoldenHourPreset.All;
+
+    [ObservableProperty]
+    public partial GoldenHourPreset? SelectedGoldenHour { get; set; }
 
     [ObservableProperty]
     public partial CampaignRow? Selected { get; set; }
@@ -294,7 +312,27 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
 
     partial void OnSelectedChanged(CampaignRow? value)
     {
-        if (!_loading) _ = LoadEditorAsync(value);
+        if (!_loading) _ = SwitchEditorAsync(value);
+    }
+
+    /// <summary>Ảnh chụp trạng thái editor (không gồm mốc thời gian) để biết có thay đổi chưa lưu; null nếu editor đang không hợp lệ (coi là đã đổi).</summary>
+    private string? EditorSnapshot()
+    {
+        try { return System.Text.Json.JsonSerializer.Serialize(BuildPlan(DateTimeOffset.MinValue)); }
+        catch (PublishingException) { return null; }
+    }
+
+    private async Task SwitchEditorAsync(CampaignRow? value)
+    {
+        if (HasEditor && value?.Id != EditId && EditorSnapshot() != _editorSnapshot
+            && !await dialogs.ConfirmAsync("Thay đổi chưa lưu", "Chiến dịch đang sửa có thay đổi chưa lưu. Bỏ thay đổi và chuyển sang chiến dịch khác?", "Bỏ thay đổi"))
+        {
+            _loading = true;
+            Selected = Campaigns.FirstOrDefault(r => r.Id == EditId);
+            _loading = false;
+            return;
+        }
+        await LoadEditorAsync(value);
     }
 
     public async Task LoadAsync()
@@ -341,6 +379,7 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
     [RelayCommand]
     private void New()
     {
+        _editorVersion++;
         _loading = true;
         Selected = null;
         _loading = false;
@@ -369,6 +408,7 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
         PreviewNotes.Clear();
         Suggestions.Clear();
         HasEditor = true;
+        _editorSnapshot = EditorSnapshot();
     }
 
     private string? _platformSettings;
@@ -380,9 +420,11 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
             if (!_loading) HasEditor = false;
             return;
         }
+        var version = ++_editorVersion;
         await Guard(async () =>
         {
             var plan = await service.GetAsync(row.Id, default);
+            if (version != _editorVersion) return;
             var c = plan.Campaign;
             EditId = c.Id;
             Name = c.Name;
@@ -411,7 +453,10 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
             PreviewNotes.Clear();
             Suggestions.Clear();
             HasEditor = true;
-            ApplyProduction(await production.GetAsync(c.Id, default));
+            _editorSnapshot = EditorSnapshot();
+            var view = await production.GetAsync(c.Id, default);
+            if (version != _editorVersion) return;
+            ApplyProduction(view);
             await RefreshRequestsAsync();
             await RefreshApprovalsAsync();
         });
@@ -452,9 +497,9 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
 
     // --- Lưu / trạng thái ---
 
-    private CampaignPlan BuildPlan()
+    private CampaignPlan BuildPlan(DateTimeOffset? at = null)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = at ?? DateTimeOffset.UtcNow;
         var campaign = new Campaign
         {
             Id = EditId, Name = Name, TimeZoneId = TimeZoneId, Weight = Weight,
@@ -503,6 +548,7 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
         {
             var plan = await service.SaveAsync(BuildPlan(), default);
             await ReloadListAsync(plan.Campaign.Id);
+            _editorSnapshot = EditorSnapshot();
             dialogs.Info("Chiến dịch", "Đã lưu. Chiến dịch mới ở trạng thái tạm dừng: bấm Bật khi sẵn sàng.");
         });
     }
@@ -582,10 +628,20 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
     {
         if (!TryTime(NewSlotTime.Trim(), out var time))
         {
-            dialogs.Error("Giờ slot phải dạng HH:mm (vd 20:00).");
+            dialogs.Error("Giờ đăng phải dạng HH:mm (vd 20:00).");
             return;
         }
         AddSlotCore(new CampaignSlot(NewSlotDay, time, NewSlotDestinationId.Length == 0 ? null : NewSlotDestinationId));
+    }
+
+    [RelayCommand]
+    private void ApplyGoldenHour()
+    {
+        if (SelectedGoldenHour is not { } preset) return;
+        TimeZoneId = preset.TimeZoneId;
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+            foreach (var t in preset.Times) AddSlotCore(new CampaignSlot(day, TimeOnly.Parse(t, System.Globalization.CultureInfo.InvariantCulture)));
+        dialogs.Info("Giờ vàng", $"Đã áp dụng {preset.Label}: múi giờ {preset.TimeZoneId}, khung giờ {string.Join(", ", preset.Times)} mỗi ngày. Bấm \"Lưu chiến dịch\" để giữ.");
     }
 
     private void AddSlotCore(CampaignSlot slot)
@@ -663,7 +719,7 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
                     CampaignsText.Outcome(e.Outcome), string.Join(" ", e.Warnings.Select(w => w.Message))));
             PreviewNotes.Clear();
             foreach (var n in result.Notes) PreviewNotes.Add(n);
-            if (PreviewRows.Count == 0 && PreviewNotes.Count == 0) PreviewNotes.Add("Không có bài nào trong 7 ngày tới (thiếu slot, kênh hoặc nội dung khớp).");
+            if (PreviewRows.Count == 0 && PreviewNotes.Count == 0) PreviewNotes.Add("Không có bài nào trong 7 ngày tới (thiếu khung giờ, kênh hoặc nội dung khớp).");
         });
     }
 

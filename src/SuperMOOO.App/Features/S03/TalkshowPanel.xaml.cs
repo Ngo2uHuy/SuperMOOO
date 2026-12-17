@@ -24,15 +24,14 @@ public partial class TalkshowPanel : UserControl
         viewModel.PropertyChanged += OnChanged;
     }
 
-    private void OnChanged(object? sender, PropertyChangedEventArgs e)
+    private int _frameSeq;
+
+    private async void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(TalkshowViewModel.PreviewFramePath) || ((TalkshowViewModel)DataContext).PreviewFramePath is not { } path || !File.Exists(path)) return;
-        // OnLoad để không giữ khoá file khung hình.
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.UriSource = new Uri(path);
-        image.EndInit();
+        if (e.PropertyName != nameof(TalkshowViewModel.PreviewFramePath) || ((TalkshowViewModel)DataContext).PreviewFramePath is not { } path) return;
+        var seq = ++_frameSeq;
+        var image = await FrameImageLoader.LoadAsync(path, 1280);
+        if (image is null || seq != _frameSeq) return;
         Frame.Source = image;
         FrameEmpty.Visibility = Visibility.Collapsed;
     }

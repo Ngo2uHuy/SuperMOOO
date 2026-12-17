@@ -1,0 +1,47 @@
+Phân tích viral
+
+Dùng để:
+Xem video, hashtag, nhạc và chủ đề viral theo Hôm nay / Tuần / Tháng; xem xu hướng, phân tích từ khoá, bảng xếp hạng nhạc và gửi báo cáo định kỳ qua Telegram.
+
+Các bước (tab "Tổng quan"):
+1. Chọn kỳ (Hôm nay, Tuần, Tháng), khu vực và các nền tảng; nền tảng bị khoá là nguồn không có dữ liệu cho kỳ đó (rê chuột để xem lý do).
+2. Bấm "Phân tích" để xem top video viral, top hashtag, chủ đề viral và top nhạc. Bấm đúp một dòng để mở trên trình duyệt.
+3. "Chủ đề viral" đếm từ khoá/hashtag trong tiêu đề và hashtag của các video viral (bỏ từ chức năng tiếng Việt/Anh, gộp chữ hoa/thường và dấu #), xếp theo số video rồi tổng lượt xem. Không dùng AI.
+
+Các bước (tab "Báo cáo Telegram"):
+1. Nhập Chat ID và Bot Token (dùng chung với Reup tự động S08); token đã lưu không hiện lại, để trống là giữ nguyên.
+2. Bật Hằng ngày (top hôm nay), Thứ Hai (top tuần), Ngày 1 (top tháng); đặt giờ gửi (giờ máy), khu vực, nền tảng, Top N.
+3. Bấm "Lưu". Bấm "Gửi thử ngay" để gửi một báo cáo theo kỳ đã chọn.
+
+Các bước (tab "Xu hướng"):
+1. Chọn chế độ (Video trending, Top hashtag, Video theo hashtag, Kênh hot), nền tảng, khu vực, chủ đề, số lượng rồi bấm "Lấy dữ liệu".
+2. Chọn kỳ: "Đang thịnh hành" (bảng hiện tại của nguồn, mặc định), Hôm nay/Tuần/Tháng hoặc Tuỳ chọn (Từ–Đến). YouTube Video trending/Top hashtag/Kênh hot theo kỳ dùng tìm kiếm theo lượt xem (~101 đơn vị hạn mức, tối đa 50 video); TikTok: video chỉ Tuần, hashtag Tuần/Tháng; chế độ và nền tảng khác chỉ có "Đang thịnh hành". File xuất có cột Kỳ.
+3. Ở "Top hashtag", bấm đúp một hashtag (hoặc "Xem video của hashtag") để xem video của hashtag đó.
+4. Trên kết quả: tích video rồi "Chép link tải" và dán ở màn Tải video; "Theo dõi" thêm kênh/hashtag đang chọn vào danh sách theo dõi (S11); "Xuất Excel/CSV"; nút mở để xem trên trình duyệt.
+
+Mẹo:
+- Nguồn theo kỳ: YouTube có cả 3 kỳ (video đăng trong 24 giờ/7/30 ngày qua, xếp theo lượt xem; hashtag đếm từ chính các video đó). TikTok Creative Center: video chỉ có Tuần; hashtag có Tuần và Tháng; không có Hôm nay. Douyin (bảng nổi bật) và Bilibili (bảng xếp hạng, từ khoá hot) chỉ có Hôm nay và chỉ dữ liệu Trung Quốc.
+- Kỳ "Tuỳ chọn": chọn Từ ngày – Đến ngày (tính cả ngày cuối, theo giờ máy, Đến ngày không sau hôm nay). Chỉ YouTube hỗ trợ (video đăng trong khoảng đó, xếp theo lượt xem; hashtag và chủ đề đếm từ chính các video này). TikTok, Douyin, Bilibili, top tìm kiếm và bảng nhạc chỉ có kỳ cố định nên bị khoá.
+- Top tìm kiếm lấy RSS tìm kiếm thịnh hành của Google Trends: tìm kiếm Google nói chung (không riêng YouTube) trong 24 giờ qua theo khu vực, nên chỉ có ở kỳ Hôm nay và báo cáo hằng ngày. Cột lượng (vd 200+) là mức ước lượng do nguồn công bố.
+- Top nhạc lấy Apple Music Most Played: bảng hiện tại do nguồn quy định, không theo kỳ, chỉ có thứ hạng. Nhạc viral TikTok chưa tích hợp.
+- Nền tảng, khu vực, kỳ bạn chọn ở từng tab (Tổng quan, Xu hướng, Phân tích từ khoá, Bảng xếp hạng nhạc) được nhớ cho lần mở sau.
+- Kết quả mỗi nguồn giữ 30 phút; nút làm mới cạnh "Phân tích" bỏ qua bộ nhớ đệm.
+- Báo cáo Telegram chỉ gửi khi app đang mở; mỗi kỳ một lần. Mở app sau giờ hẹn mà kỳ chưa gửi thì app gửi bù một lần trong vòng 5 phút. Lỗi gửi được ghi log và thử lại sau 30 phút.
+- Tin dài hơn giới hạn Telegram (4096 ký tự) được tách thành nhiều tin.
+- Tab "Phân tích từ khoá": chọn nền tảng, khu vực, 24 giờ/7 ngày/30 ngày/90 ngày/12 tháng, danh mục và từ khoá rồi bấm "Phân tích". Chuyển "Phổ biến nhất" / "Tăng nhanh", xem truy vấn hoặc xuất CSV/Excel.
+- Hiện đọc truy vấn liên quan YouTube từ Google Trends. Điểm 0–100 là mức quan tâm tương đối, không phải lượt tìm kiếm; tăng trưởng chỉ hiện khi nguồn trả, dấu — là chưa có dữ liệu. "Đột phá" là nhãn của nguồn, không quy đổi thành phần trăm.
+- Nền tảng chưa có nguồn tích hợp sẽ ghi rõ và không cho lấy số liệu thay thế. "Mở nguồn" mở trang tham khảo tương ứng; TikTok Keyword Insights là từ khoá quảng cáo, không phải tìm kiếm tự nhiên.
+- Google Trends giới hạn truy cập (429/403) thì thử lại sau hoặc mở nguồn; không tự thử liên tục. Kết quả được giữ 30 phút; "Làm mới" bỏ qua bộ nhớ đệm.
+- Chế độ hoặc bộ lọc không áp dụng cho nền tảng đang chọn sẽ bị khoá; rê chuột để xem lý do và nguồn dữ liệu.
+- Xem/giờ = lượt xem chia số giờ từ lúc đăng; Tương tác = (thích + bình luận) / lượt xem (TikTok lấy tỉ lệ do Creative Center tính).
+
+Lưu ý / lỗi thường gặp:
+- YouTube ở Tổng quan dùng tìm kiếm (search.list) nên mỗi lần lấy tốn khoảng 101 đơn vị hạn mức (10.000 đơn vị/ngày); khu vực chỉ lọc video xem được ở đó. Cần YouTube Data API key ở Cài đặt > Nền tảng.
+- YouTube "Video trending", "Top hashtag", "Kênh hot" cần YouTube Data API key; "Video theo hashtag" chạy được không cần key nhưng thiếu thích/bình luận/ngày đăng.
+- TikTok Creative Center chỉ cho khách xem 3 hashtag và 4 video; phần còn lại ở tab Xu hướng lấy từ feed đề xuất tikwm theo khu vực (không phải bảng xếp hạng chính thức, không dùng cho Tổng quan). Lưu cookie TikTok để thử lấy thêm.
+- Douyin chỉ có bảng nổi bật; Bilibili chỉ có dữ liệu Trung Quốc nên không chọn khu vực.
+- Instagram chỉ có "Video theo hashtag" qua Graph API: cần token Meta của Trang đã liên kết tài khoản Instagram doanh nghiệp, tối đa 30 hashtag mỗi 7 ngày.
+- Facebook không có dữ liệu xu hướng công khai; dùng màn Theo dõi & lắng nghe MXH cho Trang cụ thể.
+- Tab Bảng xếp hạng nhạc: chọn nền tảng, quốc gia và kỳ. Apple Music lấy bảng Most Played hiện tại (chỉ hạng, không có lượt nghe); nền tảng khác mở nguồn hoặc nhập CSV thật.
+- CSV chung cần rank,title,artist,metric_kind; có thể thêm id,url,genre,metric_value. metric_kind là rank/streams/views/videos; rank để trống metric_value. CSV Spotify hỗ trợ rank,track_name,artist_names,streams,uri. Chọn đúng ngày và URL nguồn trước khi nhập.
+- Bấm Xem lịch sử để chọn bảng đã lưu. Tăng/giảm hạng chỉ so cùng nguồn và phạm vi; dấu — là chưa có đối chiếu. Tự cập nhật mỗi 30 phút chỉ khi bật và đang mở màn, nguồn hỗ trợ tự động.

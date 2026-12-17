@@ -54,25 +54,24 @@ public partial class ReupStudioView : UserControl, IAsyncScreen
         await _load;
     }
 
-    private void OnDownloadedDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private async void OnDownloadedDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (DownloadedList.SelectedItem is DownloadedVideo video) ViewModel.AddSources([video.Path]);
+        if (DownloadedList.SelectedItem is DownloadedVideo video) await ViewModel.AddSourcesAsync([video.Path]);
     }
 
-    private void OnDrop(object sender, DragEventArgs e)
+    private async void OnDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) ViewModel.AddSources(paths);
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) await ViewModel.AddSourcesAsync(paths);
     }
 
-    private void OnChanged(object? sender, PropertyChangedEventArgs e)
+    private int _frameSeq;
+
+    private async void OnChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ReupStudioViewModel.PreviewFramePath) || ViewModel.PreviewFramePath is not { } path || !File.Exists(path)) return;
-        // OnLoad để không giữ khoá file khung hình.
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.UriSource = new Uri(path);
-        image.EndInit();
+        if (e.PropertyName != nameof(ReupStudioViewModel.PreviewFramePath) || ViewModel.PreviewFramePath is not { } path) return;
+        var seq = ++_frameSeq;
+        var image = await FrameImageLoader.LoadAsync(path, 1920);
+        if (image is null || seq != _frameSeq) return;
         Frame.Source = image;
         FrameEmpty.Visibility = Visibility.Collapsed;
     }

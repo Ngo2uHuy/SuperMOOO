@@ -8,13 +8,14 @@
   <KeyBinding Key="S" Modifiers="Control" Command="{Binding SaveCommand}"/>
  </UserControl.InputBindings>
  <DockPanel Margin="{StaticResource PagePadding}">
-  <c:ScreenHeader DockPanel.Dock="Top" Title="Dựng video / Timeline" Description="Dựng clip, tiếng gốc, voiceover, nhạc và phụ đề. Kéo mép clip để trim; video tự nối liên tiếp.">
+  <c:ScreenHeader DockPanel.Dock="Top" Title="Dựng video (Timeline)" Description="Dựng clip, tiếng gốc, voiceover, nhạc và phụ đề. Kéo mép clip để trim; video tự nối liên tiếp.">
    <ui:Button Content="Xuất video" Appearance="Primary" Command="{Binding ExportCommand}" IsEnabled="{Binding CanEdit}"/>
   </c:ScreenHeader>
+  <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,8,0,0"/>
   <c:JobStatusBar DockPanel.Dock="Bottom" Margin="0,8,0,0"/>
   <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsEnabled="{Binding CanEdit}">
-   <ui:Button Content="Mới" Icon="{ui:SymbolIcon DocumentAdd24}" Command="{Binding NewCommand}"/>
-   <ui:Button Content="Mở dự án" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding OpenCommand}" Margin="{StaticResource ButtonGap}"/>
+   <ui:Button Content="Dự án mới" Icon="{ui:SymbolIcon DocumentAdd24}" Command="{Binding NewCommand}"/>
+   <ui:Button Content="Mở dự án…" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding OpenCommand}" Margin="{StaticResource ButtonGap}"/>
    <ui:Button Content="Lưu" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" ToolTip="Ctrl+S" Margin="{StaticResource ButtonGap}"/>
    <ui:Button Content="Lưu thành…" Command="{Binding SaveAsCommand}" Margin="{StaticResource ButtonGap}"/>
    <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowUndo24}" Command="{Binding UndoCommand}" ToolTip="Hoàn tác (Ctrl+Z)" Margin="16,0,0,0"/>
@@ -24,15 +25,19 @@
   <Grid>
    <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="160"/><RowDefinition Height="8"/><RowDefinition Height="340" MinHeight="180"/></Grid.RowDefinitions>
    <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition Width="*"/><ColumnDefinition Width="270"/></Grid.ColumnDefinitions>
-    <DockPanel Margin="0,0,12,0" IsEnabled="{Binding CanEdit}">
-     <TextBlock DockPanel.Dock="Top" Text="Thêm vào timeline" Style="{StaticResource CardTitle}"/>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="230" MinWidth="160"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*" MinWidth="240"/><ColumnDefinition Width="6"/><ColumnDefinition Width="270" MinWidth="200"/></Grid.ColumnDefinitions>
+    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"
+                  Background="{DynamicResource ControlStrokeColorDefaultBrush}" ToolTip="Kéo để đổi độ rộng"/>
+    <GridSplitter Grid.Column="3" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"
+                  Background="{DynamicResource ControlStrokeColorDefaultBrush}" ToolTip="Kéo để đổi độ rộng"/>
+    <DockPanel Margin="0,0,6,0" IsEnabled="{Binding CanEdit}">
+     <TextBlock DockPanel.Dock="Top" Text="Thêm vào Timeline" Style="{StaticResource CardTitle}"/>
      <UniformGrid DockPanel.Dock="Top" Columns="2" Margin="0,0,0,8">
       <ui:Button Content="Video" Icon="{ui:SymbolIcon Video24}" Command="{Binding AddMediaCommand}" CommandParameter="Video" HorizontalAlignment="Stretch" Margin="0,0,4,4"/>
       <ui:Button Content="Voiceover" Icon="{ui:SymbolIcon Mic24}" Command="{Binding AddMediaCommand}" CommandParameter="Voiceover" HorizontalAlignment="Stretch" Margin="4,0,0,4"/>
       <ui:Button Content="Nhạc nền" Icon="{ui:SymbolIcon MusicNote224}" Command="{Binding AddMediaCommand}" CommandParameter="Music" HorizontalAlignment="Stretch" Margin="0,0,4,4"/>
       <ui:Button Content="Phụ đề" Icon="{ui:SymbolIcon ClosedCaption24}" Command="{Binding AddSubtitleCommand}" HorizontalAlignment="Stretch" Margin="4,0,0,4"/>
-      <ui:Button Content="Nhập SRT" Icon="{ui:SymbolIcon DocumentArrowLeft24}" Command="{Binding ImportSubtitlesCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,0"/>
+      <ui:Button Content="Nhập SRT…" Icon="{ui:SymbolIcon DocumentArrowLeft24}" Command="{Binding ImportSubtitlesCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,0"/>
      </UniformGrid>
      <TextBlock DockPanel.Dock="Top" Text="Có thể kéo thả file vào màn này." FontSize="12" Opacity="0.7" Margin="0,0,0,8"/>
      <ListBox ItemsSource="{Binding Clips}" SelectedItem="{Binding SelectedClip}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -47,14 +52,14 @@
       </StackPanel></DataTemplate></ListBox.ItemTemplate>
      </ListBox>
     </DockPanel>
-    <DockPanel Grid.Column="1" Margin="0,0,12,0">
+    <DockPanel Grid.Column="2" Margin="6,0,6,0">
      <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
       <TextBlock Text="{Binding PreviewStatus}" TextWrapping="Wrap" FontSize="12"/>
       <ui:Button Content="Xem bản dựng" ToolTip="Tạo bản xem nhẹ gồm hình, âm thanh và phụ đề sau chỉnh sửa" Command="{Binding PreviewCommand}" IsEnabled="{Binding CanEdit}" HorizontalAlignment="Left" Margin="0,6,0,0"/>
      </StackPanel>
      <ContentControl x:Name="PreviewHost"/>
     </DockPanel>
-    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding CanEdit}">
+    <ScrollViewer Grid.Column="4" Margin="6,0,0,0" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding CanEdit}">
      <StackPanel Margin="0,0,6,0">
       <Expander Header="Thuộc tính clip" IsExpanded="True">
        <StackPanel>
@@ -92,7 +97,8 @@
      </StackPanel>
     </ScrollViewer>
    </Grid>
-   <GridSplitter Grid.Row="1" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+   <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" ResizeBehavior="PreviousAndNext"
+                 Background="{DynamicResource ControlStrokeColorDefaultBrush}" ToolTip="Kéo để đổi chiều cao vùng xem / timeline"/>
    <DockPanel Grid.Row="2">
     <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8" IsEnabled="{Binding CanEdit}">
      <ui:Button Content="Cắt đôi" Icon="{ui:SymbolIcon Cut24}" Command="{Binding SplitCommand}" ToolTip="Cắt clip đang chọn tại vạch đỏ (phím S)"/>

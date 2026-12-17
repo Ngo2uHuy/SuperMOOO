@@ -4,7 +4,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:c="clr-namespace:SuperMOOO.App.Controls">
   <DockPanel Margin="{StaticResource PagePadding}">
-    <c:ScreenHeader DockPanel.Dock="Top" Title="Tác vụ (Jobs)"
+    <c:ScreenHeader DockPanel.Dock="Top" Title="Tác vụ"
                     Description="Mọi việc chạy nền (tải, lồng tiếng, xuất video, đăng bài…) hiện ở đây; huỷ hoặc chạy lại khi cần." />
 
     <Grid>
@@ -18,10 +18,17 @@
         <DockPanel>
           <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
             <TextBlock Text="Trạng thái" VerticalAlignment="Center" Margin="0,0,8,8" />
-            <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="180" Margin="0,0,16,8" />
+            <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="160" Margin="0,0,16,8" />
+            <TextBlock Text="Màn / loại" VerticalAlignment="Center" Margin="0,0,8,8" />
+            <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding Scope}" DisplayMemberPath="Label" Width="220" Margin="0,0,16,8" />
+            <ui:TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Tìm theo tiêu đề…" Width="200" Margin="0,0,16,8" />
             <ui:Button Content="Huỷ" Icon="{ui:SymbolIcon Dismiss24}" Command="{Binding CancelCommand}" Margin="0,0,8,8" ToolTip="Huỷ tác vụ đang chọn" />
-            <ui:Button Content="Thử lại từ bước lỗi" Icon="{ui:SymbolIcon ArrowRepeatAll24}" Command="{Binding RetryCommand}" Margin="0,0,8,8" />
-            <ui:Button Content="Thử lại từ đầu" Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding RetryFromStartCommand}" Margin="0,0,8,8" />
+            <ui:Button Content="Chạy lại từ bước lỗi" Icon="{ui:SymbolIcon ArrowRepeatAll24}" Command="{Binding RetryCommand}" Margin="0,0,8,8" />
+            <ui:Button Content="Chạy lại từ đầu" Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding RetryFromStartCommand}" Margin="0,0,8,8" />
+            <ui:Button Content="Mở file kết quả" Icon="{ui:SymbolIcon Open24}" Command="{Binding OpenResultCommand}" Margin="0,0,8,8" />
+            <ui:Button Content="Mở thư mục" Icon="{ui:SymbolIcon Folder24}" Command="{Binding OpenFolderCommand}" Margin="0,0,8,8" />
+            <ui:Button Content="Thử lại tất cả lỗi" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding RetryAllFailedCommand}" Margin="0,0,8,8" ToolTip="Chạy lại từ bước lỗi mọi tác vụ lỗi trong danh sách đang hiện" />
+            <ui:Button Content="Huỷ tất cả" Icon="{ui:SymbolIcon DismissCircle24}" Command="{Binding CancelAllCommand}" Margin="0,0,8,8" ToolTip="Huỷ mọi tác vụ đang chạy/chờ trong danh sách đang hiện" />
             <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới" Command="{Binding RefreshCommand}" Margin="0,0,0,8" />
           </WrapPanel>
           <Grid>
@@ -29,8 +36,8 @@
                       SelectionMode="Single" CanUserAddRows="False" HeadersVisibility="Column">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="Tác vụ" Binding="{Binding Title}" Width="2*" />
-                <DataGridTextColumn Header="Loại" Binding="{Binding Type}" Width="*" />
-                <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status}" Width="*" />
+                <DataGridTextColumn Header="Loại" Binding="{Binding TypeLabel}" Width="*" />
+                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusLabel}" Width="*" />
                 <DataGridTemplateColumn Header="Tiến độ" Width="*">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
@@ -46,7 +53,7 @@
                 <DataGridTextColumn Header="Tạo lúc" Binding="{Binding Created}" Width="*" />
               </DataGrid.Columns>
             </DataGrid>
-            <c:EmptyState Icon="TaskListLtr24" Text="Không có tác vụ nào ở trạng thái này."
+            <c:EmptyState Icon="TaskListLtr24" Text="Không có tác vụ nào khớp bộ lọc."
                           Visibility="{Binding Jobs.Count, Converter={StaticResource EmptyToVis}}" />
           </Grid>
         </DockPanel>

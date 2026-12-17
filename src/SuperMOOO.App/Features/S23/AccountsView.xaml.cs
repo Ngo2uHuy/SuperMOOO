@@ -26,7 +26,7 @@ public partial class AccountsView : UserControl, IAsyncScreen
             }
             if (_refreshing || ViewModel.IsBusy || ViewModel.SelectedTabIndex != 0) return;
             _refreshing = true;
-            try { await ViewModel.LoadAsync(); }
+            try { await ViewModel.ReloadPeriodicAsync(); }
             finally { _refreshing = false; }
         };
     }

@@ -39,7 +39,7 @@ public sealed class ContentStore(IDbConnectionFactory factory, ContentItemReposi
 
     public async Task<ContentItem?> FindAsync(string platform, string kind, string externalId, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM content_item WHERE platform = @platform AND kind = @kind AND external_id = @externalId",
             new { platform, kind, externalId }, cancellationToken: ct));
@@ -48,7 +48,7 @@ public sealed class ContentStore(IDbConnectionFactory factory, ContentItemReposi
 
     public async Task<long?> FindIdAsync(string platform, string externalId, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<long?>(new CommandDefinition(
             "SELECT id FROM content_item WHERE platform = @platform AND external_id = @externalId ORDER BY last_seen_at DESC LIMIT 1",
             new { platform, externalId }, cancellationToken: ct));
@@ -57,7 +57,7 @@ public sealed class ContentStore(IDbConnectionFactory factory, ContentItemReposi
     public async Task<IReadOnlyList<ContentItem>> ListByKindsAsync(string? platform, IReadOnlyCollection<string> kinds, int limit,
         CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // "IN @kinds": Dapper mở rộng thành tham số riêng cho từng phần tử.
         var rows = await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM content_item
@@ -69,7 +69,7 @@ public sealed class ContentStore(IDbConnectionFactory factory, ContentItemReposi
 
     public async Task<bool> DeleteAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM content_item WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 

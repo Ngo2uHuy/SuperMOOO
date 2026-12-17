@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using SuperMOOO.Social.Comments;
 using SuperMOOO.Social.Crawlers;
 using SuperMOOO.Social.Listening;
@@ -244,4 +244,14 @@ public sealed class DeleteWatchlistOperation(WatchlistService watchlist) : IOper
 public sealed class CheckWatchlistNowOperation(WatchlistService watchlist) : IOperationHandler<IdRequest, JobStarted>
 {
     public async Task<JobStarted> HandleAsync(IdRequest r, IProgress<ProgressInfo>? p, CancellationToken ct) => new(await watchlist.CheckNowAsync(r.Id, ct));
+}
+
+public class NoRequest;
+
+public sealed record ContentRow(string Platform, string Kind, string? Title, string? Author, string? Url, string? Duration, long? Views, long? Likes,
+    long? Comments, string? Published, string? Category, long Id, string? Thumbnail)
+{
+    public static ContentRow From(ContentItem i) => new(i.Platform, i.Kind, i.Title, i.AuthorName, i.Url,
+        i.Duration is { } d ? d.ToString(d.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss") : null, i.ViewCount, i.LikeCount, i.CommentCount,
+        i.PublishedAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm"), i.Category, i.Id, i.ThumbnailUrl);
 }

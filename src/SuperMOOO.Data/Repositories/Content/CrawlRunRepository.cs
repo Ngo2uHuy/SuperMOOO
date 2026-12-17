@@ -25,7 +25,7 @@ public sealed class CrawlRunRepository(IDbConnectionFactory factory)
         string? jobId = null, CancellationToken ct = default)
     {
         var id = Guid.NewGuid().ToString("N");
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO crawl_run(id, platform, run_type, query, filters_json, status, job_id, started_at)
             VALUES (@id, @platform, @runType, @query, COALESCE(@filtersJson, '{}'), 'running', @jobId, @now)
@@ -35,7 +35,7 @@ public sealed class CrawlRunRepository(IDbConnectionFactory factory)
 
     public async Task CompleteAsync(string id, string status, int itemCount, string? error = null, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE crawl_run SET status = @status, item_count = @itemCount, error = @error, finished_at = @now WHERE id = @id",
             new { id, status, itemCount, error, now = DapperSetup.NowMs }, cancellationToken: ct));
@@ -43,7 +43,7 @@ public sealed class CrawlRunRepository(IDbConnectionFactory factory)
 
     public async Task AddItemAsync(string runId, long contentItemId, int rank, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "INSERT OR IGNORE INTO crawl_run_item(run_id, content_item_id, rank) VALUES (@runId, @contentItemId, @rank)",
             new { runId, contentItemId, rank }, cancellationToken: ct));
@@ -51,14 +51,14 @@ public sealed class CrawlRunRepository(IDbConnectionFactory factory)
 
     public async Task<CrawlRunRecord?> GetAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.QuerySingleOrDefaultAsync<CrawlRunRecord>(new CommandDefinition(
             $"SELECT {Columns} FROM crawl_run WHERE id = @id", new { id }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<CrawlRunRecord>> ListAsync(string? platform = null, int limit = 100, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<CrawlRunRecord>(new CommandDefinition($"""
             SELECT {Columns} FROM crawl_run WHERE @platform IS NULL OR platform = @platform
             ORDER BY started_at DESC LIMIT @limit

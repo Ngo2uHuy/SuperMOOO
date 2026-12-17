@@ -60,7 +60,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task AddAsync(ProductionRequest r, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_production_requests(id, producer, campaign_id, topic, language, aspect, target_duration_sec, notes, state, progress,
               message, producer_job_id, content_ids_json, auto_generated, created_at, sent_at, updated_at, expires_at)
@@ -77,7 +77,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<ProductionRequest?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QueryFirstOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_production_requests WHERE id = @id", new { id }, cancellationToken: ct));
         return row?.ToRequest();
@@ -86,7 +86,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
     public async Task<(IReadOnlyList<ProductionRequest> Items, int Total)> ListAsync(
         ProductionState? state, bool open, string? campaignId, int page, int pageSize, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var args = new { state = state?.ToString(), open, campaignId, size = pageSize, offset = (page - 1) * pageSize };
         var where = $"""
             WHERE (@state IS NULL OR state = @state) AND (@open = 0 OR state IN ({InList(ProductionStates.Open)}))
@@ -104,7 +104,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
         IReadOnlyCollection<ProductionState> states, string? producer, DateTimeOffset? updatedSinceUtc, CancellationToken ct)
     {
         if (states.Count == 0) return [];
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_production_requests
             WHERE state IN ({InList(states)}) AND (@producer IS NULL OR producer = @producer) AND (@since IS NULL OR updated_at >= @since)
@@ -114,7 +114,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<bool> UpdateAsync(ProductionRequest r, IReadOnlyCollection<ProductionState> from, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition($"""
             UPDATE pub_production_requests SET state = @State, progress = @Progress, message = @Message, producer_job_id = @ProducerJobId,
               content_ids_json = @ContentIdsJson, sent_at = @sent, updated_at = @updated
@@ -129,7 +129,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<bool> AddAckAsync(ProducerAcknowledgement a, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_producer_acknowledgements(id, request_id, state, progress, message, producer_job_id, status_updated_at, received_at)
             VALUES (@Id, @RequestId, @State, @Progress, @Message, @ProducerJobId, @statusUpdated, @received)
@@ -144,7 +144,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<IReadOnlyList<ProducerAcknowledgement>> ListAcksAsync(string requestId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<AckRow>(new CommandDefinition("""
             SELECT id, request_id, state, progress, message, producer_job_id, status_updated_at, received_at
             FROM pub_producer_acknowledgements WHERE request_id = @requestId ORDER BY status_updated_at, received_at, id
@@ -158,7 +158,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<int> CountOpenAsync(string? producer, string? campaignId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<int>(new CommandDefinition($"""
             SELECT COUNT(*) FROM pub_production_requests
             WHERE state IN ({InList(ProductionStates.Open)}) AND (@producer IS NULL OR producer = @producer)
@@ -168,7 +168,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<int> CountCreatedSinceAsync(string producer, DateTimeOffset sinceUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT COUNT(*) FROM pub_production_requests WHERE producer = @producer AND created_at >= @since AND state <> 'Cancelled'",
             new { producer, since = ToMs(sinceUtc) }, cancellationToken: ct));
@@ -176,7 +176,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<IReadOnlyList<ProductionRequest>> ListRecentForCampaignAsync(string campaignId, int take, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_production_requests WHERE campaign_id = @campaignId ORDER BY created_at DESC, id LIMIT @take",
             new { campaignId, take }, cancellationToken: ct))).Select(r => r.ToRequest()).ToList();
@@ -185,7 +185,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
     public async Task<IReadOnlyDictionary<string, int>> LinkedContentCountsAsync(IReadOnlyCollection<string> requestIds, CancellationToken ct)
     {
         var result = new Dictionary<string, int>();
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         foreach (var chunk in requestIds.Chunk(IdChunk))
             foreach (var row in await db.QueryAsync<(string RequestId, int N)>(new CommandDefinition(
                          "SELECT request_id AS RequestId, COUNT(*) AS N FROM pub_content_items WHERE request_id IN @chunk GROUP BY request_id",
@@ -196,7 +196,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<IReadOnlyList<(string Id, string Title)>> ListLinkedContentAsync(string requestId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<(string Id, string Title)>(new CommandDefinition(
             "SELECT id AS Id, title AS Title FROM pub_content_items WHERE request_id = @requestId ORDER BY imported_at, id",
             new { requestId }, cancellationToken: ct))).ToList();
@@ -204,7 +204,7 @@ public sealed class ProductionRepository(IDbConnectionFactory factory) : IProduc
 
     public async Task<IReadOnlyDictionary<string, string>> RequestCampaignsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<(string Id, string CampaignId)>(new CommandDefinition(
                 "SELECT id AS Id, campaign_id AS CampaignId FROM pub_production_requests WHERE campaign_id IS NOT NULL", cancellationToken: ct)))
             .ToDictionary(x => x.Id, x => x.CampaignId);
@@ -254,7 +254,7 @@ public sealed class ProductionConfigRepository(IDbConnectionFactory factory) : I
 
     public async Task<IReadOnlyList<ProducerConfig>> ListProducersAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<ProducerRow>(new CommandDefinition("""
             SELECT producer, exchange_dir, enabled, max_open_requests, daily_request_budget, supported_aspects_json, ack_timeout_minutes,
               request_ttl_hours, updated_at
@@ -270,7 +270,7 @@ public sealed class ProductionConfigRepository(IDbConnectionFactory factory) : I
 
     public async Task SaveProducerAsync(ProducerConfig c, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_producer_configs(producer, exchange_dir, enabled, max_open_requests, daily_request_budget, supported_aspects_json,
               ack_timeout_minutes, request_ttl_hours, updated_at)
@@ -289,7 +289,7 @@ public sealed class ProductionConfigRepository(IDbConnectionFactory factory) : I
 
     public async Task<CampaignProduction?> GetCampaignAsync(string campaignId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QueryFirstOrDefaultAsync<CampaignRow>(new CommandDefinition(
             $"SELECT {CampaignColumns} FROM pub_campaign_production WHERE campaign_id = @campaignId", new { campaignId }, cancellationToken: ct));
         return row is null ? null : ToDomain(row);
@@ -297,7 +297,7 @@ public sealed class ProductionConfigRepository(IDbConnectionFactory factory) : I
 
     public async Task<IReadOnlyList<CampaignProduction>> ListCampaignsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<CampaignRow>(new CommandDefinition(
                 $"SELECT {CampaignColumns} FROM pub_campaign_production ORDER BY campaign_id", cancellationToken: ct)))
             .Select(ToDomain).ToList();
@@ -305,7 +305,7 @@ public sealed class ProductionConfigRepository(IDbConnectionFactory factory) : I
 
     public async Task SaveCampaignAsync(CampaignProduction s, DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // Không ghi đè replenishing: cờ đó do bộ đặt hàng tự quản lý.
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_campaign_production(campaign_id, enabled, topics_json, language, aspect, buffer_days, target_days, max_order,
@@ -325,7 +325,7 @@ public sealed class ProductionConfigRepository(IDbConnectionFactory factory) : I
 
     public async Task SetReplenishingAsync(string campaignId, bool value, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("UPDATE pub_campaign_production SET replenishing = @value WHERE campaign_id = @campaignId",
             new { campaignId, value }, cancellationToken: ct));
     }

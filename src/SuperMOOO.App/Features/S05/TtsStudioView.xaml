@@ -5,8 +5,11 @@
              xmlns:c="clr-namespace:SuperMOOO.App.Controls">
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Phòng thu giọng"
-                    Description="Đọc văn bản thành giọng nói với nhiều model, clone giọng, thêm hiệu ứng và xử lý audio.">
-      <ui:Button Appearance="Primary" Content="Tạo giọng &amp; nghe thử" Icon="{ui:SymbolIcon Play24}" Command="{Binding GenerateCommand}" />
+                    Description="Đọc văn bản thành giọng nói bằng nhiều model, clone giọng, thêm hiệu ứng và xử lý audio.">
+      <StackPanel Orientation="Horizontal">
+        <ui:Button Content="Đọc hàng loạt (.txt)…" Icon="{ui:SymbolIcon DocumentMultiple24}" Command="{Binding BatchCommand}" ToolTip="Đọc nhiều file .txt, mỗi file một audio" />
+        <ui:Button Appearance="Primary" Content="Tạo giọng &amp; nghe thử" Icon="{ui:SymbolIcon Play24}" Command="{Binding GenerateCommand}" />
+      </StackPanel>
     </c:ScreenHeader>
 
     <c:SplitView PrimaryRatio="0.85">
@@ -43,7 +46,7 @@
                   <WrapPanel>
                     <ui:Button x:Name="CloneButton" Content="Clone giọng…" Icon="{ui:SymbolIcon PersonVoice24}" Margin="0,0,8,0"
                                ToolTip="Tạo giọng mới từ audio mẫu 3–30 giây (OmniVoice)" />
-                    <ui:Button x:Name="ServerButton" Content="TTS C++ local…" Icon="{ui:SymbolIcon Server24}"
+                    <ui:Button x:Name="ServerButton" Content="Cấu hình TTS local…" Icon="{ui:SymbolIcon Server24}"
                                ToolTip="Cấu hình, khởi động và nạp model VieNeu/OmniVoice" />
                   </WrapPanel>
                 </StackPanel>
@@ -103,7 +106,7 @@
                     <CheckBox Content="Tìm lời nói (VAD)" IsChecked="{Binding DoDetect}" VerticalAlignment="Center" Margin="0,0,16,0" />
                     <CheckBox Content="Cắt khoảng lặng" IsChecked="{Binding DoTrim}" VerticalAlignment="Center" />
                   </WrapPanel>
-                  <ui:Button Content="Xử lý" Icon="{ui:SymbolIcon Wand24}" Command="{Binding ProcessAudioCommand}" />
+                  <ui:Button Content="Xử lý audio" Icon="{ui:SymbolIcon Wand24}" Command="{Binding ProcessAudioCommand}" />
                 </StackPanel>
               </ui:CardExpander>
 
@@ -124,13 +127,13 @@
             </StackPanel>
           </ContentControl>
           <c:JobStatusBar Margin="0,12,16,0" />
-          <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,16,0" />
           </StackPanel>
         </ScrollViewer>
       </c:SplitView.Primary>
 
       <c:SplitView.Secondary>
         <DockPanel>
+          <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" />
           <ui:Card DockPanel.Dock="Bottom" Style="{StaticResource Section}" Margin="0,12,0,0">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
@@ -158,7 +161,7 @@
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Văn bản cần đọc" Margin="0" VerticalAlignment="Center" />
-                <ui:Button HorizontalAlignment="Right" Content="Câu mẫu" Icon="{ui:SymbolIcon TextQuote24}" Command="{Binding LoadSampleCommand}"
+                <ui:Button HorizontalAlignment="Right" Content="Nạp câu mẫu" Icon="{ui:SymbolIcon TextQuote24}" Command="{Binding LoadSampleCommand}"
                            ToolTip="Nạp câu mẫu theo ngôn ngữ đang chọn" />
               </DockPanel>
               <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -168,7 +171,6 @@
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Stop24}" ToolTip="Dừng phát" Command="{Binding StopCommand}" />
                   <ui:Button Content="Lưu audio…" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveAsCommand}" Margin="8,0,0,0" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Mở thư mục audio" Command="{Binding OpenFolderCommand}" />
-                  <ui:Button Content="Hàng loạt (thư mục .txt)" Icon="{ui:SymbolIcon DocumentMultiple24}" Command="{Binding BatchCommand}" Margin="8,0,0,0" />
                 </WrapPanel>
               </DockPanel>
               <ui:TextBox Text="{Binding ScriptText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"

@@ -31,7 +31,6 @@ public partial class MovieReviewView : UserControl, IAsyncScreen
             if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) viewModel.AddMovies(paths);
         };
         Loaded += OnLoaded;
-        Unloaded += (_, _) => _result.Dispose();
     }
 
     public Task WhenLoadedAsync() => _load;

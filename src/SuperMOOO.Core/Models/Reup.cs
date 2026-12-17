@@ -20,7 +20,7 @@ public sealed record AudioMixSettings(bool MuteOriginal = false, double Original
     string Denoise = "Off", string? VoiceEffect = null, double PitchSemitones = 0,
     bool SeparateVocals = false, string SeparationQuality = SuperMOOO.Core.Models.SeparationQuality.Default, string? BackgroundPath = null);
 public sealed record IntroOutro(string? IntroPath, string? OutroPath);
-public sealed record OutputOptions(int Height = 1080, int Fps = 30, string Encoder = "x264", string Preset = "medium",
+public sealed record OutputOptions(int Height = 1080, int Fps = 30, string Encoder = "auto", string Preset = "medium",
     int? BitrateKbps = null, bool StripMetadata = true, string WhenVoiceLonger = "FreezeLastFrame", string FileNameTemplate = "{name}_{preset}");
 
 public sealed record ReupEffectProfile(string PresetId, CanvasOptions Canvas, VideoEffects Video, LogoOptions? Logo,

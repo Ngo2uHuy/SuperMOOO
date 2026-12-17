@@ -43,7 +43,7 @@
             <TextBlock Text="{Binding Running}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
           </StackPanel>
         </ui:CardAction>
-        <ui:CardAction Style="{StaticResource Kpi}" ToolTip="Mở màn Tác vụ">
+        <ui:CardAction Style="{StaticResource Kpi}" CommandParameter="S15:Queued" ToolTip="Mở màn Tác vụ, lọc tác vụ đang chờ">
           <StackPanel>
             <TextBlock Text="Đang chờ" Style="{StaticResource KpiLabel}" />
             <TextBlock Text="{Binding Queued}" Style="{StaticResource KpiValue}" />
@@ -55,7 +55,7 @@
             <TextBlock Text="{Binding SucceededToday}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
           </StackPanel>
         </ui:CardAction>
-        <ui:CardAction Style="{StaticResource Kpi}" ToolTip="Mở màn Tác vụ">
+        <ui:CardAction Style="{StaticResource Kpi}" CommandParameter="S15:Failed" ToolTip="Mở màn Tác vụ, lọc tác vụ lỗi">
           <StackPanel>
             <TextBlock Text="Lỗi hôm nay" Style="{StaticResource KpiLabel}" />
             <TextBlock Text="{Binding FailedToday}" Style="{StaticResource KpiValue}" Foreground="{DynamicResource SystemFillColorCriticalBrush}" />
@@ -189,7 +189,9 @@
             <ItemsControl ItemsSource="{Binding Components}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Grid Margin="0,4">
+                  <ui:Button Appearance="Transparent" BorderThickness="0" Padding="4" Margin="-4,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                             Cursor="Hand" Command="NavigationCommands.GoToPage" CommandParameter="{Binding Target}">
+                  <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="26" />
                       <ColumnDefinition Width="*" />
@@ -202,6 +204,7 @@
                                  ToolTip="{Binding Detail}" />
                     </StackPanel>
                   </Grid>
+                  </ui:Button>
                   <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding Ok}" Value="False">
                       <Setter TargetName="Icon" Property="Symbol" Value="Warning16" />
@@ -214,7 +217,7 @@
 
             <ui:Button Content="Kiểm tra chi tiết" Icon="{ui:SymbolIcon Stethoscope24}" Margin="0,12,0,0"
                        ToolTip="Mở Cài đặt &amp; hệ thống (mục Kiểm tra hệ thống)"
-                       Command="NavigationCommands.GoToPage" CommandParameter="S16" />
+                       Command="NavigationCommands.GoToPage" CommandParameter="S16:health" />
           </StackPanel>
         </ui:Card>
       </Grid>

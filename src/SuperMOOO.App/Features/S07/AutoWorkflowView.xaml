@@ -6,7 +6,7 @@
              xmlns:local="clr-namespace:SuperMOOO.App.Features.S07"
              AllowDrop="True">
   <DockPanel Margin="{StaticResource PagePadding}">
-    <c:ScreenHeader DockPanel.Dock="Top" Title="Auto A→Z"
+    <c:ScreenHeader DockPanel.Dock="Top" Title="Tự động A→Z"
                     Description="Chọn một chế độ, thêm nguồn (file, thư mục hoặc liên kết), app tự chạy trọn quy trình và có thể xếp video vào lịch đăng.">
       <ui:Button Appearance="Primary" Content="Chạy tự động" Icon="{ui:SymbolIcon Flowchart24}" Command="{Binding StartCommand}" />
     </c:ScreenHeader>
@@ -21,16 +21,17 @@
                 <c:Field Header="Chế độ">
                   <ComboBox ItemsSource="{x:Static local:AutoWorkflowViewModel.Modes}" SelectedItem="{Binding Mode}" DisplayMemberPath="Label" />
                 </c:Field>
-                <ui:InfoBar Title="Đã bỏ" IsOpen="True" IsClosable="False" Severity="Informational" Margin="0,0,0,12"
+                <ui:InfoBar Title="Đã bỏ" IsOpen="{Binding ShowRemovedNotice, Mode=TwoWay}" IsClosable="True" Severity="Informational" Margin="0,0,0,12"
                             Message="Chế độ &quot;Mô tả → video AI&quot; và &quot;Dự án timeline → video&quot; không còn. Video xuất từ ArtCraft dùng được làm nguồn cho mọi chế độ." />
                 <c:Field Header="Nguồn" Hint="Mỗi dòng một nguồn: file, thư mục hoặc liên kết video. Tối đa 50.">
                   <StackPanel>
                     <ui:TextBox Text="{Binding SourcesText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="84" MaxHeight="150"
-                                VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                                VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" AllowDrop="True"
+                                PreviewDragOver="OnSourceDragOver" PreviewDrop="OnSourceDrop"
                                 PlaceholderText="Kéo thả file/thư mục vào đây, hoặc dán liên kết…" />
                     <WrapPanel Margin="0,8,0,0">
-                      <ui:Button Style="{StaticResource ToolButton}" Content="Thêm file" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddFilesCommand}" />
-                      <ui:Button Style="{StaticResource ToolButton}" Content="Thêm thư mục" Icon="{ui:SymbolIcon FolderAdd24}" Command="{Binding AddFolderCommand}" />
+                      <ui:Button Style="{StaticResource ToolButton}" Content="Thêm file…" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddFilesCommand}" />
+                      <ui:Button Style="{StaticResource ToolButton}" Content="Thêm thư mục…" Icon="{ui:SymbolIcon FolderAdd24}" Command="{Binding AddFolderCommand}" />
                     </WrapPanel>
                   </StackPanel>
                 </c:Field>
@@ -128,7 +129,7 @@
 
             <ui:Card Style="{StaticResource Section}" Visibility="{Binding IsAudioMode, Converter={StaticResource BoolToVis}}">
               <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Xử lý audio" />
+                <TextBlock Style="{StaticResource CardTitle}" Text="Xử lý âm thanh" />
                 <c:Field Header="Thao tác" Margin="0">
                   <ComboBox ItemsSource="{x:Static local:AutoWorkflowViewModel.Operations}" SelectedItem="{Binding Operation}" HorizontalAlignment="Left" MinWidth="200" />
                 </c:Field>
@@ -240,7 +241,7 @@
           <ui:Card Style="{StaticResource FillSection}" Margin="0">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <TextBlock Style="{StaticResource CardTitle}" Text="Tác vụ Auto" Margin="0" VerticalAlignment="Center" />
+                <TextBlock Style="{StaticResource CardTitle}" Text="Tác vụ tự động" Margin="0" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Mở thư mục chứa kết quả" Command="{Binding OpenOutputCommand}" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Chạy lại tác vụ (tiếp từ bước lỗi)" Command="{Binding RetryJobCommand}" />
@@ -267,7 +268,7 @@
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Bài đăng của tác vụ" Margin="0" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                  <ui:Button Content="Duyệt" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApproveCommand}" />
+                  <ui:Button Content="Duyệt đăng" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApproveCommand}" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="Huỷ bài đăng đang chọn" Command="{Binding CancelPostCommand}" />
                 </StackPanel>
               </DockPanel>

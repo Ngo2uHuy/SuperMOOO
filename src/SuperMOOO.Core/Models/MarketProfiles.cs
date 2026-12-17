@@ -34,6 +34,12 @@ public sealed class MarketProfile
     public string TitleTemplate { get; set; } = "{title}";
     public string CaptionTemplate { get; set; } = "{title}\n{hashtags}";
     public string Privacy { get; set; } = "private";
+    /// <summary>Ngách nội dung của kênh (vd "review đồ công nghệ"): ngữ cảnh cho AI viết tiêu đề/mô tả.</summary>
+    public string Niche { get; set; } = "";
+    /// <summary>Từ khoá chủ đạo của kênh, ngăn bằng dấu phẩy: AI ưu tiên dùng trong tiêu đề/mô tả/thẻ.</summary>
+    public string ChannelKeywords { get; set; } = "";
+    /// <summary>Đoạn affiliate/link tự nối vào cuối mô tả lúc upload (rỗng = không nối).</summary>
+    public string AffiliateBlock { get; set; } = "";
 
     public static TimeZoneInfo ResolveZone(string? id)
     {
@@ -63,6 +69,13 @@ public sealed class MarketProfile
         if (DailyLimit is < 1 or > MaxDailyLimit) throw new ArgumentException($"Giới hạn bài/ngày phải từ 1 đến {MaxDailyLimit}.");
         Hashtags = NormalizeHashtags(Hashtags);
         if (Privacy is not ("private" or "unlisted" or "public")) throw new ArgumentException("Quyền riêng tư phải là private, unlisted hoặc public.");
+        Niche = Niche.Trim();
+        if (Niche.Length > 200) throw new ArgumentException("Ngách tối đa 200 ký tự.");
+        ChannelKeywords = string.Join(", ", ChannelKeywords.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+        if (ChannelKeywords.Length > 500) throw new ArgumentException("Từ khoá kênh tối đa 500 ký tự.");
+        AffiliateBlock = AffiliateBlock.Trim();
+        if (AffiliateBlock.Length > 2000) throw new ArgumentException("Khối affiliate tối đa 2000 ký tự.");
     }
 
     public static List<PostingWindow> NormalizeWindows(IEnumerable<PostingWindow> windows)

@@ -26,6 +26,8 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
     private readonly ConcurrentDictionary<string, CancellationTokenSource> _running = new();
     private readonly ConcurrentDictionary<string, byte> _cancelRequested = new();
     private readonly ConcurrentDictionary<Guid, JobWatcher> _watchers = new();
+    // Type/owner không đổi sau khi tạo: nhớ lại để watcher lọc được mà không đọc DB.
+    private readonly ConcurrentDictionary<string, (string Type, string? Owner)> _meta = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly List<Task> _loops = [];
     private readonly object _lanesGate = new();
@@ -73,6 +75,9 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
                 ApplyParallel(lane);
             }
         }
+
+        // Slot riêng của lane Media: thao tác ngắn người dùng đang chờ (vd. đọc thử giọng) không phải xếp sau render dài hàng phút.
+        lock (_lanesGate) _loops.Add(Task.Run(() => ExpressLoopAsync(JobLane.Media, _stop.Token)));
     }
 
     public void SetParallel(JobLane lane, int parallel)
@@ -114,8 +119,11 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
             throw new ArgumentException($"Chưa có handler cho loại tác vụ '{request.Type}'.", nameof(request));
 
         if (request.Owner is null && JobOwner.Current is { } owner) request = request with { Owner = owner };
+        // Tự động hoá gọi lại service của màn: job nó tạo luôn nhường thao tác tay, kể cả loại vốn Interactive.
+        if (JobPriority.Current is { } floor && request.Priority < floor) request = request with { Priority = floor };
         var pipelineId = request.Type == JobTypes.Pipeline ? (request.Payload as JsonObject)?["pipeline"]?.GetValue<string>() : null;
         var id = await _repo.InsertAsync(request, pipelineId, ct);
+        _meta[id] = (request.Type, request.Owner);
         await _repo.AddEventAsync(id, "info", "Đã xếp hàng", ct);
         _wake[request.Lane].Writer.TryWrite(0);
         Notify(id);
@@ -155,7 +163,13 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
 
     public Task<IReadOnlyList<JobSnapshot>> ListAsync(JobQuery query, CancellationToken ct = default) => _repo.ListAsync(query, ct);
 
-    public async IAsyncEnumerable<JobSnapshot> WatchAsync(string? jobId, [EnumeratorCancellation] CancellationToken ct)
+    public Task<(int Succeeded, int Failed)> CountFinishedSinceAsync(DateTimeOffset since, CancellationToken ct = default) => _repo.CountFinishedSinceAsync(since, ct);
+
+    public IAsyncEnumerable<JobSnapshot> WatchAsync(string? jobId, CancellationToken ct) => WatchCoreAsync(jobId, null, ct);
+
+    public IAsyncEnumerable<JobSnapshot> WatchAsync(string? jobId, Func<string, string?, bool> match, CancellationToken ct) => WatchCoreAsync(jobId, match, ct);
+
+    private async IAsyncEnumerable<JobSnapshot> WatchCoreAsync(string? jobId, Func<string, string?, bool>? match, [EnumeratorCancellation] CancellationToken ct)
     {
         var key = Guid.NewGuid();
         var watcher = new JobWatcher(jobId);
@@ -166,7 +180,12 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
             {
                 // Bỏ dấu trước khi đọc DB để cập nhật tới trong lúc đọc vẫn được xếp lượt tiếp.
                 watcher.Pending.TryRemove(changed, out _);
-                if (await _repo.GetAsync(changed, ct) is { } snapshot) yield return snapshot;
+                if (match is not null && _meta.TryGetValue(changed, out var meta) && !match(meta.Type, meta.Owner)) continue;
+                if (await _repo.GetAsync(changed, ct) is { } snapshot)
+                {
+                    _meta[changed] = (snapshot.Type, snapshot.Owner);
+                    yield return snapshot;
+                }
             }
         }
         finally
@@ -203,6 +222,29 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
         }
     }
 
+    private async Task ExpressLoopAsync(JobLane lane, CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                var job = await _repo.ClaimNextAsync(lane, stop, JobPriority.Interactive);
+                if (job is null) await WaitForWorkAsync(lane, stop);
+                else await RunAsync(job, lane, stop);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                _log.LogError(ex, "Lỗi slot ưu tiên lane {Lane}", lane);
+                try { await Task.Delay(TimeSpan.FromSeconds(1), stop); }
+                catch (OperationCanceledException) { return; }
+            }
+        }
+    }
+
     private async Task WaitForWorkAsync(JobLane lane, CancellationToken stop)
     {
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -221,6 +263,7 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
     private async Task RunAsync(ClaimedJob job, JobLane lane, CancellationToken stop)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        using var priority = JobPriority.BeginRun(job.Priority);
         _running[job.Id] = cts;
         if (_cancelRequested.TryRemove(job.Id, out _)) await cts.CancelAsync();
         var progress = new JobProgress(_repo, job.Id, () => Notify(job.Id), _log);
@@ -252,7 +295,12 @@ public sealed class JobQueue : IJobQueue, IJobLaneLimits, IHostedService
             if (stop.IsCancellationRequested) return;
 
             if (cts.IsCancellationRequested)
+            {
                 await FinishAsync(job.Id, JobStatus.Cancelled, "Đã huỷ");
+                // Người dùng tự huỷ không phải lỗi: không ghi stack trace vào errors-*.log.
+                _log.LogInformation("Tác vụ {Job} ({Type}) đã huỷ", job.Id, job.Type);
+                return;
+            }
             else if (ex is JobDeferredException deferred)
             {
                 await _repo.RequeueAsync(job.Id, deferred.Due, refundAttempt: true);

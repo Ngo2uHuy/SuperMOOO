@@ -2,7 +2,8 @@ using SuperMOOO.Data.Repositories.Platforms;
 
 namespace SuperMOOO.Social.Platforms;
 
-public sealed record PlatformStatus(PlatformInfo Platform, string AuthType, string Status, string? Message, DateTimeOffset? CheckedAt);
+public sealed record PlatformStatus(PlatformInfo Platform, string AuthType, string Status, string? Message, DateTimeOffset? CheckedAt,
+    DateTimeOffset? ExpiresAt = null);
 
 /// <summary>Cookie/token/API key theo nền tảng (DPAPI qua ISecretStore) + trạng thái hiển thị ở bảng platform_session.</summary>
 [Service]
@@ -20,21 +21,36 @@ public sealed class PlatformSessionService(ISecretStore secrets, PlatformSession
         if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Giá trị trống.", nameof(value));
 
         await secrets.SetAsync(PlatformSecrets.Key(info.Id, name), value.Trim(), ct: ct);
-        return await CheckAsync(info.Id, ct);
+        return await CheckCoreAsync(info.Id, false, ct);
+    }
+
+    /// <summary>Lưu cookie lấy từ trình duyệt kèm mô tả (tài khoản, số cookie, nguồn) và hạn phiên để hiện ở bảng.</summary>
+    public async Task<PlatformStatus> SaveCollectedAsync(string platform, string cookieHeader, string detail, DateTimeOffset? expiresAt,
+        CancellationToken ct = default)
+    {
+        var info = PlatformRegistry.Get(platform);
+        await secrets.SetAsync(PlatformSecrets.Key(info.Id, PlatformSecrets.Cookie), cookieHeader, ct: ct);
+        return ToStatus(info, await sessions.UpsertAsync(info.Id, "cookie", "configured", detail, expiresAt?.ToUnixTimeMilliseconds(), ct));
     }
 
     /// <summary>Chỉ xác nhận đã có thông tin lưu; không gọi nền tảng để xác thực phiên.</summary>
-    public async Task<PlatformStatus> CheckAsync(string platform, CancellationToken ct = default)
+    public Task<PlatformStatus> CheckAsync(string platform, CancellationToken ct = default) => CheckCoreAsync(platform, true, ct);
+
+    private async Task<PlatformStatus> CheckCoreAsync(string platform, bool keepDetail, CancellationToken ct)
     {
         var info = PlatformRegistry.Get(platform);
         var stored = (await secrets.ListAsync(PlatformSecrets.Scope(info.Id), ct))
             .Where(s => s.Key.Scope == PlatformSecrets.Scope(info.Id)).Select(s => s.Key.Name).ToHashSet();
         var found = info.SecretNames.FirstOrDefault(stored.Contains);
+        // Bấm Kiểm tra không xoá mô tả lấy từ trình duyệt; lưu tay thì thay bằng mô tả chung.
+        var previous = keepDetail && found is not null
+            ? (await sessions.ListAsync(ct)).FirstOrDefault(r => r.Platform == info.Id && r.Status == "configured")
+            : null;
 
         var record = found is null
             ? await sessions.UpsertAsync(info.Id, "none", "not_configured", NotConfigured, ct: ct)
             : await sessions.UpsertAsync(info.Id, found is "cookie" or "sessdata" ? "cookie" : "token", "configured",
-                "Đã lưu thông tin đăng nhập; chưa xác thực phiên với nền tảng.", ct: ct);
+                previous?.Message ?? "Đã lưu thông tin đăng nhập; chưa xác thực phiên với nền tảng.", previous?.ExpiresAt, ct);
         return ToStatus(info, record);
     }
 
@@ -73,5 +89,6 @@ public sealed class PlatformSessionService(ISecretStore secrets, PlatformSession
     }
 
     private static PlatformStatus ToStatus(PlatformInfo info, PlatformSessionRecord r) =>
-        new(info, r.AuthType, r.Status, r.Message, r.CheckedAt is { } at ? DateTimeOffset.FromUnixTimeMilliseconds(at) : null);
+        new(info, r.AuthType, r.Status, r.Message, r.CheckedAt is { } at ? DateTimeOffset.FromUnixTimeMilliseconds(at) : null,
+            r.ExpiresAt is { } exp ? DateTimeOffset.FromUnixTimeMilliseconds(exp) : null);
 }

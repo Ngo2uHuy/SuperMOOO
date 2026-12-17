@@ -54,6 +54,14 @@ public sealed record SyncDestinationsRequest(string ConnectionId);
 
 public sealed record ListDestinationsRequest(string? ConnectionId);
 
+public sealed record GetChannelInfoRequest(string DestinationId);
+
+/// <param name="Keywords">null = nền tảng không có từ khoá kênh (Facebook Page).</param>
+public sealed record ChannelInfoDto(string Description, List<string>? Keywords);
+
+/// <param name="Keywords">null = giữ nguyên; bỏ qua với nền tảng không có từ khoá kênh.</param>
+public sealed record UpdateChannelInfoRequest(string DestinationId, string Description, List<string>? Keywords);
+
 public sealed record CapabilityDto(string Capability, string Status, string? Note);
 
 /// <param name="Capabilities">Tính lại lúc đọc theo quyền đã cấp + cờ audit + media host (không phải snapshot cũ).</param>
@@ -68,6 +76,7 @@ public static class CapabilityNames
 {
     public const string UploadVideo = "UploadVideo";
     public const string UploadImages = "UploadImages";
+    public const string UpdateChannelInfo = "UpdateChannelInfo";
 }
 
 public static class CapabilityStatuses
@@ -93,8 +102,12 @@ public static class MetaLoopbackHosts
 /// <param name="YouTubeAnalyticsEnabled">Xin yt-analytics.readonly ở lần kết nối kế tiếp (phải kết nối lại YouTube để có quyền).</param>
 /// <param name="TikTokRequestStatsScopes">Xin video.list + user.info.stats ở lần kết nối kế tiếp.</param>
 /// <param name="MetaRequestInsightsScopes">Xin read_insights + instagram_manage_insights ở lần kết nối kế tiếp.</param>
+/// <param name="YouTubeForceSslEnabled">Xin youtube.force-ssl (phụ đề, bình luận đầu) ở lần kết nối kế tiếp.</param>
+/// <param name="YouTubeMonetaryEnabled">Xin yt-analytics-monetary.readonly (doanh thu, RPM) ở lần kết nối kế tiếp.</param>
+/// <param name="MetaRequestPageInfoScope">Xin pages_manage_metadata (sửa giới thiệu Page) ở lần kết nối kế tiếp.</param>
 public sealed record PlatformSettingsDto(bool TikTokDirectPostAudited, bool TikTokRequestPublishScope, string MetaLoginFlow, string MetaLoopbackHost,
-    bool YouTubeAnalyticsEnabled = false, bool TikTokRequestStatsScopes = false, bool MetaRequestInsightsScopes = false);
+    bool YouTubeAnalyticsEnabled = false, bool TikTokRequestStatsScopes = false, bool MetaRequestInsightsScopes = false,
+    bool YouTubeForceSslEnabled = false, bool YouTubeMonetaryEnabled = false, bool MetaRequestPageInfoScope = false);
 
 /// <param name="AccessKeyHint">Access key đã che; secret không bao giờ trả về.</param>
 /// <param name="UrlLifetimeHours">Hạn URL đọc có chữ ký đưa cho Instagram.</param>
@@ -159,10 +172,20 @@ public static class PublishModes
 
 /// <param name="ScheduledUtc">Giờ riêng của đích này (null = dùng giờ chung của yêu cầu).</param>
 /// <param name="TikTok">Chỉ cho đích TikTok; null = Inbox.</param>
+/// <param name="YouTube">Chỉ cho đích YouTube: ngôn ngữ, bản dịch, thumbnail, phụ đề, bình luận đầu.</param>
 public sealed record PublicationTargetRequest(
     string ContentItemId, string DestinationId, string Title, string? Description, List<string>? Tags,
     string Privacy, bool MadeForKids, bool ContainsSyntheticMedia, DateTimeOffset? ScheduledUtc = null, TikTokPostSettingsDto? TikTok = null,
-    string? PlanKey = null);
+    string? PlanKey = null, YouTubePostOptionsDto? YouTube = null);
+
+/// <param name="DefaultLanguage">BCP-47 (vd en, ko, zh-TW); null = ngôn ngữ của nội dung.</param>
+/// <param name="Localizations">Ngôn ngữ → tiêu đề/mô tả đã dịch.</param>
+/// <param name="ThumbnailPath">jpg/png ≤ 2 MB (kênh phải được bật thumbnail tuỳ chỉnh).</param>
+/// <param name="Subtitles">Ngôn ngữ → file .srt/.vtt/.sbv (cần quyền youtube.force-ssl).</param>
+/// <param name="FirstComment">Bình luận đầu (cần quyền youtube.force-ssl; ghim tay trong YouTube Studio).</param>
+public sealed record YouTubePostOptionsDto(
+    string? DefaultLanguage = null, Dictionary<string, Connectors.LocalizedText>? Localizations = null, string? ThumbnailPath = null,
+    Dictionary<string, string>? Subtitles = null, string? FirstComment = null);
 
 /// <param name="UseNativeSchedule">Upload sớm ở chế độ riêng tư và để nền tảng tự công khai đúng giờ (YouTube publishAt).</param>
 /// <param name="AcknowledgeWarnings">Người dùng đã xem và chấp nhận cảnh báo rủi ro (Block thì vẫn không tạo).</param>
@@ -193,7 +216,7 @@ public sealed record SchedulePublicationRequest(
 
 public sealed record ListPublicationsRequest(
     string? Status, string? DestinationId, DateTimeOffset? FromUtc, DateTimeOffset? ToUtc, int Page = 1, int PageSize = 50,
-    string? CampaignId = null);
+    string? CampaignId = null, IReadOnlyCollection<string>? Statuses = null);
 
 public sealed record PublicationDto(
     string Id, string ContentItemId, string ContentTitle, string DestinationId, string DestinationTitle,

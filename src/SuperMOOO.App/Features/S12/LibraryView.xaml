@@ -5,7 +5,9 @@
              xmlns:c="clr-namespace:SuperMOOO.App.Controls">
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Thư viện tham khảo &amp; bình luận"
-                    Description="Tìm lại video đã lưu và gắn nhãn, quét bình luận theo chiến dịch, xem lịch sử tải." />
+                    Description="Tìm lại video đã lưu và gắn nhãn, quét bình luận theo chiến dịch." />
+
+    <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" />
 
     <TabControl x:Name="Tabs">
       <TabItem Header="Thư viện">
@@ -13,11 +15,17 @@
           <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}">
             <WrapPanel>
               <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{Binding Platforms}" SelectedItem="{Binding SelectedPlatform}" Width="140" Margin="0,0,8,0" ToolTip="Nền tảng" />
-              <ui:TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="300" Margin="0,0,8,0"
-                          PlaceholderText="Tìm theo tiêu đề, tác giả, liên kết" Icon="{ui:SymbolIcon Search24}" />
-              <CheckBox Content="Chỉ mục yêu thích" IsChecked="{Binding FavoriteOnly}" VerticalAlignment="Center" Margin="0,0,12,0" />
+              <ui:TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="300" Margin="0,0,8,0"
+                          PlaceholderText="Tìm theo tiêu đề, tác giả, liên kết" Icon="{ui:SymbolIcon Search24}">
+                <ui:TextBox.InputBindings>
+                  <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
+                </ui:TextBox.InputBindings>
+              </ui:TextBox>
+              <CheckBox Content="Chỉ hiện mục yêu thích" IsChecked="{Binding FavoriteOnly}" VerticalAlignment="Center" Margin="0,0,12,0" />
               <ui:Button Appearance="Primary" Content="Tìm" Icon="{ui:SymbolIcon Search24}" Command="{Binding SearchCommand}" Margin="0,0,8,0" />
-              <ui:Button Content="Tìm file bị thiếu" Icon="{ui:SymbolIcon DocumentDismiss24}" Command="{Binding FindMissingCommand}" />
+              <ui:Button Content="Kiểm tra file thiếu" Icon="{ui:SymbolIcon DocumentDismiss24}" Command="{Binding FindMissingCommand}" Margin="0,0,8,0" />
+              <ui:Button Content="Xoá các mục thiếu file" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteMissingCommand}" Margin="0,0,8,0" />
+              <ui:Button Content="Tải lại file thiếu" Icon="{ui:SymbolIcon ArrowDownload24}" Command="{Binding RedownloadMissingCommand}" />
             </WrapPanel>
           </ui:Card>
 
@@ -70,37 +78,12 @@
                     <DataGridTextColumn Header="File" Binding="{Binding File, Mode=OneWay}" Width="90" />
                   </DataGrid.Columns>
                 </DataGrid>
-                <c:EmptyState Icon="Library24" Text="Thư viện trống. Video tải ở S09 hoặc lưu từ kết quả crawl sẽ xuất hiện ở đây."
+                <c:EmptyState Icon="Library24" Text="Thư viện trống. Video tải ở Tải &amp; quét video hoặc lưu từ kết quả quét sẽ xuất hiện ở đây."
                               Visibility="{Binding Items.Count, Converter={StaticResource EmptyToVis}}" />
               </Grid>
             </DockPanel>
           </ui:Card>
         </DockPanel>
-      </TabItem>
-
-      <TabItem Header="Lịch sử tải">
-        <ui:Card Style="{StaticResource FillSection}" Margin="0,12,0,0">
-          <DockPanel>
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-              <TextBlock Style="{StaticResource CardTitle}" Text="File đã tải" Margin="0" VerticalAlignment="Center" />
-              <ui:Button Style="{StaticResource IconButton}" HorizontalAlignment="Right" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới"
-                         Command="{Binding RefreshHistoryCommand}" />
-            </DockPanel>
-            <Grid>
-              <DataGrid ItemsSource="{Binding History}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column">
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="Tên file" Binding="{Binding Name, Mode=OneWay}" Width="2*" />
-                  <DataGridTextColumn Header="Loại" Binding="{Binding Kind, Mode=OneWay}" Width="90" />
-                  <DataGridTextColumn Header="Định dạng" Binding="{Binding Operation, Mode=OneWay}" Width="120" />
-                  <DataGridTextColumn Header="Dung lượng" Binding="{Binding Size, Mode=OneWay}" Width="110" />
-                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Source, Mode=OneWay}" Width="2*" />
-                </DataGrid.Columns>
-              </DataGrid>
-              <c:EmptyState Icon="History24" Text="Chưa có lịch sử tải."
-                            Visibility="{Binding History.Count, Converter={StaticResource EmptyToVis}}" />
-            </Grid>
-          </DockPanel>
-        </ui:Card>
       </TabItem>
     </TabControl>
   </DockPanel>

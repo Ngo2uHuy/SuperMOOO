@@ -21,7 +21,7 @@ public partial class AutoReupView : UserControl, IAsyncScreen
         DataContext = viewModel;
         _refresh.Tick += async (_, _) =>
         {
-            try { await viewModel.RefreshAsync(); }
+            try { await viewModel.TickAsync(); }
             catch (Exception ex) when (ex is InvalidOperationException or IOException) { /* lượt sau thử lại */ }
         };
         Loaded += OnLoaded;
@@ -36,5 +36,13 @@ public partial class AutoReupView : UserControl, IAsyncScreen
         if (_load != Task.CompletedTask) return;
         _load = ((AutoReupViewModel)DataContext).LoadAsync();
         await _load;
+    }
+
+    private void OnTokenChanged(object sender, RoutedEventArgs e) => ((AutoReupViewModel)DataContext).TelegramBotToken = ((PasswordBox)sender).Password;
+
+    private void OnItemDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (DataContext is AutoReupViewModel vm && vm.PlayVideoCommand.CanExecute(null))
+            vm.PlayVideoCommand.Execute(null);
     }
 }

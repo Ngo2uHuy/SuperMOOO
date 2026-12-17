@@ -270,8 +270,8 @@ public sealed partial class LivestreamViewModel : ObservableObject
     private async Task ReloadProductsAsync(string? selectId)
     {
         var list = await _store.ListProductsAsync();
-        Products.Clear();
-        foreach (var p in list) Products.Add(p);
+        // Sync giữ instance đang chọn: Clear() sẽ đặt SelectedProduct = null và mất phần đang sửa mỗi lần quay lại màn.
+        Products.Sync(list, p => p.Id, p => p);
         SelectedProduct = Products.FirstOrDefault(p => p.Id == selectId);
     }
 
@@ -284,11 +284,15 @@ public sealed partial class LivestreamViewModel : ObservableObject
         _ = ReloadFaqsAsync(null);
     }
 
+    private int _faqsVersion;
+
     private async Task ReloadFaqsAsync(string? selectId)
     {
-        Faqs.Clear();
-        if (SelectedProduct is { } p)
-            foreach (var f in await _store.ListFaqsAsync(p.Id)) Faqs.Add(f);
+        var version = ++_faqsVersion;
+        IReadOnlyList<LiveFaq> loaded = [];
+        if (SelectedProduct is { } p) loaded = await _store.ListFaqsAsync(p.Id);
+        if (version != _faqsVersion) return;
+        Faqs.Sync(loaded, f => f.Id, f => f);
         SelectedFaq = Faqs.FirstOrDefault(f => f.Id == selectId);
     }
 

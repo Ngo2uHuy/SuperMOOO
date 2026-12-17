@@ -54,7 +54,7 @@ public sealed class SystemHealthService(IEnumerable<ICapabilityReporter> reporte
     {
         try
         {
-            await using var conn = db.Open();
+            await using var conn = await db.OpenAsync().ConfigureAwait(false);
             var version = await conn.ExecuteScalarAsync<int>("PRAGMA user_version");
             return new CapabilityItem("Cơ sở dữ liệu", true, $"schema v{version}");
         }

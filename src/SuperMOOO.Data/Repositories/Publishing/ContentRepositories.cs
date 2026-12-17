@@ -32,14 +32,14 @@ public sealed class SourceRepository(IDbConnectionFactory factory) : ISourceRepo
 
     public async Task<IReadOnlyList<ContentSource>> ListAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_content_sources ORDER BY name COLLATE NOCASE, id", cancellationToken: ct))).Select(r => r.ToSource()).ToList();
     }
 
     public async Task<ContentSource?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_content_sources WHERE id = @id", new { id }, cancellationToken: ct));
         return row?.ToSource();
@@ -47,7 +47,7 @@ public sealed class SourceRepository(IDbConnectionFactory factory) : ISourceRepo
 
     public async Task UpsertAsync(ContentSource s, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_content_sources(id, name, kind, root_path, import_mode, recursive, watch_enabled, enabled, created_at, updated_at)
             VALUES (@Id, @Name, @Kind, @RootPath, @ImportMode, @Recursive, @WatchEnabled, @Enabled, @created, @updated)
@@ -65,7 +65,7 @@ public sealed class SourceRepository(IDbConnectionFactory factory) : ISourceRepo
 
     public async Task<bool> RemoveAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "DELETE FROM pub_content_sources WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
@@ -113,19 +113,19 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<string?> FindBySourceAsync(string sourceId, string sourceContentId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await FindBySourceAsync(db, null, sourceId, sourceContentId, ct);
     }
 
     public async Task<string?> FindBySha256Async(string sha256, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await FindBySha256Async(db, null, sha256, ct);
     }
 
     public async Task<AddContentResult> AddAsync(FinishedContent item, IReadOnlyList<MediaAsset> assets, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         try
         {
             await using var tx = await db.BeginTransactionAsync(ct);
@@ -174,7 +174,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
     public async Task<(IReadOnlyList<(FinishedContent Item, string? ThumbnailPath)> Items, int Total)> QueryAsync(
         string? search, string? sourceId, int page, int pageSize, CancellationToken ct, ContentStatus? status = null)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var like = string.IsNullOrWhiteSpace(search) ? null : "%" + EscapeLike(search) + "%";
         var args = new { like, sourceId, status = status?.ToString(), size = pageSize, offset = (page - 1) * pageSize };
         const string where = """
@@ -202,7 +202,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<ContentDetail?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_content_items WHERE id = @id", new { id }, cancellationToken: ct));
         if (row is null) return null;
@@ -214,7 +214,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<IReadOnlyList<FinishedContent>> ListReadyAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_content_items WHERE status = 'Ready' ORDER BY imported_at, id", cancellationToken: ct)))
             .Select(r => r.ToContent()).ToList();
@@ -222,7 +222,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<string?> FindByOriginalPathAsync(string path, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.QueryFirstOrDefaultAsync<string>(new CommandDefinition(
             "SELECT id FROM pub_content_items WHERE original_path = @path COLLATE NOCASE ORDER BY imported_at LIMIT 1",
             new { path }, cancellationToken: ct));
@@ -230,7 +230,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<bool> UpdateAsync(string id, string? tagsJson, bool? isAiGenerated, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_content_items SET tags_json = COALESCE(@tagsJson, tags_json), is_ai_generated = COALESCE(@isAiGenerated, is_ai_generated)
             WHERE id = @id
@@ -239,7 +239,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<bool> UpdateMetadataAsync(string id, ContentMetadataUpdate u, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_content_items SET title = COALESCE(@Title, title), caption = COALESCE(@Caption, caption), language = COALESCE(@Language, language),
               tags_json = COALESCE(@TagsJson, tags_json), is_ai_generated = COALESCE(@IsAiGenerated, is_ai_generated),
@@ -262,7 +262,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<IReadOnlyList<ContentPostRow>> ListPostsAsync(string contentId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<PostRow>(new CommandDefinition("""
             SELECT p.id AS Id, d.title AS DestinationTitle, d.platform AS Platform, p.status AS Status, p.scheduled_at AS ScheduledAt,
                    p.published_at AS PublishedAt, p.remote_url AS RemoteUrl
@@ -275,7 +275,7 @@ public sealed class ContentRepository(IDbConnectionFactory factory) : IContentRe
 
     public async Task<IReadOnlySet<string>> ListPendingMediaPathsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var paths = await db.QueryAsync<string>(new CommandDefinition("""
             SELECT DISTINCT m.stored_path FROM pub_media_assets m
             WHERE m.content_item_id IN (SELECT content_item_id FROM pub_publications
@@ -319,7 +319,7 @@ public sealed class ActionRequiredRepository(IDbConnectionFactory factory) : IAc
 
     public async Task<string> RaiseAsync(string kind, string refId, string title, string detail, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO action_item(id, kind, ref_id, title, detail, created_at)
             VALUES (@id, @kind, @refId, @title, @detail, @now)
@@ -332,7 +332,7 @@ public sealed class ActionRequiredRepository(IDbConnectionFactory factory) : IAc
 
     public async Task<bool> ResolveAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "UPDATE action_item SET resolved_at = @now WHERE id = @id AND resolved_at IS NULL",
             new { id, now = DapperSetup.NowMs }, cancellationToken: ct)) > 0;
@@ -340,7 +340,7 @@ public sealed class ActionRequiredRepository(IDbConnectionFactory factory) : IAc
 
     public async Task<int> ResolveByRefAsync(string kind, string refId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "UPDATE action_item SET resolved_at = @now WHERE kind = @kind AND ref_id = @refId AND resolved_at IS NULL",
             new { kind, refId, now = DapperSetup.NowMs }, cancellationToken: ct));
@@ -348,7 +348,7 @@ public sealed class ActionRequiredRepository(IDbConnectionFactory factory) : IAc
 
     public async Task<(IReadOnlyList<ActionRequired> Items, int Total)> ListAsync(bool includeResolved, int page, int pageSize, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var args = new { includeResolved, size = pageSize, offset = (page - 1) * pageSize };
         var total = await db.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT COUNT(*) FROM action_item WHERE @includeResolved = 1 OR resolved_at IS NULL", args, cancellationToken: ct));
@@ -361,7 +361,7 @@ public sealed class ActionRequiredRepository(IDbConnectionFactory factory) : IAc
 
     public async Task<IReadOnlyList<ActionRequired>> ListOpenByKindAsync(string kind, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM action_item WHERE kind = @kind AND resolved_at IS NULL", new { kind }, cancellationToken: ct)))
             .Select(r => r.ToAction()).ToList();
@@ -369,7 +369,7 @@ public sealed class ActionRequiredRepository(IDbConnectionFactory factory) : IAc
 
     public async Task<int> CountOpenAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT COUNT(*) FROM action_item WHERE resolved_at IS NULL", cancellationToken: ct));
     }
@@ -388,7 +388,7 @@ public sealed class FingerprintStore(IDbConnectionFactory factory) : IFingerprin
     // last_write_at lưu tick UTC (100 ns) thay vì ms: mtime NTFS có đủ tick, so sánh bằng ms sẽ không bao giờ khớp nên cache vô dụng.
     public async Task<(long SizeBytes, DateTimeOffset LastWriteUtc, string Sha256)?> GetAsync(string path, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             "SELECT size_bytes, last_write_at, sha256 FROM pub_file_fingerprints WHERE path = @path", new { path }, cancellationToken: ct));
         return row is null ? null : (row.SizeBytes, new DateTimeOffset(row.LastWriteAt, TimeSpan.Zero), row.Sha256);
@@ -396,7 +396,7 @@ public sealed class FingerprintStore(IDbConnectionFactory factory) : IFingerprin
 
     public async Task UpsertAsync(string path, long sizeBytes, DateTimeOffset lastWriteUtc, string sha256, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_file_fingerprints(path, size_bytes, last_write_at, sha256) VALUES (@path, @sizeBytes, @lastWrite, @sha256)
             ON CONFLICT(path) DO UPDATE SET size_bytes = excluded.size_bytes, last_write_at = excluded.last_write_at, sha256 = excluded.sha256

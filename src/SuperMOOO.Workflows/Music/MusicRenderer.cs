@@ -219,13 +219,13 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
     }
 
     internal static string Description(MusicProject project) => project.Description.Trim() + "\n\n" + string.Join('\n', project.Chapters.Select(ChapterLine));
-    private static string ChapterLine(MusicChapter chapter)
+    internal static string ChapterLine(MusicChapter chapter)
     {
         var seconds = (long)Math.Floor(chapter.StartSeconds);
         var time = seconds >= 3600 ? $"{seconds / 3600}:{seconds % 3600 / 60:00}:{seconds % 60:00}" : $"{seconds / 60:00}:{seconds % 60:00}";
         return time + " " + chapter.Title.Replace('\r', ' ').Replace('\n', ' ');
     }
-    private static string WrapTitle(string title)
+    internal static string WrapTitle(string title)
     {
         var words = title.Replace('\r', ' ').Replace('\n', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var text = new StringBuilder(); var line = 0;
@@ -237,7 +237,7 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
         }
         return text.ToString();
     }
-    private static string FilterPath(string path) => path.Replace('\\', '/').Replace(":", "\\:").Replace("'", "\\'");
+    internal static string FilterPath(string path) => path.Replace('\\', '/').Replace(":", "\\:").Replace("'", "\\'");
     private static string N(double value) => value.ToString("0.########", CultureInfo.InvariantCulture);
     private static IProgress<ProgressInfo>? Stage(IProgress<ProgressInfo>? progress, int index, int count) =>
         progress is null ? null : new StageProgress(progress, index, count);

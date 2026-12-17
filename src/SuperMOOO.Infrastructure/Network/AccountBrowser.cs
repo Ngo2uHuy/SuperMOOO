@@ -6,26 +6,21 @@ namespace SuperMOOO.Infrastructure.Network;
 public sealed record BrowserLaunch(bool Ok, string Message, bool Blocked = false);
 
 /// <summary>
-/// Mở Edge hệ thống với hồ sơ riêng của tài khoản (--user-data-dir dưới DataRoot) để đăng nhập/xác minh thủ công.
+/// Mở Chromium (bản Playwright) với hồ sơ riêng của tài khoản (--user-data-dir dưới DataRoot) để đăng nhập/xác minh thủ công.
 /// Tuyến proxy thì thêm --proxy-server; tuyến VPN/thủ công chỉ nhắc bật VPN (không tự bật ở đây, chỉ chạy khi người dùng bấm).
-/// Không mở khi VPN cả máy đang bật cho tài khoản khác. Cửa sổ đã mở thì không chặn được VPN bật sau đó (Edge sống lâu, không giữ khoá).
+/// Không mở khi VPN cả máy đang bật cho tài khoản khác. Cửa sổ đã mở thì không chặn được VPN bật sau đó (trình duyệt sống lâu, không giữ khoá).
 /// </summary>
 [Service]
 public sealed partial class AccountBrowser(AppPaths paths, NetworkRouteBroker broker, ISettingsStore settings, MachineRouteLock machineLock)
 {
-    public static string? FindEdge() =>
-        new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }
-            .Select(f => Path.Combine(Environment.GetFolderPath(f), "Microsoft", "Edge", "Application", "msedge.exe"))
-            .FirstOrDefault(File.Exists);
-
     public string ProfileDir(string connectionId) => Path.Combine(paths.DataRoot, "browser", connectionId);
 
     public BrowserLaunch Open(string connectionId, AccountIpPolicy? policy, string url, bool reuseExisting = false)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             return new BrowserLaunch(false, "Địa chỉ mở trình duyệt phải là HTTP hoặc HTTPS.");
-        var edge = FindEdge();
-        if (edge is null) return new BrowserLaunch(false, "Không tìm thấy Microsoft Edge trên máy.");
+        var chromium = ChromiumLocator.Find();
+        if (chromium is null) return new BrowserLaunch(false, "Chưa có Chromium trên máy. Bấm \"Lấy thông tin\" ở Cài đặt → Nền tảng một lần để app tự tải.");
 
         var args = new List<string> { $"--user-data-dir={ProfileDir(connectionId)}", "--no-first-run", "--no-default-browser-check", "--new-window", "--disable-background-mode" };
         var note = "";
@@ -42,9 +37,9 @@ public sealed partial class AccountBrowser(AppPaths paths, NetworkRouteBroker br
             if (profile is null) return new BrowserLaunch(false, $"Không có hồ sơ proxy '{id}' của tuyến '{route.Name}'.");
             var socks = profile.Scheme.StartsWith("socks", StringComparison.OrdinalIgnoreCase);
             if (socks && profile.Username is { Length: > 0 })
-                return new BrowserLaunch(false, "Edge không hỗ trợ SOCKS5 có mật khẩu. Dùng proxy HTTP/HTTPS, hoặc proxy SOCKS5 không mật khẩu.");
+                return new BrowserLaunch(false, "Chromium không hỗ trợ SOCKS5 có mật khẩu. Dùng proxy HTTP/HTTPS, hoặc proxy SOCKS5 không mật khẩu.");
             args.Add($"--proxy-server={profile.Scheme}://{profile.Host}:{profile.Port}");
-            if (profile.Username is { Length: > 0 }) note = " Edge sẽ hỏi tên đăng nhập/mật khẩu proxy.";
+            if (profile.Username is { Length: > 0 }) note = " Chromium sẽ hỏi tên đăng nhập/mật khẩu proxy.";
         }
         else if (route is { Kind: NetworkRoute.WindowsVpn or NetworkRoute.WireGuard or NetworkRoute.ManualVpn })
             note = $" Hãy bật VPN '{route.Name}' trước khi đăng nhập.";
@@ -55,18 +50,18 @@ public sealed partial class AccountBrowser(AppPaths paths, NetworkRouteBroker br
             if (_sessions.TryGetValue(connectionId, out var session) && session.Process is { HasExited: false })
             {
                 if (session.RouteKey != routeKey)
-                    return new(false, "Tuyến mạng đã thay đổi. Đóng các cửa sổ Edge của tài khoản rồi mở lại để áp dụng tuyến mới.");
+                    return new(false, "Tuyến mạng đã thay đổi. Đóng các cửa sổ Chromium của tài khoản rồi mở lại để áp dụng tuyến mới.");
                 if (reuseExisting && FindWindows().GetValueOrDefault(connectionId)?.Count > 0)
                     return new(true, "Tài khoản đã có cửa sổ đang mở." + note);
             }
         }
         Directory.CreateDirectory(ProfileDir(connectionId));
-        var psi = new ProcessStartInfo(edge) { UseShellExecute = false };
+        var psi = new ProcessStartInfo(chromium) { UseShellExecute = false };
         foreach (var a in args) psi.ArgumentList.Add(a);
         psi.ArgumentList.Add(url);
         var process = Process.Start(psi);
-        if (process is null) return new BrowserLaunch(false, "Không khởi động được Microsoft Edge.");
+        if (process is null) return new BrowserLaunch(false, "Không khởi động được Chromium.");
         TrackBrowser(connectionId, process, routeKey);
-        return new BrowserLaunch(true, "Đã mở Edge của tài khoản." + note);
+        return new BrowserLaunch(true, "Đã mở Chromium của tài khoản." + note);
     }
 }

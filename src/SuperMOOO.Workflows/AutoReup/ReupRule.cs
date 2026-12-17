@@ -72,7 +72,10 @@ public sealed partial class ReupRuleConfig
 
     [Required(ErrorMessage = "Nhập tên luồng."), StringLength(100)] public string Name { get; set; } = "";
     [Required(ErrorMessage = "Chọn nền tảng nguồn.")] public string SourcePlatform { get; set; } = "tiktok";
-    [Required(ErrorMessage = "Nhập liên kết kênh/nguồn."), StringLength(2000)] public string SourceUrl { get; set; } = "";
+    [Required(ErrorMessage = "Nhập liên kết kênh/nguồn."), StringLength(10000)] public string SourceUrl { get; set; } = "";
+    public IReadOnlyList<string> SourceUrlList => SourceUrl
+        .Split(['\r', '\n', ';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(s => s.Length > 0).Distinct().ToList();
     /// <summary>Id kênh/trang đích (pub_destinations).</summary>
     public List<string> DestinationIds { get; set; } = [];
     /// <summary>Cấu hình theo kênh đích (hồ sơ thị trường, ghi đè). Kênh không có ở đây dùng cài đặt chung của luồng như luồng cũ.</summary>
@@ -81,7 +84,7 @@ public sealed partial class ReupRuleConfig
     public string? SourceRouteId { get; set; }
     [RegularExpression("all|new|limit", ErrorMessage = "Video cũ phải là all, new hoặc limit.")] public string History { get; set; } = "all";
     [Range(1, 10000)] public int HistoryLimit { get; set; } = 50;
-    [RegularExpression("all|videos|shorts|streams", ErrorMessage = "Loại nội dung phải là all, videos, shorts hoặc streams.")] public string ContentType { get; set; } = "all";
+    [RegularExpression("all|videos|shorts|streams|stories", ErrorMessage = "Loại nội dung phải là all, videos, shorts, streams hoặc stories.")] public string ContentType { get; set; } = "all";
     [Range(1, 10080)] public int IntervalMinutes { get; set; } = 10;
     /// <summary>Instagram quét bằng cookie tài khoản cá nhân nên quét dày dễ bị khoá/giới hạn.</summary>
     public const int InstagramMinIntervalMinutes = 15;
@@ -93,9 +96,21 @@ public sealed partial class ReupRuleConfig
     [StringLength(500)] public string Exclude { get; set; } = "";
     [Range(0, 14400)] public double MinSeconds { get; set; }
     [Range(0, 14400)] public double MaxSeconds { get; set; }
+    [Range(0, long.MaxValue)] public long MinViews { get; set; }
+    [Range(0, long.MaxValue)] public long MaxViews { get; set; }
+    public DateOnly? PublishedFrom { get; set; }
+    public DateOnly? PublishedTo { get; set; }
     /// <summary>Bật xử lý video bằng hồ sơ hiệu ứng reup (cùng mô hình với S06).</summary>
     public bool Transform { get; set; }
-    public string ReupPreset { get; set; } = "tiktok";
+    public string ReupPreset { get; set; } = "evasion_medium";
+    /// <summary>Thư mục lưu thành phẩm riêng; để trống thì lưu thư mục AutoReup mặc định của app.</summary>
+    public string? OutputFolder { get; set; }
+    /// <summary>Mẫu tên video thành phẩm: {date} {author} {title} {id} {preset}.</summary>
+    [StringLength(200)] public string FileNameTemplate { get; set; } = "{date}_{author}_{title}_{id}";
+    /// <summary>Bắn thông báo Telegram khi hoàn tất xử lý video.</summary>
+    public bool TelegramNotify { get; set; } = true;
+    /// <summary>Gửi kèm file video (nếu dung lượng dưới 48MB) hoặc ảnh thumbnail qua Telegram.</summary>
+    public bool TelegramSendMedia { get; set; } = true;
     /// <summary>Xử lý AI thay cho reup thường (lồng tiếng / review / tóm tắt). Nguồn và lịch đăng do luồng này quản lý nên Sources, Delivery bị bỏ qua.</summary>
     public AutoRequest? Processing { get; set; }
     [StringLength(500)] public string TitleTemplate { get; set; } = "{title}";
@@ -113,13 +128,17 @@ public sealed partial class ReupRuleConfig
         if (!Validator.TryValidateObject(this, new ValidationContext(this), results, validateAllProperties: true))
             throw new ArgumentException(results[0].ErrorMessage);
 
-        SourceUrl = NormalizeProfile(SourcePlatform, SourceUrl);
+        var urls = SourceUrlList;
+        if (urls.Count == 0) throw new ArgumentException("Nhập ít nhất một liên kết kênh/nguồn.");
+        SourceUrl = string.Join(Environment.NewLine, urls.Select(u => NormalizeProfile(SourcePlatform, u)));
         Destinations = [.. Destinations.Where(d => d.DestinationId.Length > 0).DistinctBy(d => d.DestinationId)];
         var disabled = Destinations.Where(d => !d.Enabled).Select(d => d.DestinationId).ToHashSet();
         DestinationIds = [.. DestinationIds.Distinct().Where(id => !disabled.Contains(id))];
         SourceRouteId = string.IsNullOrWhiteSpace(SourceRouteId) ? null : SourceRouteId;
         if (PublishMode != ReupPublishModes.Download && DestinationIds.Count == 0) throw new ArgumentException("Chọn ít nhất một kênh đích, hoặc chọn Chỉ tải/xử lý.");
         if (MaxSeconds > 0 && MaxSeconds < MinSeconds) throw new ArgumentException("Thời lượng tối đa phải lớn hơn tối thiểu.");
+        if (MaxViews > 0 && MaxViews < MinViews) throw new ArgumentException("Lượt xem tối đa phải lớn hơn tối thiểu.");
+        if (PublishedFrom is { } from && PublishedTo is { } to && to < from) throw new ArgumentException("Ngày đăng đến phải bằng hoặc sau ngày bắt đầu.");
         if (Processing is not null)
         {
             if (Processing.Mode is not (AutoModes.Localize or AutoModes.Review or AutoModes.Summary or AutoModes.Reup))
@@ -168,7 +187,19 @@ public sealed partial class ReupRuleConfig
         var include = Words(Include);
         if (include.Count > 0 && !include.Any(text.Contains)) return false;
         if (Words(Exclude).Any(text.Contains)) return false;
-        return video.Duration is not { } seconds || seconds >= MinSeconds && (MaxSeconds == 0 || seconds <= MaxSeconds);
+        if (ContentType == "stories" && !video.IsStory) return false;
+        if (ContentType == "videos" && (video.IsStory || video.IsPhoto)) return false;
+        if (video.Duration is { } seconds && (seconds < MinSeconds || MaxSeconds > 0 && seconds > MaxSeconds)) return false;
+        if (video.ViewCount is { } views && (views < MinViews || MaxViews > 0 && views > MaxViews)) return false;
+        if ((MinViews > 0 || MaxViews > 0) && video.ViewCount is null) return false;
+        if (video.PublishedAtMs is { } published)
+        {
+            var date = DateTimeOffset.FromUnixTimeMilliseconds(published).ToLocalTime().Date;
+            if (PublishedFrom is { } from && date < from.ToDateTime(TimeOnly.MinValue).Date) return false;
+            if (PublishedTo is { } to && date > to.ToDateTime(TimeOnly.MinValue).Date) return false;
+        }
+        else if (PublishedFrom is not null || PublishedTo is not null) return false;
+        return true;
     }
 
     private static List<string> Words(string csv) => [.. csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(w => w.ToLowerInvariant())];
@@ -207,27 +238,56 @@ public sealed partial class ReupRuleConfig
 
 /// <summary>Video trong danh sách nguồn (không giữ URL tải đã ký hay thông tin đăng nhập của nền tảng).</summary>
 public sealed record ReupVideo(string Key, string Url, string Title, string Author = "", double? Duration = null, long? PublishedAtMs = null,
-    string? Thumbnail = null, string? JobId = null, string? OutputPath = null);
+    string? Thumbnail = null, string? JobId = null, string? OutputPath = null, long? ViewCount = null, bool IsStory = false, bool IsPhoto = false);
 
-/// <summary>Liệt kê video của trang nguồn qua crawler hỗ trợ quét kênh của S10.</summary>
+/// <summary>Liệt kê video của trang nguồn qua crawler hỗ trợ quét kênh của S09.</summary>
 [Service]
 public sealed class ReupSourceLister(CrawlService crawl, YouTubeFeedClient feed, ILogger<ReupSourceLister> log)
 {
     public async Task<IReadOnlyList<ReupVideo>> ListAsync(ReupRuleConfig rule, int maxItems, CancellationToken ct)
     {
-        // RSS không có thời lượng và không phân biệt Shorts/Live, nên chỉ dùng khi luồng không lọc theo hai thứ đó.
-        if (rule.SourcePlatform == "youtube" && maxItems <= YouTubeFeedClient.FeedSize && rule.ContentType == "all" && rule.MinSeconds == 0 && rule.MaxSeconds == 0)
+        var urls = rule.SourceUrlList;
+        if (urls.Count <= 1)
+        {
+            return await ListForUrlAsync(rule, urls.FirstOrDefault() ?? rule.SourceUrl, maxItems, ct);
+        }
+
+        var allVideos = new List<ReupVideo>();
+        var seen = new HashSet<string>();
+        foreach (var url in urls)
         {
             try
             {
-                var items = await feed.ListAsync(rule.SourceUrl, ct);
+                var videos = await ListForUrlAsync(rule, url, maxItems, ct);
+                foreach (var v in videos)
+                {
+                    if (seen.Add(v.Key)) allVideos.Add(v);
+                }
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogWarning(e, "Quét nguồn {Url} trong luồng {Rule} lỗi", url, rule.Name);
+            }
+        }
+        return [.. allVideos.OrderByDescending(v => v.PublishedAtMs ?? 0)];
+    }
+
+    private async Task<IReadOnlyList<ReupVideo>> ListForUrlAsync(ReupRuleConfig rule, string sourceUrl, int maxItems, CancellationToken ct)
+    {
+        // RSS không có thời lượng và không phân biệt Shorts/Live/Story, nên chỉ dùng khi luồng không lọc theo hai thứ đó.
+        if (rule.SourcePlatform == "youtube" && maxItems <= YouTubeFeedClient.FeedSize && rule.ContentType == "all" && rule.MinSeconds == 0 && rule.MaxSeconds == 0
+            && rule.MinViews == 0 && rule.MaxViews == 0 && rule.PublishedFrom is null && rule.PublishedTo is null)
+        {
+            try
+            {
+                var items = await feed.ListAsync(sourceUrl, ct);
                 if (items.Count > 0)
                     return [.. items.Select(x => new ReupVideo(x.ExternalId, x.Url!, x.Title ?? x.ExternalId, x.AuthorName ?? "", null,
                         x.PublishedAt?.ToUnixTimeMilliseconds(), x.ThumbnailUrl)).OrderByDescending(v => v.PublishedAtMs ?? 0)];
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                log.LogWarning(e, "RSS YouTube của {Url} lỗi, chuyển sang yt-dlp", rule.SourceUrl);
+                log.LogWarning(e, "RSS YouTube của {Url} lỗi, chuyển sang yt-dlp", sourceUrl);
             }
         }
 
@@ -239,7 +299,7 @@ public sealed class ReupSourceLister(CrawlService crawl, YouTubeFeedClient feed,
             CrawlResult result;
             try
             {
-                result = await crawl.CrawlAsync(new CrawlRequest(CrawlKind.Channel, rule.SourceUrl, maxItems, CrawlSource.Auto,
+                result = await crawl.CrawlAsync(new CrawlRequest(CrawlKind.Channel, sourceUrl, maxItems, CrawlSource.Auto,
                     new Dictionary<string, string> { ["content_type"] = tabs[i] }), new CrawlOptions(rule.SourcePlatform, "scan_channel"), null, ct);
             }
             // Kênh YouTube có thể thiếu một tab (không có Shorts/Live): bỏ qua tab đó, lỗi ở tab cuối mới báo.
@@ -249,8 +309,12 @@ public sealed class ReupSourceLister(CrawlService crawl, YouTubeFeedClient feed,
             }
 
             foreach (var item in result.Items.Where(x => !string.IsNullOrWhiteSpace(x.ExternalId) && !string.IsNullOrWhiteSpace(x.Url) && seen.Add(x.ExternalId)))
+            {
+                var isStory = item.Kind == "story" || item.Url?.Contains("/stories/") == true || item.Url?.Contains("/story/") == true;
+                var isPhoto = item.Kind is "photo" or "photos" or "carousel" or "slideshow" || item.Url?.Contains("/photo/") == true;
                 videos.Add(new ReupVideo(item.ExternalId, item.Url!, item.Title ?? item.Content ?? item.ExternalId, item.AuthorName ?? "",
-                    item.Duration?.TotalSeconds, item.PublishedAt?.ToUnixTimeMilliseconds(), item.ThumbnailUrl));
+                    item.Duration?.TotalSeconds, item.PublishedAt?.ToUnixTimeMilliseconds(), item.ThumbnailUrl, ViewCount: item.ViewCount, IsStory: isStory, IsPhoto: isPhoto));
+            }
         }
 
         // Mới nhất trước khi biết ngày đăng; nguồn không có ngày giữ nguyên thứ tự trả về.

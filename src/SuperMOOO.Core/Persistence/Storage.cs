@@ -19,4 +19,10 @@ public interface ISettingsStore
     event EventHandler<string>? Changed;
 }
 
-public interface IDbConnectionFactory { DbConnection Open(); }
+public interface IDbConnectionFactory
+{
+    DbConnection Open();
+
+    /// <summary>Microsoft.Data.Sqlite chạy đồng bộ kể cả API async: mở trên thread pool để (kèm ConfigureAwait(false)) truy vấn phía sau không chặn UI.</summary>
+    Task<DbConnection> OpenAsync() => Task.Run(Open);
+}

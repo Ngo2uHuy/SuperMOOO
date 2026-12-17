@@ -109,13 +109,13 @@ public sealed partial class PublishingViewModel : ObservableObject
         IActionRequiredRepository actions, IContentRepository contents, SuperMOOO.AI.Llm.LlmProviderRegistry llm, IDialogService dialogs,
         SuperMOOO.Publishing.Analytics.AnalyticsService analytics, SuperMOOO.Publishing.Library.ContentIngestService ingest, S21.ContentHandoff handoff,
         ICampaignRepository campaignRepository, ISourceRepository sourceRepository, ISettingsStore settings, PublishMediaPreparer mediaPreparer,
-        IpCountryGuard ipGuard, IPublishSettingsStore publishSettings)
+        IpCountryGuard ipGuard, IPublishSettingsStore publishSettings, SuperMOOO.Publishing.Analytics.YouTubeCountryReportService countryReport)
     {
         var postActions = new PostActions(publications, dialogs);
         Today = new TodayViewModel(publications, actions, postActions, dialogs, ipGuard);
         Posts = new PostsViewModel(publications, postActions, dialogs);
         Calendar = new CalendarViewModel(publications);
-        Analytics = new AnalyticsViewModel(analytics, dialogs, campaignRepository, sourceRepository).Init();
+        Analytics = new AnalyticsViewModel(analytics, dialogs, campaignRepository, sourceRepository, countryReport).Init();
         Compose = new ComposeViewModel(publications, oauth, platform, contents, llm, postActions, dialogs, ingest, handoff, settings, mediaPreparer, publishSettings);
         Compose.Created += () => _ = Post(async () => { await Posts.LoadAsync(); await Today.LoadAsync(); });
     }
@@ -124,15 +124,35 @@ public sealed partial class PublishingViewModel : ObservableObject
     [ObservableProperty]
     public partial int SelectedTab { get; set; } = 1;
 
+    partial void OnSelectedTabChanged(int value) => _ = EnsureTabLoadedAsync(value);
+
+    private Task EnsureTabLoadedAsync(int tab)
+    {
+        if (!_loadedTabs.Add(tab)) return Task.CompletedTask;
+        return tab switch
+        {
+            0 => Today.LoadAsync(),
+            2 => Calendar.LoadAsync(),
+            3 => Posts.LoadAsync(),
+            4 => Analytics.LoadAsync(),
+            _ => Task.CompletedTask,
+        };
+    }
+
     public TodayViewModel Today { get; }
     public PostsViewModel Posts { get; }
     public CalendarViewModel Calendar { get; }
     public AnalyticsViewModel Analytics { get; }
     public ComposeViewModel Compose { get; }
 
+    private readonly HashSet<int> _loadedTabs = [];
+
+    // Tab Soạn bài luôn nạp (nhận bài từ S21), tab Hôm nay nạp để có số trên tiêu đề; tab khác nạp lần đầu khi mở.
     public async Task LoadAsync()
     {
-        await Task.WhenAll(Today.LoadAsync(), Posts.LoadAsync(), Calendar.LoadAsync(), Compose.LoadAsync(), Analytics.LoadAsync());
+        _loadedTabs.Clear();
+        var tab = SelectedTab;
+        await Task.WhenAll(Compose.LoadAsync(), EnsureTabLoadedAsync(0), EnsureTabLoadedAsync(tab));
         // "Soạn bài" từ S21: mở thẳng tab Soạn bài thay vì tab đang chọn lần trước.
         if (Compose.TookHandoff)
         {
@@ -161,8 +181,9 @@ public sealed partial class PublishingViewModel : ObservableObject
             using var timer = new PeriodicTimer(RefreshEvery);
             while (await timer.WaitForNextTickAsync(ct))
             {
-                await Today.LoadAsync();
-                await Posts.LoadAsync();
+                var tab = SelectedTab;
+                if (tab == 0) await Today.LoadAsync();
+                else if (tab == 3) await Posts.LoadAsync();
                 await Compose.AutoSaveAsync();
             }
         }

@@ -25,7 +25,7 @@ public sealed class MetricSampleRepository(IDbConnectionFactory factory) : IMetr
 
     public async Task RecordAsync(MetricSample sample, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO metric_sample(content_item_id, platform, entity_key, entity_title, url, metric, value, recorded_at)
             VALUES (@ContentItemId, @Platform, @EntityKey, @EntityTitle, @Url, @Metric, @Value, @at)
@@ -40,7 +40,7 @@ public sealed class MetricSampleRepository(IDbConnectionFactory factory) : IMetr
     public async Task<IReadOnlyList<MetricSample>> HistoryAsync(string entityKey, string? metric = null, int limit = 50,
         CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<Row>(new CommandDefinition("""
             SELECT id, content_item_id, platform, entity_key, entity_title, url, metric, value, recorded_at
             FROM metric_sample WHERE entity_key = @entityKey AND (@metric IS NULL OR metric = @metric)
@@ -52,7 +52,7 @@ public sealed class MetricSampleRepository(IDbConnectionFactory factory) : IMetr
 
     public async Task<IReadOnlyList<MetricEntity>> ListEntitiesAsync(int limit = 200, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<EntityRow>(new CommandDefinition("""
             SELECT platform, entity_key, MAX(entity_title) AS entity_title
             FROM metric_sample GROUP BY platform, entity_key ORDER BY MAX(recorded_at) DESC LIMIT @limit

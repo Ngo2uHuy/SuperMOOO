@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using SuperMOOO.App.Controls;
+using SuperMOOO.Core.Jobs;
 using SuperMOOO.Media.Render;
 using SuperMOOO.Media.Subtitles;
 using SuperMOOO.Workflows.Timeline;
@@ -13,6 +14,7 @@ public sealed partial class TimelineViewModel : JobViewModelBase
 {
     private readonly IMediaProbe _probe;
     private readonly TimelineRenderer _renderer;
+    private readonly TimelineExportService _export;
     private readonly AppPaths _paths;
     private readonly List<TimelineProject> _undo = [];
     private readonly List<TimelineProject> _redo = [];
@@ -24,16 +26,18 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     private string? _renderedSources;
     public bool IsPreviewCurrent { get; private set; }
 
-    public TimelineViewModel(IMediaProbe probe, TimelineRenderer renderer, AppPaths paths, JobTracker tracker, IDialogService dialogs)
+    public TimelineViewModel(IMediaProbe probe, TimelineRenderer renderer, TimelineExportService export, AppPaths paths, JobTracker tracker, IDialogService dialogs)
         : base(tracker, dialogs)
     {
         _probe = probe;
         _renderer = renderer;
+        _export = export;
         _paths = paths;
         _saved = Project;
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsRunning)) OnPropertyChanged(nameof(CanEdit)); };
     }
 
+    protected override string? JobsOwner => JobOwner.Screen("S17");
     public ObservableCollection<TimelineClip> Clips { get; } = [];
     public static IReadOnlyList<string> Aspects { get; } = ["16:9", "9:16", "1:1", "Original"];
     public static IReadOnlyList<int> Heights { get; } = [360, 480, 720, 1080, 2160];
@@ -359,8 +363,9 @@ public sealed partial class TimelineViewModel : JobViewModelBase
 
     [RelayCommand] private async Task ExportAsync()
     {
-        if (IsRunning || Dialogs.SaveFile("Xuất timeline", "MP4|*.mp4", "timeline.mp4") is not { } path) return;
-        if (await RunDirectAsync((p, ct) => _renderer.RenderAsync(Project, path, false, p, ct), "Xuất video timeline…"))
-        { Status = "Đã xuất: " + path; Dialogs.Info("Xuất video hoàn tất", path); }
+        if (Dialogs.SaveFile("Xuất timeline", "MP4|*.mp4", "timeline.mp4") is not { } path) return;
+        var snapshot = Project;
+        if (await GuardAsync(() => _export.EnqueueAsync(snapshot, path)))
+        { Status = "Đã đưa vào hàng đợi: " + path; Dialogs.Info("Đã đưa vào hàng đợi", "Theo dõi tiến độ ở khung Tác vụ của màn này; có thể xếp thêm bản xuất khác."); }
     }
 }

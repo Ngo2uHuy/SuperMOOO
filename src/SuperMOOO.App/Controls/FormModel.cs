@@ -1,5 +1,6 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SuperMOOO.Core.Operations;
@@ -52,6 +53,54 @@ public sealed class FormModel
 
     public string? GeneralError { get; private set; }
 
+    // '|' không thể có trong đường dẫn Windows nên dùng làm dấu ngăn nhiều file trong một ô.
+    public const string PathSeparator = " | ";
+
+    /// <summary>Trường file bắt buộc đầu tiên (tệp nguồn): nhận nhiều file để chạy cùng thiết lập cho từng file.</summary>
+    public FormFieldViewModel? BatchField => Fields.FirstOrDefault(f => f.Meta.Kind == FieldKind.File && f.Meta.Required);
+
+    public static string[] SplitPaths(string? text) =>
+        (text ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Một request cho mỗi file của <see cref="BatchField"/>; không có trường đó hoặc chỉ một file thì như TryBuild.</summary>
+    public bool TryBuildAll(out IReadOnlyList<object> requests)
+    {
+        requests = [];
+        var batch = BatchField;
+        var paths = SplitPaths(batch?.Text);
+        if (batch is null || paths.Length <= 1)
+        {
+            if (!TryBuild(out var single) || single is null) return false;
+            requests = [single];
+            return true;
+        }
+
+        var raw = batch.Text;
+        var built = new List<object>();
+        try
+        {
+            foreach (var path in paths.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                batch.Text = path;
+                if (!TryBuild(out var request) || request is null)
+                {
+                    if (batch.Error is not null) batch.Error = $"{Path.GetFileName(path)}: {batch.Error}";
+                    return false;
+                }
+                built.Add(request);
+            }
+        }
+        finally
+        {
+            var error = batch.Error;
+            batch.Text = raw;
+            batch.Error = error;
+        }
+
+        requests = built;
+        return true;
+    }
+
     public bool TryBuild(out object? request)
     {
         GeneralError = null;
@@ -102,7 +151,8 @@ public sealed class FormModel
                 field.Error = "Chọn một giá trị trong danh sách.";
                 return null;
             case FieldKind.Number:
-                if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) return JsonValue.Create(number);
+                if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var number)
+                    || double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return JsonValue.Create(number);
                 field.Error = "Không phải số.";
                 return null;
             case FieldKind.DateTime:

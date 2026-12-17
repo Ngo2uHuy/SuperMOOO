@@ -43,6 +43,14 @@ public sealed class TtsNativeSettings
     public Dictionary<string, string> LanguagePriority { get; set; } = [];
 }
 
+// Section "tts.elevenlabs": voice_settings gửi kèm mỗi lần đọc (0–1). Stability thấp = nhấn nhá cảm xúc hơn, cao = đều và ổn định hơn.
+public sealed class TtsElevenLabsSettings
+{
+    public double Stability { get; set; } = 0.4;
+    public double SimilarityBoost { get; set; } = 0.8;
+    public double Style { get; set; } = 0.2;
+}
+
 // Section "tts.edge": endpoint không chính thức nên mặc định tắt, token cấu hình được.
 public sealed class TtsEdgeSettings
 {

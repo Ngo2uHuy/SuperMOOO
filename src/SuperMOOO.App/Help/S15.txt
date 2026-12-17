@@ -1,16 +1,20 @@
-Tác vụ (Jobs)
+Tác vụ
 
 Dùng để:
 Theo dõi, huỷ và chạy lại mọi việc chạy nền (tải video, lồng tiếng, reup, đăng bài…).
 
 Các bước:
-1. Lọc theo "Trạng thái" ở phía trên; danh sách tự cập nhật.
+1. Lọc theo "Trạng thái" và "Màn / loại" (chọn một màn hoặc một loại tác vụ) ở phía trên, hoặc gõ vào ô "Tìm theo tiêu đề"; danh sách tự cập nhật.
 2. Chọn một tác vụ để xem tiến độ, các bước, thông báo/lỗi.
 3. Bấm "Huỷ" để dừng tác vụ đang chạy hoặc đang chờ.
-4. Bấm "Thử lại từ bước lỗi" để chạy tiếp (bước đã xong được giữ), hoặc "Thử lại từ đầu" để chạy lại toàn bộ.
+4. Bấm "Chạy lại từ bước lỗi" để chạy tiếp (bước đã xong được giữ), hoặc "Chạy lại từ đầu" để chạy lại toàn bộ.
+
+5. Tác vụ đã xong: chọn rồi bấm "Mở file kết quả" hoặc "Mở thư mục". "Thử lại tất cả lỗi" chạy lại từ bước lỗi mọi tác vụ lỗi trong danh sách đang hiện; "Huỷ tất cả" (có xác nhận) huỷ mọi tác vụ đang chạy/chờ trong danh sách đang hiện.
 
 Mẹo:
 - Tiến trình con được tắt hẳn khi huỷ.
+- Cột Loại và Trạng thái hiển thị tên tiếng Việt. Mở từ ô "Đang chờ"/"Lỗi hôm nay" ở Tổng quan thì danh sách đã lọc sẵn; đổi lại "Tất cả" ở ô Trạng thái.
+- Danh sách tối đa 200 tác vụ mới nhất theo bộ lọc; ô tìm chỉ lọc trong số đó.
 - "Làm mới" tải lại danh sách khi cần.
 
 Lưu ý / lỗi thường gặp:

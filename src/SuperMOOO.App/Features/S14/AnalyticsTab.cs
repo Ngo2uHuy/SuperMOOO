@@ -8,6 +8,7 @@ using SuperMOOO.Core.Persistence;
 using SuperMOOO.Core.Publishing;
 using SuperMOOO.Infrastructure.Tabular;
 using SuperMOOO.Publishing.Analytics;
+using SuperMOOO.Publishing.Connectors.YouTube;
 using SuperMOOO.Publishing.Contracts;
 using SuperMOOO.Publishing.Scheduling;
 
@@ -27,15 +28,20 @@ public sealed record TopPostRow(string Title, string Destination, string Platfor
 
 public sealed record BestTimeRow(string Channel, string Platform, string Summary);
 
+public sealed record CountryRow(string Country, string Views, string Minutes, string Revenue, string Rpm);
+
 public sealed record HealthRow(string Created, string Channel, string Detail);
 
 /// <summary>Tab "Hiệu quả": tổng quan theo kỳ, theo kênh, top bài, biểu đồ, giờ đăng tốt, cảnh báo bất thường, xuất CSV. Đọc số đã đồng bộ nền, không gọi API nền tảng.</summary>
-public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDialogService dialogs, ICampaignRepository campaigns, ISourceRepository sources) : ObservableObject
+public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDialogService dialogs, ICampaignRepository campaigns, ISourceRepository sources,
+    YouTubeCountryReportService countryReport) : ObservableObject
 {
     private const int PageSize = 50;
 
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
     private bool _loading;
+    private bool _reloadPending;
+    private bool _settingFilters;
 
     public IReadOnlyList<PeriodChoice> Periods { get; } = [new("7 ngày", 7), new("30 ngày", 30), new("90 ngày", 90), new("365 ngày", 365)];
 
@@ -53,6 +59,8 @@ public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDial
     public ObservableCollection<BestTimeRow> BestTimes { get; } = [];
     public ObservableCollection<HealthRow> Alerts { get; } = [];
     public ObservableCollection<MetricChoice> ChartOptions { get; } = [];
+    public ObservableCollection<FilterChoice> CountryChannels { get; } = [];
+    public ObservableCollection<CountryRow> Countries { get; } = [];
 
     public IReadOnlyList<MetricSample> ChartSamples { get; private set; } = [];
 
@@ -89,6 +97,18 @@ public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDial
     public partial int AlertCount { get; set; }
 
     [ObservableProperty]
+    public partial FilterChoice? CountryChannel { get; set; }
+
+    [ObservableProperty]
+    public partial DateTime CountryFrom { get; set; } = DateTime.Today.AddDays(-28);
+
+    [ObservableProperty]
+    public partial DateTime CountryTo { get; set; } = DateTime.Today;
+
+    [ObservableProperty]
+    public partial string CountryNote { get; set; } = "";
+
+    [ObservableProperty]
     public partial string ChartTitle { get; set; } = "";
 
     partial void OnPeriodChanged(PeriodChoice value) => Reload();
@@ -105,12 +125,14 @@ public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDial
     {
         Period = Periods[1];
         Platform = Platforms[0];
+        _ = LoadCountryChannelsAsync();
         return this;
     }
 
     private void Reload()
     {
-        if (_loading || Period is null || Platform is null || CampaignFilter is null || SourceFilter is null) return;
+        if (_settingFilters || Period is null || Platform is null || CampaignFilter is null || SourceFilter is null) return;
+        if (_loading) { _reloadPending = true; return; }
         Page = 1;
         _ = LoadAsync();
     }
@@ -132,6 +154,48 @@ public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDial
         {
             dialogs.Error(ex.Message);
         }
+    }
+
+    [RelayCommand]
+    private async Task LoadCountriesAsync()
+    {
+        try
+        {
+            if (CountryChannels.Count == 0) await LoadCountryChannelsAsync();
+            if (CountryChannel?.Id is not { } id)
+            {
+                dialogs.Error("Chưa có kênh YouTube nào để xem theo quốc gia.");
+                return;
+            }
+            var report = await countryReport.GetAsync(id, DateOnly.FromDateTime(CountryFrom), DateOnly.FromDateTime(CountryTo), default);
+            UiPost.Run(_ui, () =>
+            {
+                Replace(Countries, report.Rows.Select(ToCountry));
+                CountryNote = report.Note ?? (report.Rows.Count == 0 ? "YouTube Analytics chưa có dữ liệu theo quốc gia trong khoảng này." : "");
+            });
+        }
+        catch (PublishingException ex)
+        {
+            dialogs.Error(ex.Message);
+        }
+    }
+
+    public async Task LoadCountryChannelsAsync()
+    {
+        var channels = (await countryReport.ListChannelsAsync(default)).Select(d => new FilterChoice(d.Id, d.Title)).ToList();
+        var keep = CountryChannel?.Id;
+        CountryChannels.Sync(channels, c => c.Id ?? "", c => c.Label);
+        CountryChannel = CountryChannels.FirstOrDefault(c => c.Id == keep) ?? CountryChannels.FirstOrDefault();
+    }
+
+    private static CountryRow ToCountry(YouTubeCountryRow r)
+    {
+        // RegionInfo ném lỗi với mã không phải quốc gia (vd "ZZ" = không xác định): giữ mã thô.
+        var name = r.Country;
+        try { name = $"{r.Country} · {new RegionInfo(r.Country).DisplayName}"; }
+        catch (ArgumentException) { }
+        var rpm = r.Revenue is { } rev && r.Views is > 0 ? Num(rev / r.Views * 1000) : "";
+        return new CountryRow(name, Num(r.Views), Num(r.Minutes), Num(r.Revenue), rpm);
     }
 
     [RelayCommand]
@@ -181,13 +245,18 @@ public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDial
             var campaign = CampaignFilter?.Id;
             var source = SourceFilter?.Id;
             var chart = keepChartChoice ? ChartMetric : null;
-            var overview = await analytics.GetReportAsync(new AnalyticsReportRequest(from, to, AnalyticsGroupBy.Platform, platform, CampaignId: campaign, SourceId: source,
-                ChartPlatform: chart?.Platform, ChartMetricKey: chart?.Key), default);
-            var channels = await analytics.GetReportAsync(new AnalyticsReportRequest(from, to, AnalyticsGroupBy.Channel, platform, CampaignId: campaign, SourceId: source), default);
-            var best = await analytics.GetBestTimesAsync(new GetBestTimesRequest(), default);
-            var events = await analytics.ListHealthEventsAsync(50, default);
-            var budgets = await analytics.BudgetUsageAsync(default);
-            var posts = await analytics.TopPostsAsync(from, to, platform, null, Page, PageSize, default, campaign, source);
+            var page = Page;
+            // Task.Run: dựng báo cáo (gom điểm số liệu) tốn CPU, chạy song song ngoài UI thread.
+            var overviewTask = Task.Run(() => analytics.GetReportAsync(new AnalyticsReportRequest(from, to, AnalyticsGroupBy.Platform, platform, CampaignId: campaign, SourceId: source,
+                ChartPlatform: chart?.Platform, ChartMetricKey: chart?.Key), default));
+            var channelsTask = Task.Run(() => analytics.GetReportAsync(new AnalyticsReportRequest(from, to, AnalyticsGroupBy.Channel, platform, CampaignId: campaign, SourceId: source), default));
+            var bestTask = Task.Run(() => analytics.GetBestTimesAsync(new GetBestTimesRequest(), default));
+            var eventsTask = Task.Run(() => analytics.ListHealthEventsAsync(50, default));
+            var budgetsTask = Task.Run(() => analytics.BudgetUsageAsync(default));
+            var postsTask = Task.Run(() => analytics.TopPostsAsync(from, to, platform, null, page, PageSize, default, campaign, source));
+            await Task.WhenAll(overviewTask, channelsTask, bestTask, eventsTask, budgetsTask, postsTask);
+            var (overview, channels, best, events, budgets, posts) =
+                (overviewTask.Result, channelsTask.Result, bestTask.Result, eventsTask.Result, budgetsTask.Result, postsTask.Result);
 
             UiPost.Run(_ui, () =>
             {
@@ -209,19 +278,28 @@ public sealed partial class AnalyticsViewModel(AnalyticsService analytics, IDial
         {
             _loading = false;
         }
+        if (_reloadPending)
+        {
+            _reloadPending = false;
+            Reload();
+        }
     }
 
     /// <summary>Danh sách lọc chiến dịch/nguồn; giữ lựa chọn hiện tại. Đặt lại lựa chọn khi đang _loading nên không kích hoạt nạp lại.</summary>
     private async Task LoadFiltersAsync()
     {
-        var campaignList = (await campaigns.ListAsync(default)).Select(c => new FilterChoice(c.Id, c.Name)).ToList();
-        var sourceList = (await sources.ListAsync(default)).Select(s => new FilterChoice(s.Id, s.Name)).ToList();
+        var campaignTask = campaigns.ListAsync(default);
+        var sourceTask = sources.ListAsync(default);
+        var campaignList = (await campaignTask).Select(c => new FilterChoice(c.Id, c.Name)).ToList();
+        var sourceList = (await sourceTask).Select(s => new FilterChoice(s.Id, s.Name)).ToList();
         var keepCampaign = CampaignFilter?.Id;
         var keepSource = SourceFilter?.Id;
         CampaignChoices.Sync([new FilterChoice(null, "Mọi chiến dịch"), .. campaignList], c => c.Id ?? "", c => c.Label);
         SourceChoices.Sync([new FilterChoice(null, "Mọi nguồn"), .. sourceList], c => c.Id ?? "", c => c.Label);
+        _settingFilters = true;
         CampaignFilter = CampaignChoices.FirstOrDefault(c => c.Id == keepCampaign) ?? CampaignChoices[0];
         SourceFilter = SourceChoices.FirstOrDefault(c => c.Id == keepSource) ?? SourceChoices[0];
+        _settingFilters = false;
     }
 
     private async Task LoadTopPostsAsync()

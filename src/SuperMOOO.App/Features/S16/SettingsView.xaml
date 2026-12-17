@@ -14,9 +14,18 @@
       </Grid.ColumnDefinitions>
       <ui:Card Style="{StaticResource FillSection}" Margin="0" Padding="6">
         <ui:ListView x:Name="Sections" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ui:ListView.GroupStyle>
+            <GroupStyle>
+              <GroupStyle.HeaderTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Name}" Style="{StaticResource Hint}" FontWeight="SemiBold" Margin="8,12,0,2" />
+                </DataTemplate>
+              </GroupStyle.HeaderTemplate>
+            </GroupStyle>
+          </ui:ListView.GroupStyle>
           <ui:ListView.ItemTemplate>
             <DataTemplate>
-              <StackPanel Orientation="Horizontal" Margin="4,8">
+              <StackPanel Orientation="Horizontal" Margin="4,6">
                 <ui:SymbolIcon Symbol="{Binding Icon}" Margin="0,0,12,0" />
                 <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
               </StackPanel>

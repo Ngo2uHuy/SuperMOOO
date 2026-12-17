@@ -30,7 +30,6 @@ public partial class LocalizeView : UserControl, IAsyncScreen
         };
         jobs.ResultSelected += (_, path) => viewModel.ShowResult(path);
         Loaded += OnLoaded;
-        Unloaded += (_, _) => _result.Dispose();
     }
 
     private void ExpandFrameClick(object sender, RoutedEventArgs e)
@@ -50,17 +49,17 @@ public partial class LocalizeView : UserControl, IAsyncScreen
         await _load;
     }
 
-    private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    private int _frameSeq;
+
+    private async void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(LocalizeViewModel.PreviewFramePath)) return;
         var path = ((LocalizeViewModel)DataContext).PreviewFramePath;
-        if (path is null || !File.Exists(path)) return;
-        // OnLoad để không giữ khoá file khung hình.
-        var image = new BitmapImage();
-        image.BeginInit();
-        image.CacheOption = BitmapCacheOption.OnLoad;
-        image.UriSource = new Uri(path);
-        image.EndInit();
+        if (path is null) return;
+        var seq = ++_frameSeq;
+        // Giữ độ phân giải gốc: RegionOverlay quy vùng cắt theo pixel của ảnh.
+        var image = await FrameImageLoader.LoadAsync(path);
+        if (image is null || seq != _frameSeq) return;
         Frame.Source = image;
         FrameEmpty.Visibility = Visibility.Collapsed;
     }

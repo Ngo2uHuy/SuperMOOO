@@ -23,6 +23,14 @@ public interface IDialogService
     /// <summary>Văn bản dài chỉ để đọc (hướng dẫn).</summary>
     Task ShowTextAsync(string title, string text);
 
+    /// <summary>Hộp nhập nhiều ô (ContentDialog); trả giá trị theo thứ tự ô, null khi huỷ.</summary>
+    Task<IReadOnlyList<string>?> PromptAsync(string title, IReadOnlyList<PromptField> fields, string confirmText = "Lưu") =>
+        Task.FromResult<IReadOnlyList<string>?>(null);
+
+    /// <summary>Hộp thoại nội dung tuỳ biến (ContentDialog); true khi bấm nút đồng ý. `onReady` nhận hàm bật/tắt nút đồng ý (vd. tắt khi chưa nhập đủ).</summary>
+    Task<bool> ShowFormAsync(string title, FrameworkElement content, string confirmText, Action<Action<bool>>? onReady = null) =>
+        Task.FromResult(false);
+
     string? OpenFile(string title, string filter);
     string[] OpenFiles(string title, string filter);
     string? SaveFile(string title, string filter, string defaultName);
@@ -65,6 +73,50 @@ public sealed class WpfDialogService(ISnackbarService snackbar, IContentDialogSe
         dialog.DialogMaxWidth = 720;
     });
 
+    public async Task<IReadOnlyList<string>?> PromptAsync(string title, IReadOnlyList<PromptField> fields, string confirmText = "Lưu")
+    {
+        var panel = new StackPanel { MinWidth = 480 };
+        var boxes = new List<System.Windows.Controls.TextBox>();
+        foreach (var f in fields)
+        {
+            panel.Children.Add(new TextBlock { Text = f.Label, Margin = new Thickness(0, boxes.Count == 0 ? 0 : 12, 0, 4) });
+            var box = new System.Windows.Controls.TextBox
+            {
+                Text = f.Value, AcceptsReturn = f.Multiline, TextWrapping = f.Multiline ? TextWrapping.Wrap : TextWrapping.NoWrap,
+                MinHeight = f.Multiline ? 120 : 0, MaxHeight = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+            };
+            boxes.Add(box);
+            panel.Children.Add(box);
+            if (!string.IsNullOrEmpty(f.Hint))
+                panel.Children.Add(new TextBlock { Text = f.Hint, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+        }
+        var result = await ShowAsync(dialog =>
+        {
+            dialog.Title = title;
+            dialog.Content = panel;
+            dialog.PrimaryButtonText = confirmText;
+            dialog.CloseButtonText = "Huỷ";
+            dialog.DefaultButton = ContentDialogButton.Primary;
+            dialog.DialogMaxWidth = 720;
+        });
+        return result == ContentDialogResult.Primary ? boxes.Select(b => b.Text).ToList() : null;
+    }
+
+    public async Task<bool> ShowFormAsync(string title, FrameworkElement content, string confirmText, Action<Action<bool>>? onReady = null)
+    {
+        var result = await ShowAsync(dialog =>
+        {
+            dialog.Title = title;
+            dialog.Content = content;
+            dialog.PrimaryButtonText = confirmText;
+            dialog.CloseButtonText = "Huỷ";
+            dialog.DefaultButton = ContentDialogButton.Primary;
+            dialog.DialogMaxWidth = 720;
+            onReady?.Invoke(enabled => dialog.IsPrimaryButtonEnabled = enabled);
+        });
+        return result == ContentDialogResult.Primary;
+    }
+
     public string? OpenFile(string title, string filter)
     {
         var dialog = new OpenFileDialog { Title = title, Filter = filter };
@@ -104,6 +156,9 @@ public sealed class WpfDialogService(ISnackbarService snackbar, IContentDialogSe
         return contentDialogs.ShowAsync(dialog, CancellationToken.None);
     }
 }
+
+/// <param name="Hint">Dòng gợi ý dưới ô (giới hạn, định dạng).</param>
+public sealed record PromptField(string Label, string Value, bool Multiline = false, string? Hint = null);
 
 public static partial class ErrorText
 {

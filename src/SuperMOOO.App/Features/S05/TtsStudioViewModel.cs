@@ -19,10 +19,29 @@ public sealed record HistoryItem(string Path, string Operation, string Size)
     public string Name => System.IO.Path.GetFileName(Path);
 }
 
+/// <summary>Lựa chọn lần chạy trước của S05 (khoá "ui.s05"); Saved=false là chưa lưu lần nào nên giữ mặc định.</summary>
+public sealed class TtsStudioUiSettings
+{
+    public bool Saved { get; set; }
+    public string Language { get; set; } = "";
+    public string Engine { get; set; } = "";
+    public string VoiceId { get; set; } = "";
+    public double Speed { get; set; }
+    public double Pitch { get; set; }
+    public string Effect { get; set; } = "";
+    public double EffectPitch { get; set; }
+    public string Format { get; set; } = "";
+    public string DenoiseMode { get; set; } = "";
+    public bool DoDenoise { get; set; }
+    public bool DoDetect { get; set; }
+    public bool DoTrim { get; set; }
+    public int RvcPitch { get; set; }
+}
+
 /// <summary>S05: tạo giọng (kịch bản, hàng loạt .txt), hiệu ứng giọng, xử lý audio AI, clone, TTS local; RVC chỉ hiện khi worker có.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class TtsStudioViewModel(TtsStudioService studio, VoiceEffectPresets effects, MediaFileRepository history,
-    RvcVoiceConverter rvc, VoiceSpeed voiceSpeed, IAudioPlayer player, ShellService shell, JobTracker tracker, IDialogService dialogs) : JobViewModelBase(tracker, dialogs)
+    RvcVoiceConverter rvc, VoiceSpeed voiceSpeed, IAudioPlayer player, ShellService shell, JobTracker tracker, IDialogService dialogs, ISettingsStore settings) : JobViewModelBase(tracker, dialogs)
 {
     protected override string JobsOwner => JobOwner.Screen("S05");
 
@@ -63,34 +82,71 @@ public sealed partial class TtsStudioViewModel(TtsStudioService studio, VoiceEff
     [ObservableProperty] public partial RvcModel? SelectedRvcModel { get; set; }
     [ObservableProperty] public partial int RvcPitch { get; set; }
 
+    // Đang nạp cấu hình: đổi Language/Engine lúc này không được nạp giọng thêm lần nữa.
+    private bool _loading;
+
     public async Task LoadAsync()
     {
-        Language ??= Languages[0];
-        SelectedEffect ??= Effects.FirstOrDefault();
+        var ui = settings.Get<TtsStudioUiSettings>("ui.s05");
+        _loading = true;
+        Language = Languages.FirstOrDefault(l => l.Code == ui.Language) ?? Language ?? Languages[0];
+        SelectedEffect = Effects.FirstOrDefault(e => e.Id == ui.Effect) ?? SelectedEffect ?? Effects.FirstOrDefault();
+        if (ui.Saved)
+        {
+            SelectedEngine = Engines.Contains(ui.Engine) ? ui.Engine : "Tất cả";
+            Speed = ui.Speed; Pitch = ui.Pitch; EffectPitch = ui.EffectPitch;
+            Format = Formats.Contains(ui.Format) ? ui.Format : "wav";
+            DenoiseMode = DenoiseModes.Contains(ui.DenoiseMode) ? ui.DenoiseMode : "Ai";
+            DoDenoise = ui.DoDenoise; DoDetect = ui.DoDetect; DoTrim = ui.DoTrim; RvcPitch = ui.RvcPitch;
+        }
         if (ScriptText.Length == 0) ScriptText = TtsStudioService.SampleText(Language.Code);
-        await ReloadVoicesAsync();
+        _loading = false;
+        await LoadVoicesAsync(ui.Saved ? ui.VoiceId : null);
         await RefreshHistoryAsync();
         await ReloadRvcAsync();
     }
 
-    partial void OnScriptTextChanged(string value) =>
-        CountText = $"{value.Length:N0} ký tự • {value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length} từ";
+    private void SaveUi() => _ = settings.SetAsync("ui.s05", new TtsStudioUiSettings
+    {
+        Saved = true, Language = Language?.Code ?? "", Engine = SelectedEngine, VoiceId = SelectedVoice?.Id ?? "", Speed = Speed, Pitch = Pitch,
+        Effect = SelectedEffect?.Id ?? "", EffectPitch = EffectPitch, Format = Format, DenoiseMode = DenoiseMode,
+        DoDenoise = DoDenoise, DoDetect = DoDetect, DoTrim = DoTrim, RvcPitch = RvcPitch
+    });
 
-    partial void OnSelectedEngineChanged(string value) => _ = ReloadVoicesAsync();
-    partial void OnLanguageChanged(LanguageChoice? value) => _ = ReloadVoicesAsync();
+    partial void OnScriptTextChanged(string value)
+    {
+        // Đếm từ không cấp phát: Split cả kịch bản dài trên mỗi phím gõ làm màn khựng.
+        var words = 0;
+        var inWord = false;
+        foreach (var ch in value)
+        {
+            var space = char.IsWhiteSpace(ch);
+            if (!space && !inWord) words++;
+            inWord = !space;
+        }
+        CountText = $"{value.Length:N0} ký tự • {words} từ";
+    }
+
+    partial void OnSelectedEngineChanged(string value)
+    {
+        if (!_loading) _ = ReloadVoicesAsync();
+    }
+
+    partial void OnLanguageChanged(LanguageChoice? value)
+    {
+        if (!_loading) _ = ReloadVoicesAsync();
+    }
 
     [RelayCommand]
-    private async Task ReloadVoicesAsync()
+    private Task ReloadVoicesAsync() => LoadVoicesAsync(null);
+
+    private Task LoadVoicesAsync(string? preferred) => GuardAsync(async () =>
     {
-        await GuardAsync(async () =>
-        {
-            var keep = SelectedVoice?.Id;
-            var list = await studio.ListVoicesAsync(Language?.Code, SelectedEngine == "Tất cả" ? null : SelectedEngine);
-            Voices.Clear();
-            foreach (var v in list) Voices.Add(v);
-            SelectedVoice = Voices.FirstOrDefault(v => v.Id == keep) ?? Voices.FirstOrDefault();
-        });
-    }
+        var keep = SelectedVoice?.Id ?? preferred;
+        var list = await studio.ListVoicesAsync(Language?.Code, SelectedEngine == "Tất cả" ? null : SelectedEngine);
+        Voices.Sync([.. list], v => v.Id, v => v);
+        SelectedVoice = Voices.FirstOrDefault(v => v.Id == keep) ?? Voices.FirstOrDefault();
+    });
 
     [RelayCommand]
     private void LoadSample() => ScriptText = TtsStudioService.SampleText(Language?.Code);
@@ -99,6 +155,7 @@ public sealed partial class TtsStudioViewModel(TtsStudioService studio, VoiceEff
     private async Task GenerateAsync()
     {
         if (!TryRequest(out var request)) return;
+        SaveUi();
         var job = await RunJobAsync(ct => studio.StartAsync(request, ct), "Đang sinh giọng đọc…");
         if (job is null || PipelineResult.Value(job.Result, "outputAudio") is not { } file) return;
         _lastAudio = file;

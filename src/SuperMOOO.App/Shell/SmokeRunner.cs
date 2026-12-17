@@ -63,13 +63,17 @@ public static class SmokeRunner
 
                 try
                 {
+                    // Đo để tìm màn chuyển chậm: "hiện" = tới lúc UI rảnh sau khi dựng view, "nạp" = thêm thời gian chờ dữ liệu.
+                    var watch = Stopwatch.StartNew();
                     window.ViewModel.Select(screen);
                     await Idle(window);
+                    var shown = watch.ElapsedMilliseconds;
                     if (window.ViewModel.CurrentView is IAsyncScreen async) await async.WhenLoadedAsync();
                     await Idle(window);
+                    var loaded = watch.ElapsedMilliseconds;
                     if (options.ScreenshotDir is { } dir) await CaptureScreenAsync(window, dir, screen.Id, pass.ToString().ToLowerInvariant());
 
-                    log.LogInformation("Smoke: {Screen} OK", screen.Id);
+                    log.LogInformation("Smoke: {Screen} OK, hiện {Shown} ms, nạp xong {Loaded} ms", screen.Id, shown, loaded);
                 }
                 catch (Exception ex)
                 {
@@ -78,6 +82,16 @@ public static class SmokeRunner
                 }
             }
         }
+
+        // Lượt quay lại: view đã dựng sẵn, đo chi phí chuyển màn thuần (Loaded chạy lại, đo lại layout).
+        if (options.ScreenshotDir is null)
+            foreach (var screen in screens.OfType<ScreenDescriptor>())
+            {
+                var watch = Stopwatch.StartNew();
+                window.ViewModel.Select(screen);
+                await Idle(window);
+                log.LogInformation("Smoke: quay lại {Screen} {Ms} ms", screen.Id, watch.ElapsedMilliseconds);
+            }
 
         foreach (var error in bindingErrors.Errors)
             log.LogError("Smoke: lỗi binding {Error}", error);

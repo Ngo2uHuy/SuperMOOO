@@ -84,7 +84,10 @@
             <ui:ToggleSwitch Content="Xin quyền Direct Post (video.publish) khi kết nối TikTok" IsChecked="{Binding TikTokPublishScope}" Margin="0,0,0,8" />
             <ui:ToggleSwitch Content="Xin quyền thống kê TikTok (video.list, user.info.stats)" IsChecked="{Binding TikTokStatsScopes}" Margin="0,0,0,8" />
             <ui:ToggleSwitch Content="Xin quyền YouTube Analytics" IsChecked="{Binding YouTubeAnalytics}" Margin="0,0,0,8" />
+            <ui:ToggleSwitch Content="Xin quyền phụ đề và bình luận YouTube (youtube.force-ssl)" IsChecked="{Binding YouTubeForceSsl}" Margin="0,0,0,8" />
+            <ui:ToggleSwitch Content="Xin quyền doanh thu YouTube (yt-analytics-monetary.readonly)" IsChecked="{Binding YouTubeMonetary}" Margin="0,0,0,8" />
             <ui:ToggleSwitch Content="Xin quyền insights Meta (Facebook/Instagram)" IsChecked="{Binding MetaInsights}" Margin="0,0,0,8" />
+            <ui:ToggleSwitch Content="Xin quyền sửa thông tin Page (pages_manage_metadata, app Meta cần được duyệt quyền này)" IsChecked="{Binding MetaPageInfo}" Margin="0,0,0,8" />
             <WrapPanel>
               <c:Field Header="Cách đăng nhập Meta" Margin="0,0,16,0"><ComboBox ItemsSource="{Binding MetaFlows}" SelectedItem="{Binding MetaLoginFlow}" Width="160" /></c:Field>
               <c:Field Header="Host loopback Meta"><ComboBox ItemsSource="{Binding LoopbackHosts}" SelectedItem="{Binding MetaLoopbackHost}" Width="160" /></c:Field>
@@ -101,8 +104,8 @@
               <c:Field Header="Chi phí mỗi lần đăng (units)" Hint="Mặc định 1600." Margin="0,0,16,0"><ui:NumberBox Value="{Binding YouTubeInsertCost}" Minimum="1" Width="170" /></c:Field>
               <c:Field Header="Tối đa bài/ngày/kênh (0 = theo nền tảng)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding MaxPerDay}" Minimum="0" Width="170" /></c:Field>
               <c:Field Header="Giãn cách tối thiểu (phút)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding MinGapMinutes}" Minimum="0" Width="170" /></c:Field>
-              <c:Field Header="Băng thông upload (KB/s, 0 = không giới hạn)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding BandwidthKbps}" Minimum="0" Width="170" /></c:Field>
-              <c:Field Header="Upload đồng thời (0 = mặc định)"><ui:NumberBox Value="{Binding PublishConcurrency}" Minimum="0" Maximum="8" Width="170" /></c:Field>
+              <c:Field Header="Băng thông tải lên (KB/s, 0 = không giới hạn)" Margin="0,0,16,0"><ui:NumberBox Value="{Binding BandwidthKbps}" Minimum="0" Width="170" /></c:Field>
+              <c:Field Header="Số lượt tải lên đồng thời (0 = mặc định)"><ui:NumberBox Value="{Binding PublishConcurrency}" Minimum="0" Maximum="8" Width="170" /></c:Field>
             </WrapPanel>
           </StackPanel>
         </ui:Card>

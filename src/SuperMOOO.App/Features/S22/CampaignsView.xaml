@@ -6,13 +6,15 @@
              x:Name="Root">
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Chiến dịch đăng tự động"
-                    Description="Chọn video từ Kho thành phẩm, chia lượt giữa các kênh và đăng theo slot giờ. Có thể chỉ gợi ý, cần duyệt hoặc tự động; tự dừng khi gặp lỗi, mất tuyến mạng hoặc kênh bất thường." />
+                    Description="Đăng tự động từ kho thành phẩm: chia lượt giữa các kênh theo khung giờ, duyệt trước hoặc tự đăng; tự dừng khi lỗi.">
+      <ui:Button Appearance="Primary" Content="Thêm chiến dịch" Icon="{ui:SymbolIcon Add24}" Command="{Binding NewCommand}" />
+    </c:ScreenHeader>
 
-    <c:SplitView PrimaryRatio="0.75">
-      <c:SplitView.Primary>
-        <Grid Margin="0,0,16,0">
+    <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" MaxHeight="180" />
+
+        <Grid>
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="430" />
             <ColumnDefinition Width="*" />
           </Grid.ColumnDefinitions>
 
@@ -21,7 +23,6 @@
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,8" />
               <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <ui:Button Content="Thêm" Icon="{ui:SymbolIcon Add24}" Command="{Binding NewCommand}" Margin="0,0,8,4" />
                 <ui:Button Content="Lập lịch ngay" Icon="{ui:SymbolIcon CalendarClock24}" Command="{Binding RunPlannerCommand}" Margin="0,0,8,4"
                            ToolTip="Chạy một lượt lập lịch ngay (app vẫn tự chạy mỗi phút)" />
                 <ui:Button Appearance="Danger" Content="Dừng tất cả" Icon="{ui:SymbolIcon Stop24}" Command="{Binding PauseAllCommand}" Margin="0,0,0,4"
@@ -41,11 +42,11 @@
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="Tên" Binding="{Binding Name, Mode=OneWay}" Width="*" />
                     <DataGridTextColumn Header="Trạng thái" Binding="{Binding State, Mode=OneWay}" Width="Auto" />
-                    <DataGridTextColumn Header="Mức" Binding="{Binding Level, Mode=OneWay}" Width="Auto" />
+                    <DataGridTextColumn Header="Mức tự động" Binding="{Binding Level, Mode=OneWay}" Width="Auto" />
                     <DataGridTextColumn Header="Chờ duyệt" Binding="{Binding Awaiting, Mode=OneWay}" Width="Auto" />
                   </DataGrid.Columns>
                 </DataGrid>
-                <c:EmptyState Icon="Megaphone24" Text="Chưa có chiến dịch. Bấm Thêm để tạo."
+                <c:EmptyState Icon="Megaphone24" Text="Chưa có chiến dịch. Bấm &quot;Thêm chiến dịch&quot; ở đầu màn để tạo."
                               Visibility="{Binding Campaigns.Count, Converter={StaticResource EmptyToVis}}" />
               </Grid>
             </DockPanel>
@@ -53,7 +54,7 @@
 
           <!-- Soạn chiến dịch -->
           <Grid Grid.Column="1">
-            <c:EmptyState Icon="Megaphone24" Text="Chọn một chiến dịch ở bên trái hoặc bấm Thêm."
+            <c:EmptyState Icon="Megaphone24" Text="Chọn một chiến dịch ở bên trái hoặc bấm &quot;Thêm chiến dịch&quot;."
                           Visibility="{Binding NoEditor, Converter={StaticResource BoolToVis}}" />
             <TabControl Visibility="{Binding HasEditor, Converter={StaticResource BoolToVis}}">
               <TabItem Header="Cơ bản">
@@ -65,10 +66,10 @@
                       <ComboBox ItemsSource="{Binding LevelOptions}" SelectedValue="{Binding Level}" SelectedValuePath="Value" DisplayMemberPath="Label" />
                     </c:Field>
                     <WrapPanel>
-                      <c:Field Header="Múi giờ của slot" Hint="Giờ slot hiểu theo múi này (có đổi giờ mùa hè)." Margin="0,0,16,0">
+                      <c:Field Header="Múi giờ lịch đăng" Hint="Giờ trong lịch hiểu theo múi này (có đổi giờ mùa hè)." Margin="0,0,16,0">
                         <ComboBox ItemsSource="{Binding TimeZoneOptions}" Text="{Binding TimeZoneId, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" Width="220" />
                       </c:Field>
-                      <c:Field Header="Trọng số chia lượt" Hint="Chiến dịch chung kênh chia slot theo tỉ lệ này." Margin="0,0,16,0">
+                      <c:Field Header="Trọng số chia lượt" Hint="Chiến dịch chung kênh chia lượt theo tỉ lệ này." Margin="0,0,16,0">
                         <ui:NumberBox Value="{Binding Weight}" Minimum="0.1" Maximum="100" Width="150" />
                       </c:Field>
                       <c:Field Header="Quyền riêng tư bài đăng">
@@ -93,7 +94,7 @@
                       <ui:TextBox Text="{Binding DescriptionTemplate, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinLines="2" MaxLines="5" />
                     </c:Field>
                     <WrapPanel>
-                      <CheckBox Content="Evergreen: đăng lại nội dung cũ" IsChecked="{Binding Evergreen}" VerticalAlignment="Center" Margin="0,0,16,8" />
+                      <CheckBox Content="Đăng lại nội dung cũ (evergreen)" IsChecked="{Binding Evergreen}" VerticalAlignment="Center" Margin="0,0,16,8" />
                       <c:Field Header="Cách nhau tối thiểu (ngày)" Margin="0,0,16,0">
                         <ui:NumberBox Value="{Binding EvergreenMinDays}" Minimum="1" Maximum="3650" Width="180" />
                       </c:Field>
@@ -155,21 +156,25 @@
               <TabItem Header="Lịch đăng">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                   <StackPanel Margin="0,12,12,0">
-                    <TextBlock Style="{StaticResource CardTitle}" Text="Slot giờ đăng (theo múi giờ của chiến dịch)" />
+                    <TextBlock Style="{StaticResource CardTitle}" Text="Khung giờ đăng (theo múi giờ của chiến dịch)" />
                     <WrapPanel Margin="0,4,0,8">
+                      <ComboBox ItemsSource="{Binding GoldenHourPresets}" SelectedItem="{Binding SelectedGoldenHour}" DisplayMemberPath="Label" Width="190" Margin="0,0,8,0"
+                                ToolTip="Giờ vàng theo thị trường" />
+                      <ui:Button Content="Áp dụng giờ vàng" Icon="{ui:SymbolIcon Clock24}" Command="{Binding ApplyGoldenHourCommand}" Margin="0,0,8,0"
+                                 ToolTip="Đổi múi giờ chiến dịch và thêm khung giờ mỗi ngày theo thị trường đã chọn; sửa/xoá khung giờ được sau đó" />
                       <ComboBox ItemsSource="{Binding DayOptions}" SelectedValue="{Binding NewSlotDay}" SelectedValuePath="Value" DisplayMemberPath="Label" Width="110" Margin="0,0,8,0" />
                       <ui:TextBox Text="{Binding NewSlotTime, UpdateSourceTrigger=PropertyChanged}" Width="80" PlaceholderText="HH:mm" Margin="0,0,8,0" />
                       <ComboBox ItemsSource="{Binding SlotDestinations}" SelectedValue="{Binding NewSlotDestinationId}" SelectedValuePath="Value" DisplayMemberPath="Label"
                                 Width="260" Margin="0,0,8,0" />
-                      <ui:Button Content="Thêm slot" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddSlotCommand}" Margin="0,0,8,0" />
+                      <ui:Button Content="Thêm khung giờ" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddSlotCommand}" Margin="0,0,8,0" />
                       <ui:Button Content="Gợi ý giờ tốt" Icon="{ui:SymbolIcon DataTrending24}" Command="{Binding SuggestSlotsCommand}"
-                                 ToolTip="Dựa trên số liệu tab Hiệu quả của S14 (cần đủ bài đã đo)" />
+                                 ToolTip="Dựa trên số liệu tab Hiệu quả ở Đăng bài &amp; lịch đăng (cần đủ bài đã đo)" />
                     </WrapPanel>
                     <ItemsControl ItemsSource="{Binding Slots}" Margin="0,0,0,8">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate>
                           <DockPanel Margin="0,0,0,2">
-                            <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="Xoá slot"
+                            <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="Xoá khung giờ"
                                        Command="{Binding DataContext.RemoveSlotCommand, ElementName=Root}" CommandParameter="{Binding}" />
                             <TextBlock VerticalAlignment="Center"><Run Text="{Binding Text, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  ·  " /><Run Text="{Binding DestinationText, Mode=OneWay}" /></TextBlock>
                           </DockPanel>
@@ -217,7 +222,7 @@
                   <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                     <ui:Button Appearance="Primary" Content="Xem trước" Icon="{ui:SymbolIcon Eye24}" Command="{Binding PreviewCommand}" />
                     <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="12,0,0,0"
-                               Text="Dùng quy tắc, slot và nội dung kho hiện tại (kể cả chưa lưu); không tạo bài." />
+                               Text="Dùng quy tắc, khung giờ và nội dung kho hiện tại (kể cả chưa lưu); không tạo bài." />
                   </WrapPanel>
                   <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding PreviewNotes}" Margin="0,8,0,0">
                     <ItemsControl.ItemTemplate>
@@ -310,10 +315,5 @@
             </TabControl>
           </Grid>
         </Grid>
-      </c:SplitView.Primary>
-      <c:SplitView.Secondary>
-        <c:ScreenJobsPanel x:Name="ScreenJobs" />
-      </c:SplitView.Secondary>
-    </c:SplitView>
   </DockPanel>
 </UserControl>

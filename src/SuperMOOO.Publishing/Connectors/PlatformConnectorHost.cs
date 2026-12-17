@@ -64,7 +64,10 @@ public sealed class PlatformConnectorHost : IPlatformRuntime
                 await PlatformFlags.TikTokRequestStatsScopesAsync(_settings, ct));
             // Provider Google/Meta đọc cờ mỗi lần dựng URL đăng nhập: đổi cờ có hiệu lực ở lần kết nối kế tiếp.
             _optionalScopes.YouTubeAnalytics = await PlatformFlags.YouTubeAnalyticsEnabledAsync(_settings, ct);
+            _optionalScopes.YouTubeForceSsl = await PlatformFlags.YouTubeForceSslEnabledAsync(_settings, ct);
+            _optionalScopes.YouTubeMonetary = await PlatformFlags.YouTubeMonetaryEnabledAsync(_settings, ct);
             _optionalScopes.MetaInsights = await PlatformFlags.MetaRequestInsightsScopesAsync(_settings, ct);
+            _optionalScopes.MetaPageInfo = await PlatformFlags.MetaRequestPageInfoScopeAsync(_settings, ct);
 
             var config = await _store.LoadAsync(ct);
             IPublicMediaHost? mediaHost = config is not null && ValidateMediaHost(config) is null ? new DynamicMediaHost(_store, _http, _time) : null;

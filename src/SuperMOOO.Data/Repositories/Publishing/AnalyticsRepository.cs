@@ -94,7 +94,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlyList<MetricDefinition>> ListDefinitionsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<MetricDefinition>(new CommandDefinition("""
             SELECT platform, key, scope, display_name, unit, description, source_endpoint, required_scope, aggregation, verified
             FROM pub_metric_definitions ORDER BY rowid
@@ -103,7 +103,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlyList<SyncCandidate>> ListSyncCandidatesAsync(DateTimeOffset maxPublishedUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<CandidateRow>(new CommandDefinition("""
             SELECT p.id AS publication_id, p.destination_id, d.connection_id, d.platform, p.remote_id, p.remote_url,
               COALESCE(p.published_at, p.updated_at) AS published_at,
@@ -122,7 +122,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlyDictionary<string, DateTimeOffset>> LastChannelSyncAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<ChannelSyncRow>(new CommandDefinition("""
             SELECT destination_id, MAX(t) AS last_at FROM (
               SELECT destination_id, MAX(captured_at) AS t FROM pub_metric_snapshots WHERE publication_id IS NULL GROUP BY destination_id
@@ -135,7 +135,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlyList<DestinationInfoRow>> ListDestinationsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<DestinationRow>(new CommandDefinition("""
             SELECT id AS destination_id, title, connection_id, platform, (removed_at IS NOT NULL) AS removed
             FROM pub_destinations ORDER BY title COLLATE NOCASE, id
@@ -145,7 +145,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlySet<string>> ListDestinationsWithPendingSyncAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var ids = await db.QueryAsync<string?>(new CommandDefinition("""
             SELECT DISTINCT json_extract(payload_json, '$.destinationId') FROM job
             WHERE type = @type AND status IN ('Queued', 'Running')
@@ -156,7 +156,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
     public async Task AddSnapshotsAsync(IReadOnlyList<MetricSnapshot> snapshots, CancellationToken ct)
     {
         if (snapshots.Count == 0) return;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         foreach (var s in snapshots)
             await db.ExecuteAsync(new CommandDefinition("""
@@ -176,7 +176,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
     public async Task<CompactionResult> CompactAsync(DateTimeOffset cutoffUtc, CancellationToken ct)
     {
         var cutoff = ToMs(cutoffUtc);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         // Mỗi (ngày UTC, kênh/bài, metric): giá trị cuối + nhỏ nhất/lớn nhất + số mẫu; gộp tiếp vào dòng đã có nên chạy lại hay chạy nhiều đợt đều đúng.
         var aggregated = await db.ExecuteAsync(new CommandDefinition("""
@@ -210,7 +210,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlyList<PostInfo>> ListPostsAsync(PostFilter f, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<PostRow>(new CommandDefinition("""
             SELECT p.id AS publication_id, p.destination_id, d.title AS destination_title, d.connection_id, d.platform, p.title,
               COALESCE(p.published_at, p.updated_at) AS published_at, p.campaign_id, cp.name AS campaign_name,
@@ -237,7 +237,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
     public async Task<IReadOnlyList<MetricPoint>> ListPointsAsync(IReadOnlyCollection<string>? destinationIds,
         IReadOnlyCollection<string>? publicationIds, DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var result = new List<MetricPoint>();
         foreach (var chunk in (destinationIds ?? []).Chunk(IdChunk))
             result.AddRange(await QueryAsync(db, """
@@ -269,7 +269,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<IReadOnlyList<DailyPublishOutcome>> ListPublishOutcomesAsync(string destinationId, DateTimeOffset fromUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<OutcomeRow>(new CommandDefinition("""
             SELECT date((CASE WHEN status = 'Published' THEN COALESCE(published_at, updated_at) ELSE updated_at END) / 1000, 'unixepoch') AS day,
               SUM(CASE WHEN status IN ('Failed', 'NeedsAction', 'Unknown') THEN 1 ELSE 0 END) AS failed,
@@ -284,7 +284,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
     public async Task<IReadOnlyList<PostViewSample>> ListPostViewSamplesAsync(string destinationId, string metricKey, DateTimeOffset publishedBeforeUtc,
         CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<ViewRow>(new CommandDefinition("""
             SELECT p.id AS publication_id, COALESCE(p.published_at, p.updated_at) AS published_at,
               (SELECT value FROM (
@@ -303,7 +303,7 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task<bool> TryAddHealthEventAsync(AccountHealthEvent ev, string day, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             INSERT OR IGNORE INTO pub_account_health_events(id, connection_id, destination_id, kind, day, detail, observed, baseline, z_score,
               campaigns_paused, created_at)
@@ -317,14 +317,14 @@ public sealed class AnalyticsRepository(IDbConnectionFactory factory) : IAnalyti
 
     public async Task SetHealthEventCampaignsPausedAsync(string id, int paused, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("UPDATE pub_account_health_events SET campaigns_paused = @paused WHERE id = @id",
             new { id, paused }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<(AccountHealthEvent Event, string? DestinationTitle)>> ListHealthEventsAsync(int take, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<HealthRow>(new CommandDefinition("""
             SELECT e.id, e.connection_id, e.destination_id, e.kind, e.detail, e.observed, e.baseline, e.z_score, e.campaigns_paused, e.created_at,
               d.title AS destination_title

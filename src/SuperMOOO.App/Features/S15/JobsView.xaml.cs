@@ -4,8 +4,8 @@ using SuperMOOO.App.Shell;
 
 namespace SuperMOOO.App.Features.S15;
 
-[Screen("S15", "Tác vụ (Jobs)", ScreenRegistry.Release, 19)]
-public partial class JobsView : UserControl, IAsyncScreen
+[Screen("S15", "Tác vụ", ScreenRegistry.Release, 19)]
+public partial class JobsView : UserControl, IAsyncScreen, ISectionScreen
 {
     private Task _load = Task.CompletedTask;
 
@@ -20,6 +20,8 @@ public partial class JobsView : UserControl, IAsyncScreen
     private JobsViewModel ViewModel => (JobsViewModel)DataContext;
 
     public Task WhenLoadedAsync() => _load;
+
+    public void OpenSection(string id) => ViewModel.ApplyStatusFilter(id);
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {

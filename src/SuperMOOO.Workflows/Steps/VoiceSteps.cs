@@ -12,7 +12,7 @@ using F = SuperMOOO.Media.Ffmpeg.Fmt;
 namespace SuperMOOO.Workflows.Steps;
 
 /// <summary>Một câu đã tổng hợp. Start/End có khi bám phụ đề (lồng tiếng); null khi đọc kịch bản liên tục.</summary>
-public sealed record TtsItem(int Index, double? Start, double? End, string Text, string Path, double Seconds, double PendingTempo = 1);
+public sealed record TtsItem(int Index, double? Start, double? End, string Text, string Path, double Seconds, double PendingTempo = 1, bool EndsParagraph = false);
 
 public static class TtsIndex
 {
@@ -83,11 +83,11 @@ public sealed class TtsStep(TtsService tts, IEnumerable<ITtsProvider> providers,
         for (var i = 0; i < sentences.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var (start, end, text) = sentences[i];
+            var (start, end, text, paragraphEnd) = sentences[i];
             try
             {
                 var (path, seconds, pending) = await SynthesizeAsync(Path.Combine(dir, $"seg_{i + 1:0000}.wav"), text, o, supportsRate, start is not null && end is not null, ct);
-                items.Add(new TtsItem(i + 1, start, end, text, path, seconds, pending));
+                items.Add(new TtsItem(i + 1, start, end, text, path, seconds, pending, paragraphEnd));
             }
             catch (Exception e) when (e is not OperationCanceledException && o.SkipFailed)
             {
@@ -134,13 +134,13 @@ public sealed class TtsStep(TtsService tts, IEnumerable<ITtsProvider> providers,
         }
     }
 
-    private static async Task<List<(double? Start, double? End, string Text)>> SentencesAsync(StepContext c, CancellationToken ct)
+    private static async Task<List<(double? Start, double? End, string Text, bool EndsParagraph)>> SentencesAsync(StepContext c, CancellationToken ct)
     {
         if (Io.StateOrNull(c, "segmentsFile") is { } file)
             return (await SubtitleEntries.ReadAsync(file, ct)).Where(e => e.Display.Trim().Length > 0)
-                .Select(e => ((double?)e.Start, (double?)e.End, e.Display.Trim())).ToList();
+                .Select(e => ((double?)e.Start, (double?)e.End, e.Display.Trim(), false)).ToList();
         var script = Io.StateOrNull(c, "script") ?? Io.Str(c, "script") ?? throw new InvalidOperationException("Thiếu phụ đề hoặc kịch bản để tạo giọng đọc.");
-        return SubtitleTimingGenerator.Split(script).Select(s => ((double?)null, (double?)null, s)).ToList();
+        return SubtitleTimingGenerator.SplitSpeech(script).Select(s => ((double?)null, (double?)null, s.Text, s.EndsParagraph)).ToList();
     }
 }
 
@@ -229,7 +229,10 @@ public sealed class FitTempoStep(TempoFitter fitter, TtsService tts) : PipelineS
 public sealed class AssembleDubOptions
 {
     [Range(8000, 96000)] public int SampleRate { get; set; } = AudioMixer.SampleRate;
-    [Range(0, 5000)] public int GapMs { get; set; } = 250;
+    /// <summary>Khoảng nghỉ tối thiểu giữa hai khối cùng đoạn khi chỉ có kịch bản (tính cả khoảng lặng model đã để sẵn).</summary>
+    [Range(0, 5000)] public int GapMs { get; set; } = 500;
+    /// <summary>Khoảng nghỉ tối thiểu giữa hai đoạn văn.</summary>
+    [Range(0, 5000)] public int ParagraphGapMs { get; set; } = 700;
     public bool Export { get; set; }
 }
 
@@ -252,15 +255,36 @@ public sealed class AssembleDubStep(DubTrackAssembler assembler, IOutputRegistry
         }
         else
         {
+            // Khoảng nghỉ là mức tối thiểu chứ không cộng thêm (như audio.cpp): đo khoảng lặng model đã để ở cuối khối trước và đầu khối sau,
+            // chỉ đệm phần còn thiếu. Cộng cố định thì chỗ nghỉ dài ngắn thất thường theo từng khối và nghỉ giữa đoạn có khi ngắn hơn giữa câu.
+            var edges = items.Select(i => WavFile.EdgeSilence(i.Path)).ToList();
             var cursor = 0.0;
-            foreach (var i in items)
+            for (var n = 0; n < items.Count; n++)
             {
+                var i = items[n];
                 segments.Add(new DubSegment(i.Path, TimeSpan.FromSeconds(cursor)));
-                cues.Add(new SubtitleEntry(Math.Round(cursor, 3), Math.Round(cursor + i.Seconds, 3), i.Text));
-                cursor += i.Seconds + o.GapMs / 1000.0;
+                // Khối đọc liền một lượt nhưng phụ đề vẫn chia dòng ngắn; thời lượng phần có tiếng chia theo số ký tự.
+                var lines = SubtitleTimingGenerator.Split(i.Text);
+                var chars = Math.Max(1, lines.Sum(l => l.Length));
+                var (lead, tail) = edges[n];
+                var spoken = Math.Max(0.1, i.Seconds - lead.TotalSeconds - tail.TotalSeconds);
+                var at = cursor + (spoken > 0.1 ? lead.TotalSeconds : 0);
+                foreach (var line in lines)
+                {
+                    var next = at + spoken * line.Length / chars;
+                    cues.Add(new SubtitleEntry(Math.Round(at, 3), Math.Round(next, 3), line));
+                    at = next;
+                }
+
+                cursor += i.Seconds;
+                if (n + 1 < items.Count)
+                {
+                    var target = (i.EndsParagraph ? o.ParagraphGapMs : o.GapMs) / 1000.0;
+                    cursor += Math.Max(0, target - tail.TotalSeconds - edges[n + 1].Lead.TotalSeconds);
+                }
             }
 
-            total = cursor - o.GapMs / 1000.0;
+            total = cursor;
         }
 
         var output = Io.Work(c, "dub.wav");

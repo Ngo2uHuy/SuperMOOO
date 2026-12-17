@@ -33,7 +33,7 @@
                   <ui:Button Content="Thêm video" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddAvatarCommand}" Margin="0,0,8,8" />
                   <ComboBox ItemsSource="{Binding FaceSecondsChoices}" SelectedItem="{Binding FaceSeconds}" Width="70" Margin="0,0,4,8" ToolTip="Dò mặt cho lời thoại dài tới (giây)" />
                   <ui:Button Content="Dò mặt trước" Icon="{ui:SymbolIcon Scan24}" Command="{Binding PrepareFaceCommand}" Margin="0,0,8,8" />
-                  <ui:Button Content="Xoá" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteAvatarCommand}" Margin="0,0,8,8" />
+                  <ui:Button Content="Xoá avatar" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteAvatarCommand}" Margin="0,0,8,8" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới danh sách" Command="{Binding RefreshListCommand}" Margin="0,0,0,8" />
                 </WrapPanel>
               </StackPanel>
@@ -60,7 +60,9 @@
                     <TextBlock Text="Lời thoại (tối đa 2500 ký tự)" VerticalAlignment="Center" />
                   </DockPanel>
                   <ui:TextBox Text="{Binding ScriptText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="110" MaxLength="2500"
-                              VerticalAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,12" />
+                              VerticalAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8" />
+                  <CheckBox Content="Mỗi đoạn (cách nhau một dòng trống) là một video" IsChecked="{Binding SplitParagraphs}" Margin="0,0,0,12"
+                            ToolTip="Bật để xếp nhiều video cho cùng một avatar, mỗi đoạn một tác vụ" />
                   <Grid>
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" />
@@ -77,8 +79,8 @@
                 </StackPanel>
                 <StackPanel Visibility="{Binding UseAudioFile, Converter={StaticResource BoolToVis}}">
                   <DockPanel>
-                    <ui:Button DockPanel.Dock="Right" Content="Chọn…" Command="{Binding PickAudioCommand}" Margin="8,0,0,0" />
-                    <ui:TextBox Text="{Binding AudioPath, Mode=OneWay}" IsReadOnly="True" PlaceholderText="Chọn file audio lời thoại" />
+                    <ui:Button DockPanel.Dock="Right" Content="Chọn file…" Command="{Binding PickAudioCommand}" ToolTip="Chọn một hoặc nhiều file; mỗi file một video" Margin="8,0,0,0" />
+                    <ui:TextBox Text="{Binding AudioPath, Mode=OneWay}" IsReadOnly="True" PlaceholderText="Chọn một hoặc nhiều file audio lời thoại" />
                   </DockPanel>
                 </StackPanel>
                 <TextBlock Style="{StaticResource Hint}" Text="{Binding EstimateText}" TextWrapping="Wrap" Margin="0,12,0,0"

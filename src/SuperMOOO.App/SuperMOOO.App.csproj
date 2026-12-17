@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Emoji.Wpf" />
     <PackageReference Include="LibVLCSharp.WPF" />
     <PackageReference Include="VideoLAN.LibVLC.Windows" />
     <PackageReference Include="Velopack" />

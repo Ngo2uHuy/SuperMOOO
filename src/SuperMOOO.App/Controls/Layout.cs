@@ -42,8 +42,19 @@ public sealed class EmptyState : ContentControl
         new PropertyMetadata(SymbolRegular.DocumentDismiss24));
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(nameof(Text), typeof(string), typeof(EmptyState));
 
+    public static readonly DependencyProperty IsCompactProperty = DependencyProperty.Register(nameof(IsCompact), typeof(bool), typeof(EmptyState));
+
     public SymbolRegular Icon { get => (SymbolRegular)GetValue(IconProperty); set => SetValue(IconProperty, value); }
     public string? Text { get => (string?)GetValue(TextProperty); set => SetValue(TextProperty, value); }
+    public bool IsCompact { get => (bool)GetValue(IsCompactProperty); set => SetValue(IsCompactProperty, value); }
+
+    // Vùng thấp (khung tác vụ, lưới nhỏ): bỏ biểu tượng để chữ giữ cỡ thường thay vì bị Viewbox thu nhỏ khó đọc.
+    protected override Size MeasureOverride(Size constraint)
+    {
+        var compact = constraint.Height < 120;
+        if (IsCompact != compact) SetCurrentValue(IsCompactProperty, compact);
+        return base.MeasureOverride(constraint);
+    }
 }
 
 /// <summary>Null, chuỗi rỗng, số 0 hoặc danh sách rỗng → Visible (dùng cho trạng thái rỗng); Invert để hiện khi có dữ liệu.</summary>

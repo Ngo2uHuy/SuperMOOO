@@ -56,6 +56,9 @@
   </UserControl.Resources>
   <DockPanel Margin="{StaticResource PagePadding}" Background="{DynamicResource NavigationViewContentBackground}" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
 
+    <c:ScreenHeader DockPanel.Dock="Top" Title="Tài khoản &amp; kênh"
+                    Description="Kết nối tài khoản đăng bài, gán tuyến mạng riêng và hồ sơ thị trường cho từng tài khoản." />
+
     <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Text="{Binding Status}" Margin="0,8,0,0"
                Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" TextWrapping="Wrap" />
 
@@ -66,13 +69,13 @@
             <Grid Margin="0,0,0,14">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
               <StackPanel>
-                <TextBlock Text="Quản lý tài khoản" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                <TextBlock Text="Quản lý tài khoản" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                 <TextBlock Text="Theo dõi tài khoản, lịch đăng và hoạt động gần đây" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
               </StackPanel>
               <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                 <ui:Button Content="Làm mới" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="Chạy tất cả" Command="{Binding ResumeAllCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="Nhập tài khoản" Command="{Binding ImportAccountsCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="Tiếp tục tất cả" Command="{Binding ResumeAllCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="Nhập CSV/Excel…" Command="{Binding ImportAccountsCommand}" Margin="0,0,8,0" />
                 <ui:Button Appearance="Primary" Content="Thêm tài khoản" Command="{Binding OpenAddAccountCommand}" />
               </WrapPanel>
             </Grid>
@@ -102,7 +105,7 @@
                       <ComboBox Grid.Column="1" ItemsSource="{Binding AccountPlatformFilters}" SelectedItem="{Binding AccountPlatformFilter}" IsTextSearchEnabled="True" IsEditable="True" IsReadOnly="True" />
                     </Grid>
                     <WrapPanel Margin="0,0,0,10">
-                      <ui:Button Content="Chọn đang lọc" Command="{Binding SelectVisibleAccountsCommand}" Margin="0,0,8,8" />
+                      <ui:Button Content="Chọn tất cả đang lọc" Command="{Binding SelectVisibleAccountsCommand}" Margin="0,0,8,8" />
                       <ui:Button Content="Bỏ chọn" Command="{Binding ClearAccountSelectionCommand}" Margin="0,0,8,8" />
                       <ui:Button Content="Đăng nhập lại" Command="{Binding ConnectCommand}" Margin="0,0,8,8" ToolTip="Kết nối lại bằng phương án đã lưu của tài khoản" />
                       <ui:Button Content="Tạm dừng" Command="{Binding PauseSelectedCommand}" Margin="0,0,8,8" />
@@ -112,27 +115,27 @@
                     </WrapPanel>
                     <TextBlock Text="{Binding AccountSelectionSummary}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,0,8" />
                   </StackPanel>
-                  <DataGrid Style="{StaticResource AccountTable}" ItemsSource="{Binding VisibleAccounts}" SelectedItem="{Binding SelectedAccount}" MinHeight="300">
+                  <DataGrid Style="{StaticResource AccountTable}" ItemsSource="{Binding VisibleAccounts}" SelectedItem="{Binding SelectedAccount}" MinHeight="300" MaxHeight="560">
                     <DataGrid.Columns>
                       <DataGridTemplateColumn Header="" Width="44" MinWidth="44">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" HorizontalAlignment="Center" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="TÀI KHOẢN" Width="2*" MinWidth="220">
+                      <DataGridTemplateColumn Header="Tài khoản" Width="2*" MinWidth="220">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel ToolTip="{Binding Activity}"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" /><TextBlock Text="{Binding Platform}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" /><TextBlock Text="{Binding Route}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Text="{Binding Warning}" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap" Margin="0,2,8,0" Visibility="{Binding Warning, Converter={StaticResource NotEmptyToVis}}" /></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="TRẠNG THÁI" Width="*" MinWidth="150">
+                      <DataGridTemplateColumn Header="Trạng thái" Width="*" MinWidth="150">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Margin="0,0,6,0"><TextBlock Text="{Binding Status}" TextWrapping="Wrap" /><TextBlock Text="{Binding RunState}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                             <ProgressBar Value="{Binding UploadProgress}" IsIndeterminate="{Binding UploadIndeterminate}" Height="4" Margin="0,5,0,0" Visibility="{Binding IsUploading, Converter={StaticResource BoolToVis}}" />
                           </StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="HÔM NAY" Width="90" MinWidth="90">
+                      <DataGridTemplateColumn Header="Hôm nay" Width="90" MinWidth="90">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding TodayCount}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" ToolTip="Số bài đã đăng hôm nay / giới hạn riêng nếu đã đặt" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="LƯỢT TIẾP" Width="130" MinWidth="110">
+                      <DataGridTemplateColumn Header="Lượt tiếp theo" Width="130" MinWidth="110">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding NextRun}" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,4,0" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="THAO TÁC" Width="120" MinWidth="120">
+                      <DataGridTemplateColumn Header="Thao tác" Width="120" MinWidth="120">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ui:Button Content="▶" Padding="5,3" Margin="0,0,3,0" ToolTip="Tiếp tục tài khoản" Command="{Binding DataContext.ResumeAccountRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                             <ui:Button Content="↗" Padding="5,3" Margin="0,0,3,0" ToolTip="Mở trình duyệt của tài khoản" Command="{Binding DataContext.OpenAccountBrowserRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
@@ -217,10 +220,11 @@
                   <ui:Button Content="Dừng ghi nhận" Command="{Binding CaptureWebDraftCancelCommand}" Margin="0,0,8,8" />
                 </WrapPanel>
                 <WrapPanel>
-                  <ui:Button Appearance="Primary" Content="Kết nối" Icon="{ui:SymbolIcon PlugConnected24}" Command="{Binding ConnectCommand}" Margin="0,0,8,8" />
+                  <ui:Button Appearance="Primary" Content="Kết nối" Icon="{ui:SymbolIcon PlugConnected24}" Command="{Binding ConnectCommand}" Margin="0,0,8,8" ToolTip="Bấm lại khi đang chờ để huỷ phiên cũ và bắt đầu phiên mới" />
+                  <ui:Button Content="Huỷ" Command="{Binding CancelConnectCommand}" Margin="0,0,8,8" Visibility="{Binding IsConnecting, Converter={StaticResource BoolToVis}}" />
                   <ui:Button Content="Đồng bộ kênh" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding SyncCommand}" Margin="0,0,8,8" />
                   <ui:Button Content="Mở trình duyệt của tài khoản" Icon="{ui:SymbolIcon Globe24}" Command="{Binding OpenBrowserCommand}" Margin="0,0,8,8"
-                             ToolTip="Mở Edge với hồ sơ riêng của tài khoản (kèm proxy nếu tuyến là proxy)" />
+                             ToolTip="Mở Chromium với hồ sơ riêng của tài khoản (kèm proxy nếu tuyến là proxy)" />
                   <ui:Button Content="Ngắt kết nối" Icon="{ui:SymbolIcon PlugDisconnected24}" Command="{Binding DisconnectCommand}" Margin="0,0,8,8" />
                   <ui:Button Content="Thu hồi quyền" Icon="{ui:SymbolIcon ShieldDismiss24}" Command="{Binding RevokeCommand}" Margin="0,0,8,8" />
                   <ui:Button Content="Xoá tài khoản" Icon="{ui:SymbolIcon Delete24}" Command="{Binding DeleteAccountCommand}" Margin="0,0,0,8" />
@@ -254,6 +258,10 @@
                             <TextBlock Style="{StaticResource Hint}" Text="{Binding Capabilities}" TextWrapping="Wrap" />
                             <TextBlock Style="{StaticResource Hint}" Text="{Binding Blocked, StringFormat='Không đăng tự động được: {0}'}" TextWrapping="Wrap"
                                        Visibility="{Binding Blocked, Converter={StaticResource NotEmptyToVis}}" />
+                            <ui:Button Content="Sửa thông tin kênh" Icon="{ui:SymbolIcon Edit24}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                       Command="{Binding DataContext.EditChannelInfoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                       IsEnabled="{Binding CanEditInfo}" ToolTip="{Binding EditInfoHint}" ToolTipService.ShowOnDisabled="True"
+                                       Visibility="{Binding ShowEditInfo, Converter={StaticResource BoolToVis}}" />
                           </StackPanel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
@@ -350,7 +358,7 @@
                   <c:Field Header="Quốc gia mong muốn (tuỳ chọn)" Hint="Chọn quốc gia; app lưu mã 2 chữ cái. IP ra ngoài phải thuộc quốc gia này mới được đăng.">
                     <c:ValuePicker Options="{x:Static c:InputChoices.Countries}" Value="{Binding RouteCountry}" MinWidth="240" HorizontalAlignment="Left" />
                   </c:Field>
-                  <CheckBox Content="Đang bật" IsChecked="{Binding RouteEnabled}" Margin="0,0,0,12" />
+                  <CheckBox Content="Bật tuyến này" IsChecked="{Binding RouteEnabled}" Margin="0,0,0,12" />
                   <WrapPanel>
                     <ui:Button Appearance="Primary" Content="Lưu tuyến" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveRouteCommand}" Margin="0,0,8,0" />
                     <ui:Button Content="Kiểm tra IP &amp; quốc gia" Icon="{ui:SymbolIcon Globe24}" Command="{Binding TestRouteCommand}" Margin="0,0,8,0" />
@@ -409,7 +417,7 @@
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
           <StackPanel>
             <TextBlock Text="Trình duyệt tài khoản" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-            <TextBlock Text="Mỗi tài khoản dùng profile Edge riêng. Đăng nhập, CAPTCHA và xác minh được thực hiện trực tiếp trong cửa sổ của bạn."
+            <TextBlock Text="Mỗi tài khoản dùng profile Chromium riêng. Đăng nhập, CAPTCHA và xác minh được thực hiện trực tiếp trong cửa sổ của bạn."
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,8" />
             <TextBlock Text="{Binding BrowserSummary}" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Margin="0,0,0,12" />
           </StackPanel>
@@ -423,12 +431,12 @@
               <WrapPanel>
                 <ui:Button Content="Chọn tất cả đang lọc" Command="{Binding SelectBrowserAccountsCommand}" Margin="0,0,8,8" />
                 <ui:Button Content="Bỏ chọn" Command="{Binding ClearBrowserSelectionCommand}" Margin="0,0,8,8" />
-                <ui:Button Appearance="Primary" Content="Mở đã chọn" Command="{Binding OpenSelectedBrowsersCommand}" Margin="0,0,8,8" />
+                <ui:Button Appearance="Primary" Content="Mở tài khoản đã chọn" Command="{Binding OpenSelectedBrowsersCommand}" Margin="0,0,8,8" />
                 <ComboBox Width="120" ItemsSource="{Binding BrowserColumnOptions}" DisplayMemberPath="Display" SelectedValuePath="Value" SelectedValue="{Binding BrowserColumns}"
                           IsTextSearchEnabled="True" IsEditable="True" IsReadOnly="True" Margin="0,0,8,8" ToolTip="Số cột khi xếp cửa sổ" />
                 <ui:Button Content="Xếp lưới đã chọn" Command="{Binding ArrangeBrowsersCommand}" Margin="0,0,8,8" />
                 <CheckBox Content="Tự xếp sau khi mở" IsChecked="{Binding BrowserAutoArrange}" VerticalAlignment="Center" Margin="0,0,8,8" />
-                <ui:Button Content="Cập nhật trạng thái" Command="{Binding RefreshBrowserStatesCommand}" Margin="0,0,0,8" />
+                <ui:Button Content="Làm mới trạng thái" Command="{Binding RefreshBrowserStatesCommand}" Margin="0,0,0,8" />
               </WrapPanel>
             </StackPanel>
             <WrapPanel Margin="0,0,0,8">
@@ -446,16 +454,16 @@
                       <DataGridTemplateColumn Header="" Width="44" MinWidth="44">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding BrowserChecked}" VerticalAlignment="Center" HorizontalAlignment="Center" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="TÀI KHOẢN" Width="2*" MinWidth="180">
+                      <DataGridTemplateColumn Header="Tài khoản" Width="2*" MinWidth="180">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Platform}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" /></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="TUYẾN MẠNG" Width="*" MinWidth="160">
+                      <DataGridTemplateColumn Header="Tuyến mạng" Width="*" MinWidth="160">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Route}" TextWrapping="Wrap" Margin="0,0,8,0" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="CỬA SỔ" Width="2*" MinWidth="200">
+                      <DataGridTemplateColumn Header="Cửa sổ" Width="2*" MinWidth="200">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding BrowserState}" TextWrapping="Wrap" /><TextBlock Text="{Binding BrowserWindowCount, StringFormat='Số cửa sổ: {0}'}" Foreground="{DynamicResource TextFillColorSecondaryBrush}" /></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
-                      <DataGridTemplateColumn Header="XÁC MINH THỦ CÔNG" Width="2*" MinWidth="200">
+                      <DataGridTemplateColumn Header="Xác minh thủ công" Width="2*" MinWidth="200">
                         <DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BrowserVerification}" Foreground="{DynamicResource SystemFillColorCautionBrush}" TextWrapping="Wrap" /></DataTemplate></DataGridTemplateColumn.CellTemplate>
                       </DataGridTemplateColumn>
                     </DataGrid.Columns>
@@ -566,6 +574,15 @@
                   </c:Field>
                   <c:Field Header="Mẫu mô tả">
                     <ui:TextBox Text="{Binding MarketCaptionTemplate, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalContentAlignment="Top" />
+                  </c:Field>
+                  <c:Field Header="Ngách kênh" Hint="Làm ngữ cảnh khi AI viết tiêu đề/mô tả ở màn Tạo bài.">
+                    <ui:TextBox Text="{Binding MarketNiche, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" />
+                  </c:Field>
+                  <c:Field Header="Từ khoá kênh" Hint="Cách nhau bằng dấu phẩy.">
+                    <ui:TextBox Text="{Binding MarketChannelKeywords, UpdateSourceTrigger=PropertyChanged}" MaxLength="500" />
+                  </c:Field>
+                  <c:Field Header="Khối affiliate (nối cuối mô tả khi đăng)" Hint="Bỏ qua nếu mô tả đã chứa đoạn này hoặc vượt giới hạn độ dài của nền tảng.">
+                    <ui:TextBox Text="{Binding MarketAffiliateBlock, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" MaxLength="2000" VerticalContentAlignment="Top" />
                   </c:Field>
                   <WrapPanel>
                     <ui:Button Appearance="Primary" Content="Lưu hồ sơ" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveMarketCommand}" Margin="0,0,8,0" />

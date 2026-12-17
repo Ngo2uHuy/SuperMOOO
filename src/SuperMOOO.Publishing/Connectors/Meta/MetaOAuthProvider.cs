@@ -57,6 +57,8 @@ public sealed partial class MetaOAuthProvider(SocialPlatform platform = SocialPl
     /// <summary>Insights video/Reels của Page (video_insights); chỉ xin khi bật thống kê Meta.</summary>
     public const string ReadInsights = "read_insights";
     public const string InstagramManageInsights = "instagram_manage_insights";
+    /// <summary>Sửa thông tin Page (about); chỉ xin khi bật "sửa thông tin Page" vì cần App Review riêng.</summary>
+    public const string PagesManageMetadata = "pages_manage_metadata";
     public static readonly TimeSpan DefaultWarnBefore = TimeSpan.FromDays(7);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private const string Name = "Meta";
@@ -64,9 +66,12 @@ public sealed partial class MetaOAuthProvider(SocialPlatform platform = SocialPl
     public string Platform => platform.ToString();
     public string Provider => "Meta";
 
-    public IReadOnlyList<string> Scopes => optional is { MetaInsights: true }
-        ? [PagesShowList, PagesReadEngagement, PagesManagePosts, InstagramBasic, InstagramContentPublish, ReadInsights, InstagramManageInsights]
-        : [PagesShowList, PagesReadEngagement, PagesManagePosts, InstagramBasic, InstagramContentPublish];
+    public IReadOnlyList<string> Scopes =>
+    [
+        PagesShowList, PagesReadEngagement, PagesManagePosts, InstagramBasic, InstagramContentPublish,
+        .. optional is { MetaInsights: true } ? [ReadInsights, InstagramManageInsights] : Array.Empty<string>(),
+        .. optional is { MetaPageInfo: true } ? [PagesManageMetadata] : Array.Empty<string>()
+    ];
 
     [GeneratedRegex(@"^\d{5,20}$")]
     private static partial Regex AppIdPattern();

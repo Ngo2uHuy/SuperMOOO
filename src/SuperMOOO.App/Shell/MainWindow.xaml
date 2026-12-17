@@ -11,7 +11,7 @@
     </Grid.RowDefinitions>
     <ui:NavigationView x:Name="Nav" PaneDisplayMode="Left" OpenPaneLength="264" FrameMargin="0"
                        IsBackButtonVisible="Collapsed" IsPaneToggleVisible="True" IsTopSeparatorVisible="False" IsFooterSeparatorVisible="True"
-                       TitleBar="{Binding ElementName=TitleBar, Mode=OneWay}" Transition="FadeIn" TransitionDuration="120">
+                       TitleBar="{Binding ElementName=TitleBar, Mode=OneWay}" Transition="None" TransitionDuration="0">
       <ui:NavigationView.AutoSuggestBox>
         <ui:AutoSuggestBox x:Name="Search" PlaceholderText="Tìm màn hình, tác vụ… (Ctrl+K)" MaxSuggestionListHeight="420">
           <ui:AutoSuggestBox.Icon>

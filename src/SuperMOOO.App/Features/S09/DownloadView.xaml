@@ -3,178 +3,236 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:c="clr-namespace:SuperMOOO.App.Controls">
-  <UserControl.Resources>
-    <DataTemplate x:Key="PlatformCardTemplate">
-      <StackPanel Margin="10,4" Opacity="{Binding Dim}">
-        <TextBlock Text="{Binding Name}" />
-        <TextBlock Style="{StaticResource Hint}" Text="{Binding Badge}" Visibility="{Binding Badge, Converter={StaticResource NotEmptyToVis}}" />
-      </StackPanel>
-    </DataTemplate>
-  </UserControl.Resources>
   <DockPanel Margin="{StaticResource PagePadding}">
-    <c:ScreenHeader DockPanel.Dock="Top" Title="Tải video"
-                    Description="Dán liên kết (mỗi dòng một liên kết) hoặc nhập từ Excel/CSV; file tải về nằm trong Kho file bên phải.">
-      <ui:Button Appearance="Primary" Content="Tải xuống" Icon="{ui:SymbolIcon ArrowDownload24}" Command="{Binding StartCommand}" />
+    <c:ScreenHeader DockPanel.Dock="Top" Title="Tải &amp; quét video"
+                    Description="Lấy danh sách từ liên kết, kênh, từ khoá hoặc hashtag, rồi chọn để tải, xuất Excel hay lấy bình luận.">
+      <StackPanel Orientation="Horizontal">
+        <ui:Button Content="Huỷ" Icon="{ui:SymbolIcon Dismiss24}" Command="{Binding CancelCommand}" ToolTip="Dừng lượt đang chạy (giữ các mục đã lấy)" Margin="0,0,8,0" />
+        <ui:Button Appearance="Primary" Content="Lấy danh sách" Icon="{ui:SymbolIcon Search24}" Command="{Binding FetchCommand}"
+                   ToolTip="Phân tích ô nhập và đưa kết quả vào bảng (Enter trong ô nhập)" />
+      </StackPanel>
     </c:ScreenHeader>
 
-    <c:SplitView PrimaryRatio="0.8">
-      <c:SplitView.Primary>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="0,0,16,0">
-            <ui:Card Style="{StaticResource Section}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Nền tảng" />
-                <TextBlock Style="{StaticResource Hint}" Text="Trung Quốc" Margin="0,0,0,4" />
-                <ListBox ItemsSource="{Binding ChinaPlatforms}" SelectedItem="{Binding SelectedChina}" BorderThickness="0" Background="Transparent"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{StaticResource PlatformCardTemplate}">
-                  <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                  </ListBox.ItemsPanel>
-                </ListBox>
-                <TextBlock Style="{StaticResource Hint}" Text="Quốc tế" Margin="0,8,0,4" />
-                <ListBox ItemsSource="{Binding GlobalPlatforms}" SelectedItem="{Binding SelectedGlobal}" BorderThickness="0" Background="Transparent"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemTemplate="{StaticResource PlatformCardTemplate}">
-                  <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                  </ListBox.ItemsPanel>
-                </ListBox>
-                <TextBlock Style="{StaticResource Hint}" Text="{Binding PlatformHint}" TextWrapping="Wrap" Margin="0,8,0,0"
-                           Visibility="{Binding PlatformHint, Converter={StaticResource NotEmptyToVis}}" />
-              </StackPanel>
-            </ui:Card>
+    <!-- Giới hạn chiều cao để bảng kết quả ở giữa luôn được phần lớn màn hình. -->
+    <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" MaxHeight="180" />
 
-            <ui:Card Style="{StaticResource Section}" Visibility="{Binding IsPlex, Converter={StaticResource BoolToVis}}">
-              <StackPanel>
-                <c:Field Header="Địa chỉ Plex Media Server">
-                  <ui:TextBox Text="{Binding PlexServerUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="http://127.0.0.1:32400" />
-                </c:Field>
-                <ui:Button Content="Lưu server Plex" Command="{Binding SavePlexServerCommand}" HorizontalAlignment="Left" />
-              </StackPanel>
-            </ui:Card>
+    <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}">
+      <StackPanel>
+        <ui:TextBox x:Name="UrlsBox" Text="{Binding UrlsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap"
+                    MinHeight="60" MaxHeight="120" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                    PreviewKeyDown="OnUrlsKeyDown" ToolTip="Enter: lấy danh sách · Shift+Enter: xuống dòng (dán nhiều dòng vẫn được)"
+                    PlaceholderText="Dán liên kết video, playlist, kênh (mỗi dòng một mục) hoặc gõ từ khoá / #hashtag · Enter: lấy danh sách, Shift+Enter: xuống dòng" />
 
-            <ui:Card Style="{StaticResource Section}" Visibility="{Binding CanSearch, Converter={StaticResource BoolToVis}}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Tìm theo từ khoá" />
-                <DockPanel>
-                  <ui:Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="Tìm" Icon="{ui:SymbolIcon Search24}" Command="{Binding SearchCommand}" />
-                  <ui:TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Nhập từ khoá rồi bấm Tìm (20 kết quả đầu)" />
-                </DockPanel>
-              </StackPanel>
-            </ui:Card>
-
-            <ui:Card Style="{StaticResource Section}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Liên kết video" />
-                <ui:TextBox Text="{Binding UrlsText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap"
-                            MinHeight="140" MaxHeight="260" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
-                            PlaceholderText="{Binding UrlPlaceholder}" />
-                <WrapPanel Margin="0,12,0,0">
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Dán" Icon="{ui:SymbolIcon ClipboardPaste24}" Command="{Binding PasteCommand}"
-                             ToolTip="Dán liên kết từ clipboard vào cuối danh sách" />
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Nhập Excel / CSV…" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportFileCommand}"
-                             ToolTip="Đọc cột liên kết từ file .xlsx hoặc .csv" />
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Lưu Excel mẫu…" Icon="{ui:SymbolIcon DocumentTable24}" Command="{Binding SaveTemplateCommand}" />
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Xem thông tin" Icon="{ui:SymbolIcon Info24}" Command="{Binding InfoCommand}"
-                             ToolTip="Đọc tiêu đề, thời lượng, định dạng của liên kết đầu tiên mà không tải" />
-                </WrapPanel>
-              </StackPanel>
-            </ui:Card>
-
-            <ui:Card Style="{StaticResource Section}">
-              <StackPanel>
-                <TextBlock Style="{StaticResource CardTitle}" Text="Tuỳ chọn tải" />
-                <TextBlock Style="{StaticResource Hint}" Text="Bộ lọc xét ngày đăng và chỉ áp dụng cho 200 mục đầu mỗi danh sách hoặc 20 kết quả tìm kiếm đầu. Mục thiếu ngày đăng không khớp khoảng ngày." TextWrapping="Wrap" Margin="0,0,0,8" />
-                <WrapPanel Margin="0,0,0,12">
-                  <c:Field Header="Từ ngày" Margin="0,0,12,0">
-                    <DatePicker SelectedDate="{Binding DateFrom}" Width="150" />
-                  </c:Field>
-                  <c:Field Header="Đến ngày" Margin="0,0,12,0">
-                    <DatePicker SelectedDate="{Binding DateTo}" Width="150" />
-                  </c:Field>
-                  <c:Field Header="Sắp xếp">
-                    <ComboBox ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SortBy}" MinWidth="150" />
-                  </c:Field>
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Áp dụng bộ lọc" Command="{Binding ApplyFilterCommand}" VerticalAlignment="Bottom" />
-                </WrapPanel>
-                <c:Field Header="Định dạng">
-                  <ComboBox ItemsSource="{Binding FormatOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedFormat}" HorizontalAlignment="Left" MinWidth="200" />
-                </c:Field>
-                <ui:ToggleSwitch Content="Không watermark (khi nguồn hỗ trợ)" IsChecked="{Binding NoWatermark}" Margin="0,0,0,4" />
-                <TextBlock Style="{StaticResource Hint}" Text="Áp dụng mọi nền tảng: bỏ nguồn được đánh dấu có watermark. Không xoá logo đã gắn vào hình; nguồn thiếu thông tin vẫn có thể có watermark." TextWrapping="Wrap" Margin="0,0,0,12" />
-                <c:Field Header="Thư mục tải">
-                  <DockPanel>
-                    <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Open24}" ToolTip="Mở thư mục tải" Command="{Binding OpenFolderCommand}" />
-                    <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Chọn thư mục tải…" Command="{Binding ChooseFolderCommand}" />
-                    <ui:TextBox Text="{Binding FolderText, Mode=OneWay}" IsReadOnly="True" />
-                  </DockPanel>
-                </c:Field>
-              </StackPanel>
-            </ui:Card>
-
-            <ui:Card Style="{StaticResource Section}" Visibility="{Binding EntriesTitle, Converter={StaticResource NotEmptyToVis}}">
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="{Binding EntriesTitle}" />
-                <WrapPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Chọn tất cả" Command="{Binding SelectAllEntriesCommand}" />
-                  <ui:Button Style="{StaticResource ToolButton}" Content="Bỏ chọn" Command="{Binding ClearEntriesCommand}" />
-                  <ui:Button Style="{StaticResource ToolButton}" Appearance="Primary" Content="Tải mục đã chọn" Icon="{ui:SymbolIcon ArrowDownload24}"
-                             Command="{Binding DownloadEntriesCommand}" ToolTip="Mỗi mục một tác vụ, dùng Định dạng và Thư mục tải bên dưới" />
-                </WrapPanel>
-                <DataGrid ItemsSource="{Binding Entries}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
-                          SelectionMode="Single" MaxHeight="360" RowHeight="56">
-                  <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Tải" Width="50">
-                      <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                          <CheckBox IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </DataTemplate>
-                      </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Ảnh" Width="90" IsReadOnly="True">
-                      <DataGridTemplateColumn.CellTemplate>
-                        <DataTemplate>
-                          <Image Source="{Binding Thumb}" Height="48" Stretch="Uniform" />
-                        </DataTemplate>
-                      </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Tiêu đề" Binding="{Binding Title, Mode=OneWay}" Width="*" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Ngày đăng" Binding="{Binding Published, Mode=OneWay}" Width="100" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Lượt xem" Binding="{Binding Views, Mode=OneWay}" Width="100" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Thời lượng" Binding="{Binding Duration, Mode=OneWay}" Width="90" IsReadOnly="True" />
-                    <DataGridTextColumn Header="Tác giả" Binding="{Binding Author, Mode=OneWay}" Width="130" IsReadOnly="True" />
-                  </DataGrid.Columns>
-                </DataGrid>
-              </DockPanel>
-            </ui:Card>
-
-            <ui:InfoBar Title="Thông tin" Message="{Binding InfoText}" IsOpen="True" IsClosable="False" Severity="Informational"
-                        Visibility="{Binding InfoText, Converter={StaticResource NotEmptyToVis}}" Margin="{StaticResource CardGap}" />
-            <TextBlock Style="{StaticResource Hint}" Text="{Binding Status}" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
-            <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,0,0" />
+        <WrapPanel Margin="0,8,0,0">
+          <c:Field Header="Nền tảng" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding Platforms}" SelectedItem="{Binding SelectedPlatform}" DisplayMemberPath="Name" MinWidth="190" />
+          </c:Field>
+          <c:Field Header="Loại" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}" DisplayMemberPath="Label" MinWidth="190">
+              <ComboBox.ItemContainerStyle>
+                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                  <Setter Property="ToolTip" Value="{Binding Tip}" />
+                </Style>
+              </ComboBox.ItemContainerStyle>
+            </ComboBox>
+          </c:Field>
+          <c:Field Header="Chuyên mục" Margin="0,0,12,0" Visibility="{Binding ShowCategory, Converter={StaticResource BoolToVis}}">
+            <ComboBox ItemsSource="{Binding Categories}" SelectedValue="{Binding SelectedCategory}" SelectedValuePath="Key" DisplayMemberPath="Label" MinWidth="200" />
+          </c:Field>
+          <CheckBox Content="Giữ kết quả cũ" IsChecked="{Binding KeepOld}" VerticalAlignment="Bottom" Margin="0,0,0,8"
+                    ToolTip="Bật: thêm vào bảng hiện có (khử trùng theo liên kết). Tắt: thay bảng bằng kết quả lượt mới." />
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="12,0,0,4">
+            <ui:Button Style="{StaticResource ToolButton}" Content="Dán" Icon="{ui:SymbolIcon ClipboardPaste24}" Command="{Binding PasteCommand}"
+                       ToolTip="Dán liên kết từ clipboard vào cuối danh sách" />
+            <ui:Button Style="{StaticResource ToolButton}" Content="Nhập Excel / CSV…" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportFileCommand}"
+                       ToolTip="Đọc cột liên kết từ file .xlsx, .csv hoặc .txt" />
+            <ui:Button Style="{StaticResource ToolButton}" Content="Lưu Excel mẫu…" Icon="{ui:SymbolIcon DocumentTable24}" Command="{Binding SaveTemplateCommand}"
+                       ToolTip="Tạo file Excel mẫu để điền danh sách liên kết" />
           </StackPanel>
-        </ScrollViewer>
-      </c:SplitView.Primary>
+        </WrapPanel>
 
-      <c:SplitView.Secondary>
-        <ui:Card Style="{StaticResource FillSection}" Margin="0">
-          <DockPanel>
+        <StackPanel Margin="0,4,0,0" Visibility="{Binding IsPlex, Converter={StaticResource BoolToVis}}">
+          <c:Field Header="Địa chỉ Plex Media Server">
+            <DockPanel>
+              <ui:Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="Lưu server Plex" Command="{Binding SavePlexServerCommand}" Margin="8,0,0,0" />
+              <ui:TextBox Text="{Binding PlexServerUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="http://127.0.0.1:32400" />
+            </DockPanel>
+          </c:Field>
+        </StackPanel>
+
+        <TextBlock Style="{StaticResource Hint}" Text="{Binding PlatformHint}" Margin="0,0,0,4" />
+        <TextBlock Style="{StaticResource ErrorText}" Text="{Binding KindWarning}" Margin="0,0,0,4"
+                   Visibility="{Binding KindWarning, Converter={StaticResource NotEmptyToVis}}" />
+
+        <ui:CardExpander Style="{StaticResource Advanced}" Header="{Binding FilterSummary}" Margin="0,4,0,0">
+          <StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,8"
+                       Text="Bộ lọc xét ngày đăng, áp dụng cho mọi nguồn. Mục thiếu ngày đăng không khớp khoảng ngày. Bình luận lấy cho các dòng đã chọn ở bảng kết quả." />
+            <WrapPanel>
+              <c:Field Header="Từ ngày" Margin="0,0,12,0">
+                <DatePicker SelectedDate="{Binding DateFrom}" Width="150" />
+              </c:Field>
+              <c:Field Header="Đến ngày" Margin="0,0,12,0">
+                <DatePicker SelectedDate="{Binding DateTo}" Width="150" />
+              </c:Field>
+              <c:Field Header="Sắp xếp" Margin="0,0,12,0">
+                <ComboBox ItemsSource="{Binding SortOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SortBy}" MinWidth="150" />
+              </c:Field>
+              <c:Field Header="Số mục tối đa" Margin="0,0,12,0">
+                <ui:TextBox Text="{Binding MaxItems, UpdateSourceTrigger=PropertyChanged}" Width="100" ToolTip="1–500; Enter để lấy danh sách">
+                  <ui:TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding FetchCommand}" />
+                  </ui:TextBox.InputBindings>
+                </ui:TextBox>
+              </c:Field>
+              <c:Field Header="Loại nội dung YouTube" Margin="0,0,12,0" Visibility="{Binding ShowContentType, Converter={StaticResource BoolToVis}}">
+                <ComboBox ItemsSource="{Binding ContentTypes}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding ContentType}" MinWidth="190" />
+              </c:Field>
+              <c:Field Header="Số bình luận tối đa" Margin="0,0,12,0">
+                <ui:TextBox Text="{Binding MaxComments, UpdateSourceTrigger=PropertyChanged}" Width="100" ToolTip="1–20000; Enter để lấy danh sách">
+                  <ui:TextBox.InputBindings>
+                    <KeyBinding Key="Enter" Command="{Binding FetchCommand}" />
+                  </ui:TextBox.InputBindings>
+                </ui:TextBox>
+              </c:Field>
+            </WrapPanel>
+          </StackPanel>
+        </ui:CardExpander>
+      </StackPanel>
+    </ui:Card>
+
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding IsRunning, Converter={StaticResource BoolToVis}}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock Text="{Binding Status}" ToolTip="{Binding Status}" TextTrimming="CharacterEllipsis" MaxWidth="420" VerticalAlignment="Center" />
+      <ProgressBar Grid.Column="1" Value="{Binding RunProgress, Mode=OneWay}" Maximum="100" Margin="12,0" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="2" Style="{StaticResource Hint}" Text="{Binding RunProgress, StringFormat={}{0:0}%}" VerticalAlignment="Center" />
+    </Grid>
+
+    <ui:Card Style="{StaticResource FillSection}" Margin="0">
+      <TabControl SelectedIndex="{Binding SelectedTab}">
+        <TabItem Header="{Binding ResultsHeader}">
+          <DockPanel Margin="0,12,0,0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-              <TextBlock Style="{StaticResource CardTitle}" Text="Kho file đã tải" Margin="0" VerticalAlignment="Center" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <ui:Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="Bỏ chọn" Command="{Binding ClearEntriesCommand}" Margin="8,0,0,0" />
+              <ui:Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Content="Chọn tất cả" Command="{Binding SelectAllEntriesCommand}"
+                         ToolTip="Chọn mọi dòng đang hiển thị" Margin="8,0,0,0" />
+              <ui:TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Lọc nhanh theo tiêu đề, kênh, nền tảng, liên kết… (Esc: xoá lọc)"
+                          ClearButtonEnabled="True">
+                <ui:TextBox.InputBindings>
+                  <KeyBinding Key="Escape" Command="{Binding ClearFilterCommand}" />
+                </ui:TextBox.InputBindings>
+              </ui:TextBox>
+            </DockPanel>
+            <!-- Một thanh hành động duy nhất phía trên bảng để bảng chiếm hết phần còn lại. -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+              <ui:Button Appearance="Primary" Content="{Binding DownloadLabel}" Icon="{ui:SymbolIcon ArrowDownload24}" Command="{Binding DownloadSelectedCommand}"
+                         ToolTip="Mỗi mục một tác vụ, dùng Định dạng và Thư mục tải bên cạnh" Margin="0,0,8,0" />
+              <ComboBox ItemsSource="{Binding FormatOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SelectedFormat}"
+                        MinWidth="140" Margin="0,0,8,0" ToolTip="Định dạng tải" />
+              <ui:Button Style="{StaticResource ToolButton}" Content="Xuất Excel" Icon="{ui:SymbolIcon Table24}" Command="{Binding ExportExcelCommand}"
+                         ToolTip="Xuất các dòng đã chọn; chưa chọn thì xuất toàn bộ dòng đang hiển thị" />
+              <ui:Button Style="{StaticResource ToolButton}" Content="Lấy bình luận" Icon="{ui:SymbolIcon CommentMultiple24}" Command="{Binding GetCommentsCommand}"
+                         ToolTip="Lấy và phân tích bình luận của các dòng đã chọn (lưu ở S12 > Chiến dịch)" />
+              <ui:DropDownButton Content="⋯" ToolTip="Thêm: không watermark, thư mục tải, lưu thư viện, xuất bình luận" Margin="8,0,0,0">
+                <ui:DropDownButton.Flyout>
+                  <ContextMenu>
+                    <MenuItem Header="Không watermark" IsCheckable="True" IsChecked="{Binding PlacementTarget.DataContext.NoWatermark, RelativeSource={RelativeSource AncestorType=ContextMenu}, Mode=TwoWay}"
+                              ToolTip="Bỏ nguồn được đánh dấu có watermark (khi nguồn hỗ trợ). Không xoá logo đã gắn vào hình." />
+                    <Separator />
+                    <MenuItem Header="Chọn thư mục tải…" Command="{Binding PlacementTarget.DataContext.ChooseFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                    <MenuItem Header="Mở thư mục tải" Command="{Binding PlacementTarget.DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                    <Separator />
+                    <MenuItem Header="Lưu vào thư viện" ToolTip="Lưu các dòng đã chọn vào Thư viện (S12)"
+                              Command="{Binding PlacementTarget.DataContext.SaveToLibraryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                    <MenuItem Header="Xuất bình luận" ToolTip="Xuất Excel bình luận vừa lấy"
+                              Command="{Binding PlacementTarget.DataContext.ExportCommentsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                  </ContextMenu>
+                </ui:DropDownButton.Flyout>
+              </ui:DropDownButton>
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+              <TextBlock Text="{Binding SelectedText}" VerticalAlignment="Center" />
+              <TextBlock Style="{StaticResource Hint}" Text="{Binding SummaryText, StringFormat={} · {0}}" VerticalAlignment="Center" Margin="0"
+                         Visibility="{Binding SummaryText, Converter={StaticResource NotEmptyToVis}}" />
+              <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="0"
+                         Text=" · Space: chọn · Enter: mở liên kết · chuột phải: thao tác từng dòng" />
+            </StackPanel>
+
+            <Grid>
+              <DataGrid x:Name="ResultsGrid" ItemsSource="{Binding RowsView}" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                        HeadersVisibility="Column" SelectionMode="Extended" RowHeight="56" PreviewKeyDown="OnResultsKeyDown">
+                <DataGrid.RowStyle>
+                  <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                    <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                    <Setter Property="ContextMenu">
+                      <Setter.Value>
+                        <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+                          <MenuItem Header="Mở liên kết" Command="{Binding Tag.OpenLinkCommand}" CommandParameter="{Binding DataContext}" />
+                          <MenuItem Header="Sao chép liên kết" Command="{Binding Tag.CopyLinkCommand}" CommandParameter="{Binding DataContext}" />
+                          <Separator />
+                          <MenuItem Header="Tải dòng này" Command="{Binding Tag.DownloadRowCommand}" CommandParameter="{Binding DataContext}" />
+                          <MenuItem Header="Lấy bình luận" Command="{Binding Tag.GetCommentsRowCommand}" CommandParameter="{Binding DataContext}" />
+                        </ContextMenu>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </DataGrid.RowStyle>
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Chọn" Width="56" CanUserSort="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  ToolTip="Chọn để tải, xuất, lưu thư viện hoặc lấy bình luận" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Header="Ảnh" Width="90" CanUserSort="False">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Image Source="{Binding Thumb}" Height="48" Stretch="Uniform" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="Tiêu đề" Binding="{Binding DisplayTitle, Mode=OneWay}" Width="3*" />
+                  <DataGridTextColumn Header="Nền tảng" Binding="{Binding PlatformName, Mode=OneWay}" Width="100" />
+                  <DataGridTextColumn Header="Kênh / tác giả" Binding="{Binding AuthorText, Mode=OneWay}" Width="*" />
+                  <DataGridTextColumn Header="Ngày đăng" Binding="{Binding Published, Mode=OneWay}" SortMemberPath="PublishedAt" Width="100" />
+                  <DataGridTextColumn Header="Lượt xem" Binding="{Binding Views, Mode=OneWay}" SortMemberPath="ViewCount" Width="95" />
+                  <DataGridTextColumn Header="Thích" Binding="{Binding Likes, Mode=OneWay}" SortMemberPath="LikeCount" Width="85" />
+                  <DataGridTextColumn Header="Bình luận" Binding="{Binding Comments, Mode=OneWay}" SortMemberPath="CommentCount" Width="85" />
+                  <DataGridTextColumn Header="Thời lượng" Binding="{Binding Duration, Mode=OneWay}" SortMemberPath="DurationValue" Width="85" />
+                  <DataGridTextColumn Header="Nguồn" Binding="{Binding Url, Mode=OneWay}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+              <c:EmptyState Icon="Search24" Text="Chưa có kết quả. Nhập liên kết, kênh hoặc từ khoá rồi bấm Lấy danh sách."
+                            Visibility="{Binding Rows.Count, Converter={StaticResource EmptyToVis}}" />
+            </Grid>
+          </DockPanel>
+        </TabItem>
+
+        <TabItem Header="{Binding HistoryHeader}">
+          <DockPanel Margin="0,12,0,0">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới" Command="{Binding RefreshCommand}" />
                 <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Open24}" ToolTip="Mở file đã chọn" Command="{Binding OpenSelectedCommand}" />
                 <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Copy24}" ToolTip="Sao chép đường dẫn các file đã chọn" Command="{Binding CopySelectedPathsCommand}" />
-                <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Xoá file đã chọn khỏi ổ đĩa" Command="{Binding DeleteSelectedCommand}" />
+                <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Xoá file đã chọn khỏi ổ đĩa (Delete)" Command="{Binding DeleteSelectedCommand}" />
               </StackPanel>
+              <WrapPanel>
+                <ui:Button Style="{StaticResource ToolButton}" Content="Chọn tất cả" Command="{Binding SelectAllHistoryCommand}" />
+                <ui:Button Style="{StaticResource ToolButton}" Content="Bỏ chọn" Command="{Binding ClearHistorySelectionCommand}" />
+                <TextBlock Style="{StaticResource Hint}" Text="Tích chọn để xoá/copy nhiều file; chuột phải để thao tác từng file; Delete để xoá." VerticalAlignment="Center" />
+              </WrapPanel>
             </DockPanel>
-            <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-              <ui:Button Style="{StaticResource ToolButton}" Content="Chọn tất cả" Command="{Binding SelectAllHistoryCommand}" />
-              <ui:Button Style="{StaticResource ToolButton}" Content="Bỏ chọn" Command="{Binding ClearHistorySelectionCommand}" />
-              <TextBlock Style="{StaticResource Hint}" Text="Tích chọn để xoá/copy nhiều file; chuột phải để thao tác từng file." VerticalAlignment="Center" TextWrapping="Wrap" />
-            </WrapPanel>
             <Grid>
-              <DataGrid ItemsSource="{Binding History}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True"
-                        SelectionMode="Single" CanUserAddRows="False" HeadersVisibility="Column">
+              <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding History}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True"
+                        SelectionMode="Single" CanUserAddRows="False" HeadersVisibility="Column" PreviewKeyDown="OnHistoryKeyDown">
                 <DataGrid.RowStyle>
                   <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
                     <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
@@ -205,12 +263,12 @@
                   <DataGridTextColumn Header="Nguồn" Binding="{Binding Source, Mode=OneWay}" Width="2*" />
                 </DataGrid.Columns>
               </DataGrid>
-              <c:EmptyState Icon="ArrowDownload24" Text="Chưa có file nào. Dán liên kết bên trái rồi bấm Tải xuống."
+              <c:EmptyState Icon="ArrowDownload24" Text="Chưa có file nào. Chọn mục ở thẻ Kết quả rồi bấm Tải mục đã chọn."
                             Visibility="{Binding History.Count, Converter={StaticResource EmptyToVis}}" />
             </Grid>
           </DockPanel>
-        </ui:Card>
-      </c:SplitView.Secondary>
-    </c:SplitView>
+        </TabItem>
+      </TabControl>
+    </ui:Card>
   </DockPanel>
 </UserControl>

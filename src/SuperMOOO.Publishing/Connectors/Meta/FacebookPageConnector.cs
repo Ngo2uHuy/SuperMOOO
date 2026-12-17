@@ -36,7 +36,7 @@ public sealed record FacebookVideoStatus(
 /// Remote id = video_id. Trạng thái lấy thật từ status.video_status/processing_phase/publishing_phase.
 /// https://developers.facebook.com/docs/video-api/guides/reels-publishing
 /// </summary>
-public sealed partial class FacebookPageConnector(FacebookPageConnectorOptions options, TimeProvider? time = null) : ISocialConnector
+public sealed partial class FacebookPageConnector(FacebookPageConnectorOptions options, TimeProvider? time = null) : ISocialConnector, IChannelInfoConnector
 {
     public const string Name = "Facebook";
     private static readonly TimeSpan Day = TimeSpan.FromDays(1);
@@ -53,6 +53,7 @@ public sealed partial class FacebookPageConnector(FacebookPageConnectorOptions o
         var read = scopes.Contains(MetaOAuthProvider.PagesReadEngagement) && scopes.Contains(MetaOAuthProvider.PagesShowList);
         var upload = read && scopes.Contains(MetaOAuthProvider.PagesManagePosts) ? CapabilityStatus.Supported : CapabilityStatus.MissingPermission;
         var readStatus = read ? CapabilityStatus.Supported : CapabilityStatus.MissingPermission;
+        var manage = read && scopes.Contains(MetaOAuthProvider.PagesManageMetadata) ? CapabilityStatus.Supported : CapabilityStatus.MissingPermission;
         const string review = "Trước App Review (Advanced Access) chỉ người có vai trò trong app Meta đăng được.";
         return
         [
@@ -62,7 +63,9 @@ public sealed partial class FacebookPageConnector(FacebookPageConnectorOptions o
             new(Capability.ReadPublishStatus, readStatus),
             new(Capability.ScheduleNative, upload, "video_state=SCHEDULED: hẹn từ 10 phút đến 29 ngày."),
             new(Capability.ReconcilePost, readStatus, "Liệt kê Reels gần đây của Page (khớp caption + thời gian)."),
-            new(Capability.UpdateChannelInfo, CapabilityStatus.NotSupported, "Chưa triển khai."),
+            new(Capability.UpdateChannelInfo, manage, manage == CapabilityStatus.Supported
+                ? "Sửa phần giới thiệu (about) của Page; cần vai trò quản lý Page. App Meta phải được duyệt quyền pages_manage_metadata thì người không có vai trò trong app mới dùng được."
+                : "Cần quyền pages_manage_metadata: bật \"Xin quyền sửa thông tin Page\" trong Cài đặt → Đăng bài rồi kết nối lại. App Meta phải được duyệt quyền này (App Review) thì người không có vai trò trong app mới dùng được."),
             new(Capability.CreateChannel, CapabilityStatus.NotSupported, "Tạo Page trên Facebook rồi kết nối."),
             new(Capability.ReadAnalytics, scopes.Contains(MetaOAuthProvider.ReadInsights) && read ? CapabilityStatus.Supported : CapabilityStatus.MissingPermission,
                 "Lượt phát/tiếp cận/thời gian xem Reels (video_insights) và người theo dõi Page. Cần quyền read_insights: bật thống kê Meta trong Cài đặt rồi kết nối lại.")
@@ -230,6 +233,29 @@ public sealed partial class FacebookPageConnector(FacebookPageConnectorOptions o
     }
 
     public string RemoteUrl(string remoteId) => remoteId.Contains('_') ? "https://www.facebook.com/" + remoteId : "https://www.facebook.com/reel/" + remoteId;
+
+    // --- Thông tin Page ---
+
+    /// <summary>Giới hạn độ dài "about" khác nhau giữa trải nghiệm Page cũ/mới: để Graph API tự kiểm và trả lỗi.</summary>
+    public string? ValidateChannelInfo(ChannelInfo info) => null;
+
+    /// <remarks>Graph API không tính quota theo đơn vị như YouTube nên không gọi <paramref name="consumeQuota"/>.</remarks>
+    public async Task<ChannelInfo> GetChannelInfoAsync(ConnectorSession session, string remoteId, Func<int, CancellationToken, Task> consumeQuota,
+        CancellationToken ct)
+    {
+        var page = await MetaGraphApi.GetAsync(session, $"{MetaGraphApi.Api}/{Uri.EscapeDataString(remoteId)}?fields=about", options.ApiTimeout, Name, ct);
+        return new ChannelInfo(ConnectorHttp.Str(page?["about"]) ?? "", null);
+    }
+
+    /// <summary>POST /{page-id} với Page token (cần pages_manage_metadata + tác vụ MANAGE trên Page).</summary>
+    public async Task UpdateChannelInfoAsync(ConnectorSession session, string remoteId, ChannelInfo info, Func<int, CancellationToken, Task> consumeQuota,
+        CancellationToken ct)
+    {
+        var json = await MetaGraphApi.PostFormAsync(session, $"{MetaGraphApi.Api}/{Uri.EscapeDataString(remoteId)}", options.ApiTimeout, Name, ct,
+            ("about", info.Description));
+        if (PlatformHttp.Bool(json?["success"]) == false)
+            throw new ConnectorException(ConnectorErrorKind.BadResponse, "Facebook không xác nhận đã cập nhật Page.");
+    }
 
     // --- Graph ---
 

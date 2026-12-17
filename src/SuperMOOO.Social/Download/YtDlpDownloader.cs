@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using SuperMOOO.Infrastructure.Network;
@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 
 namespace SuperMOOO.Social.Download;
 
-public sealed class DownloadException(string message) : Exception(message);
+public sealed class DownloadException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Luồng phát trực tiếp: URL hình (kèm URL tiếng khi nền tảng tách riêng như YouTube) và header phải gửi kèm (User-Agent, Referer, Cookie).</summary>
 public sealed record StreamSource(string? Title, string VideoUrl, string? AudioUrl, IReadOnlyDictionary<string, string> Headers)
@@ -70,6 +70,7 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
     {
         url = RequireUrl(url);
         if (await ResolvePlatformAsync(url, ct) is { } source) return new(source.Info.Title, source.MediaUrl, null, source.Headers);
+        var isTikTok = PlatformDetector.Detect(url) == "tiktok";
         var args = new List<string> { "--dump-json", "--no-playlist", "--playlist-items", "1", "--no-warnings", "--skip-download" };
         var headers = await HeadersFor(url, ct);
         args.AddRange(CommonArguments(router.ProxyUriForTools(), FfmpegDirectory(), headers));
@@ -82,11 +83,19 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         await using (await SharedAsync(headers, ct)) result = await runner.RunAsync(new ProcessSpec(tools.Resolve(ToolKind.YtDlp), args), sink, ct);
         if (result.ExitCode != 0)
         {
+            if (isTikTok && await ResolveTikTokStreamAsync(url, ct) is { } cleanStream) return cleanStream;
             if (!FallBackToBilibili(url, result)) throw new DownloadException(MapError(result.OutputTail));
             return await bilibili.ResolveStreamAsync(url, ct);
         }
 
-        return ParseStream(sink.Json ?? throw new DownloadException("Không đọc được luồng video từ yt-dlp."));
+        var json = sink.Json ?? throw new DownloadException("Không đọc được luồng video từ yt-dlp.");
+        if (isTikTok)
+        {
+            var isAudio = Text(json, "vcodec") == "none" || Text(json, "resolution") == "audio only";
+            if (isAudio && await ResolveTikTokStreamAsync(url, ct) is { } cleanStream) return cleanStream;
+        }
+
+        return ParseStream(json);
     }
 
     /// <summary>Tải luồng cần cookie vào cache\preview để trình phát mở như file cục bộ; huỷ/lỗi thì xoá file dở.</summary>
@@ -144,9 +153,9 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         var url = RequireUrl(request.Url);
         Directory.CreateDirectory(request.OutputFolder);
 
-        if (request.NoWatermark && request.Format == DownloadFormat.Best && request.SectionStart is null && request.SectionEnd is null && PlatformDetector.Detect(url) == "tiktok"
-            && await TryTikTokCleanAsync(url, request.OutputFolder, progress, ct) is { } clean)
-            return clean;
+        var isTikTok = PlatformDetector.Detect(url) == "tiktok";
+        var tikTokFallback = request.NoWatermark && request.Format != DownloadFormat.AudioBest && request.SectionStart is null && request.SectionEnd is null
+            && isTikTok;
 
         var work = Directory.CreateDirectory(Path.Combine(paths.CacheDir("dl-tmp"), Guid.NewGuid().ToString("N"))).FullName;
         try
@@ -166,6 +175,7 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
             await using (await SharedAsync(headers, ct)) result = await runner.RunAsync(new ProcessSpec(tools.Resolve(ToolKind.YtDlp), args), sink, ct);
             if (result.ExitCode != 0)
             {
+                if (tikTokFallback && await TryTikTokCleanAsync(url, request.OutputFolder, progress, ct) is { } clean) return clean;
                 if (!FallBackToBilibili(url, result)) throw new DownloadException(MapError(result.OutputTail));
                 var (file, fallbackInfo) = await bilibili.DownloadAsync(request with { Url = url }, work, progress, ct);
                 var moved = MoveUnique(file, request.OutputFolder);
@@ -175,7 +185,21 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
 
             var produced = sink.FilePath;
             if (produced is null || !File.Exists(produced) || new FileInfo(produced).Length == 0)
+            {
+                if (tikTokFallback && await TryTikTokCleanAsync(url, request.OutputFolder, progress, ct) is { } cleanFallback) return cleanFallback;
                 throw new DownloadException("Không tìm thấy file tải hoàn tất. Kiểm tra lại liên kết và định dạng đã chọn.");
+            }
+
+            // Với TikTok (đặc biệt video TikTok Shop/bị giới hạn khiến yt-dlp chỉ bóc được âm thanh mp3/m4a):
+            var ext = Path.GetExtension(produced).ToLowerInvariant();
+            var isAudioOnlyFile = ext is ".mp3" or ".m4a" or ".aac" or ".opus" or ".flac" or ".wav";
+            var isAudioInJson = sink.Json is { } j && (Text(j, "vcodec") == "none" || Text(j, "resolution") == "audio only");
+            if (tikTokFallback && (isAudioOnlyFile || isAudioInJson))
+            {
+                log.LogInformation("yt-dlp chỉ bóc được audio cho TikTok {Url} (video có thể gắn TikTok Shop bị ẩn luồng trên web). Tự động tải video sạch qua TikWM.", url);
+                TryDelete(produced);
+                if (await TryTikTokCleanAsync(url, request.OutputFolder, progress, ct) is { } clean) return clean;
+            }
 
             var final = MoveUnique(produced, request.OutputFolder);
             progress?.Report(new ProgressInfo(1, "Hoàn tất"));
@@ -218,7 +242,8 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
 
     // Mặc định yt-dlp chọn AV1/VP9 + Opus ở cùng độ phân giải: trình phát Windows không có AV1 extension chỉ phát tiếng.
     // Giữ ưu tiên độ phân giải, cùng độ phân giải thì lấy H.264 + AAC để file mp4 mở được ở mọi nơi.
-    private const string CompatibleSort = "res,vcodec:h264,acodec:m4a";
+    // fps đứng trước codec để không đổi bản 60 fps lấy bản 30 fps chỉ vì là H.264.
+    private const string CompatibleSort = "res,fps,vcodec:h264,acodec:m4a";
 
     public static IReadOnlyList<string> FormatArguments(DownloadFormat format) => format switch
     {
@@ -310,7 +335,9 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         {
             "--retries", "15", "--fragment-retries", "15", "--concurrent-fragments", "8", "--socket-timeout", "30",
             "--proxy", proxy ?? "",     // chuỗi rỗng chặn yt-dlp tự suy ra proxy từ biến môi trường
-            "--encoding", "utf-8"       // stdout bị pipe trên Windows mặc định là cp1252, làm hỏng đường dẫn có dấu tiếng Việt
+            "--encoding", "utf-8",      // stdout bị pipe trên Windows mặc định là cp1252, làm hỏng đường dẫn có dấu tiếng Việt
+            // yt-dlp chỉ bật sẵn deno; thiếu JS runtime thì YouTube có thể mất các định dạng chất lượng cao. Cờ này cộng thêm node nếu máy có.
+            "--js-runtimes", "node"
         };
         if (ffmpegDirectory is not null) args.AddRange(["--ffmpeg-location", ffmpegDirectory]);
         foreach (var (name, value) in headers) args.AddRange(["--add-header", $"{name}:{value}"]);
@@ -348,13 +375,15 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         {
             var client = http.Get("download");
             using var lookup = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            lookup.CancelAfter(TimeSpan.FromSeconds(8));
-            var api = await client.GetStringAsync("https://www.tikwm.com/api/?url=" + Uri.EscapeDataString(url), lookup.Token);
+            lookup.CancelAfter(TimeSpan.FromSeconds(15));
+            var api = await client.GetStringAsync("https://www.tikwm.com/api/?hd=1&url=" + Uri.EscapeDataString(url), lookup.Token);
             using var doc = JsonDocument.Parse(api);
             if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object) return null;
 
-            var play = Text(data, "play") ?? Text(data, "hdplay");
+            var play = Text(data, "hdplay") ?? Text(data, "play");
             if (play is null) return null;
+            if (!play.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                play = "https://www.tikwm.com" + (play.StartsWith('/') ? play : "/" + play);
             var id = Text(data, "id") ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
             var title = Text(data, "title") ?? $"tiktok_{id}";
 
@@ -394,6 +423,31 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         finally
         {
             TryDelete(partial);
+        }
+    }
+
+    private async Task<StreamSource?> ResolveTikTokStreamAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            var client = http.Get("download");
+            using var lookup = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            lookup.CancelAfter(TimeSpan.FromSeconds(15));
+            var api = await client.GetStringAsync("https://www.tikwm.com/api/?hd=1&url=" + Uri.EscapeDataString(url), lookup.Token);
+            using var doc = JsonDocument.Parse(api);
+            if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object) return null;
+
+            var play = Text(data, "hdplay") ?? Text(data, "play");
+            if (play is null) return null;
+            if (!play.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                play = "https://www.tikwm.com" + (play.StartsWith('/') ? play : "/" + play);
+            var title = Text(data, "title");
+            return new StreamSource(title, play, null, new Dictionary<string, string>());
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            log.LogInformation("Không lấy được luồng TikTok từ TikWM: {Message}", ex.Message);
+            return null;
         }
     }
 

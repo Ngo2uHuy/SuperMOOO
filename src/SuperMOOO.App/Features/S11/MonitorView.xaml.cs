@@ -7,21 +7,20 @@ using SuperMOOO.Core.Jobs;
 
 namespace SuperMOOO.App.Features.S11;
 
-[Screen("S11", "Theo dõi & Social Listening", ScreenRegistry.Workflow, 15)]
+[Screen("S11", "Theo dõi & lắng nghe MXH", ScreenRegistry.Workflow, 15)]
 public partial class MonitorView : UserControl, IAsyncScreen
 {
     private Task _load = Task.CompletedTask;
 
-    public MonitorView(MonitorViewModel viewModel, OperationRunnerPanel listening, ScreenJobsViewModel jobs, TrendsView trends, KeywordAnalysisView keywords, MusicChartsView musicCharts)
+    public MonitorView(MonitorViewModel viewModel, OperationRunnerPanel listening, ScreenJobsViewModel jobs)
     {
         InitializeComponent();
         ScreenJobs.Attach(jobs, JobOwner.Screen("S11"), JobTypes.WatchCheck);
         DataContext = viewModel;
-        Tabs.Items.Insert(1, new TabItem { Header = "Xu hướng", Content = trends });
-        Tabs.Items.Insert(2, new TabItem { Header = "Phân tích từ khóa", Content = keywords });
-        Tabs.Items.Insert(3, new TabItem { Header = "Bảng xếp hạng nhạc", Content = musicCharts });
-        trends.ViewModel.WatchAdded += async (_, _) => await viewModel.RefreshWatchAsync();
         listening.Initialize(OperationGroup.Monitor, "social_listening.get_youtube_channel_details_endpoint");
+        // Các thao tác này đã có thẻ riêng ở S11; handler vẫn giữ để chỗ khác gọi.
+        string[] hidden = ["crawl.add_watchlist", "crawl.list_watchlist", "crawl.delete_watchlist", "crawl.check_watchlist_item_now", "social_listening.get_compliance_audit_logs_endpoint"];
+        foreach (var item in listening.ViewModel.Operations.Where(o => hidden.Contains(o.Key)).ToList()) listening.ViewModel.Operations.Remove(item);
         listening.ShowRunButton = true;
         listening.Grid.ViewModel.JobsOwner = JobOwner.Screen("S11");
         listening.Margin = new Thickness(0, 12, 0, 0);

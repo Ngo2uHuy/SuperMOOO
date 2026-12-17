@@ -26,6 +26,8 @@ public partial class PublishingSettingsSection : UserControl, IAsyncScreen
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // Chỉ nạp lần đầu: mở lại màn không được ghi đè thay đổi chưa lưu.
+        Loaded -= OnLoaded;
         _load = ViewModel.LoadAsync();
         await _load;
     }

@@ -15,6 +15,7 @@ public sealed partial class TodayViewModel(PublicationService publications, IAct
         [nameof(PublicationStatus.Failed), nameof(PublicationStatus.Unknown), nameof(PublicationStatus.NeedsAction)];
 
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private string? _lastError;
 
     public ObservableCollection<ActionRow> Items { get; } = [];
     public ObservableCollection<PostRow> Problems { get; } = [];
@@ -44,24 +45,26 @@ public sealed partial class TodayViewModel(PublicationService publications, IAct
             var start = new DateTimeOffset(DateTime.Today);
             var summary = await publications.SummaryAsync(new GetPublishSummaryRequest(start, start.AddDays(1)), default);
             var (open, total) = await actions.ListAsync(false, 1, 100, default);
-            var problems = new List<PostRow>();
-            foreach (var status in ProblemStatuses)
-                problems.AddRange((await publications.ListAsync(new ListPublicationsRequest(status, null, null, null, 1, 100), default)).Items.Select(PostRow.From));
+            var problemPage = await publications.ListAsync(new ListPublicationsRequest(null, null, null, null, 1, 200, Statuses: ProblemStatuses), default);
+            var problems = problemPage.Items.Select(PostRow.From).ToList();
             var quota = summary.QuotaLimit > 0 ? $" · Quota YouTube {summary.QuotaUsed}/{summary.QuotaLimit}" : "";
             UiPost.Run(_ui, () =>
             {
                 Summary = $"Hôm nay {summary.Today} bài ({summary.TodayPublished} đã đăng) · Đang chạy {summary.InProgress} · Lỗi {summary.Failed} · "
                     + $"Cần xử lý {summary.NeedsAction} · Không xác định {summary.Unknown}{quota}";
-                OpenCount = total + problems.Count;
+                OpenCount = total + problemPage.Total;
                 Items.Sync([.. open.Select(a => new ActionRow(a.Id, a.Kind, a.Title, a.Detail, PostRow.VietnamTimeText(a.CreatedUtc)))], r => r.Id, r => r);
                 var keep = SelectedProblem?.Id;
                 Problems.Sync([.. problems], r => r.Id, r => r);
                 SelectedProblem = Problems.FirstOrDefault(r => r.Id == keep);
             });
+            _lastError = null;
         }
         catch (PublishingException ex)
         {
-            dialogs.Error(ex.Message);
+            // Vòng làm mới 10 s: không hiện lại cùng một lỗi liên tục.
+            if (ex.Message != _lastError) dialogs.Error(ex.Message);
+            _lastError = ex.Message;
         }
     }
 
@@ -119,6 +122,7 @@ public sealed partial class PostsViewModel(PublicationService publications, Post
 {
     private const int PageSize = 50;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
+    private string? _lastError;
 
     public IReadOnlyList<TikTokOption> StatusFilters { get; } =
         [new("", "Tất cả trạng thái"), .. Enum.GetNames<PublicationStatus>().Select(n => new TikTokOption(n, PublishLabels.Status(n)))];
@@ -170,10 +174,12 @@ public sealed partial class PostsViewModel(PublicationService publications, Post
                 Rows.Sync([.. result.Items.Select(PostRow.From)], r => r.Id, r => r);
                 Selected = Rows.FirstOrDefault(r => r.Id == keep);
             });
+            _lastError = null;
         }
         catch (PublishingException ex)
         {
-            dialogs.Error(ex.Message);
+            if (ex.Message != _lastError) dialogs.Error(ex.Message);
+            _lastError = ex.Message;
         }
     }
 
@@ -241,6 +247,7 @@ public sealed partial class PostsViewModel(PublicationService publications, Post
     private async Task PublishDraftAsync()
     {
         if (Selected is not { } row) return;
+        if (!await dialogs.ConfirmAsync("Đăng ngay", $"Đăng ngay bài này lên {row.Destination}? Bài sẽ công khai ngay khi đến lượt.", "Đăng ngay")) return;
         Task<CreatePublicationsResultDto> Send(bool ack) =>
             publications.ScheduleAsync(new SchedulePublicationRequest(row.Id, PublishModes.Now, null, false, ack, ack), default);
         try

@@ -55,6 +55,70 @@ public static class DestinationCapabilities
         (scopes ?? "").Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Contains(scope, StringComparer.Ordinal);
 }
 
+/// <summary>Tuỳ chọn YouTube đa ngôn ngữ của publication: kiểm tra lúc tạo và đọc lại từ các cột JSON lúc đăng.</summary>
+public static partial class YouTubePostRules
+{
+    public const long MaxThumbnailBytes = 2 * 1024 * 1024;
+    public const long MaxSubtitleBytes = 100L * 1024 * 1024;
+    public const int MaxCommentChars = 10_000;
+    private static readonly string[] ThumbnailExtensions = [".jpg", ".jpeg", ".png"];
+    public static readonly string[] SubtitleExtensions = [".srt", ".vtt", ".sbv"];
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
+    private static partial System.Text.RegularExpressions.Regex LanguagePattern();
+
+    public static bool IsLanguage(string? code) => code is { Length: <= 20 } && LanguagePattern().IsMatch(code);
+
+    public static List<string> Validate(YouTubePostOptionsDto o)
+    {
+        var errors = new List<string>();
+        if (!string.IsNullOrWhiteSpace(o.DefaultLanguage) && !IsLanguage(o.DefaultLanguage.Trim()))
+            errors.Add($"Mã ngôn ngữ mặc định \"{o.DefaultLanguage}\" không hợp lệ (vd en, ko, zh-TW).");
+        foreach (var (lang, text) in o.Localizations ?? [])
+        {
+            if (!IsLanguage(lang)) { errors.Add($"Mã ngôn ngữ bản dịch \"{lang}\" không hợp lệ."); continue; }
+            var title = text.Title?.Trim() ?? "";
+            if (title.Length is 0 or > 100) errors.Add($"Tiêu đề bản dịch {lang} phải có 1–100 ký tự.");
+            if (System.Text.Encoding.UTF8.GetByteCount(text.Description ?? "") > 5000) errors.Add($"Mô tả bản dịch {lang} vượt 5000 byte.");
+            if ((title + text.Description).IndexOfAny(['<', '>']) >= 0) errors.Add($"Bản dịch {lang} không được chứa ký tự < hoặc >.");
+        }
+        if (!string.IsNullOrWhiteSpace(o.ThumbnailPath))
+        {
+            var info = new FileInfo(o.ThumbnailPath);
+            if (!info.Exists) errors.Add("Không tìm thấy file thumbnail.");
+            else if (!ThumbnailExtensions.Contains(info.Extension, StringComparer.OrdinalIgnoreCase)) errors.Add("Thumbnail phải là ảnh JPG hoặc PNG.");
+            else if (info.Length > MaxThumbnailBytes) errors.Add("Thumbnail vượt 2 MB (giới hạn của YouTube).");
+        }
+        foreach (var (lang, path) in o.Subtitles ?? [])
+        {
+            var info = new FileInfo(path);
+            if (!IsLanguage(lang)) errors.Add($"Mã ngôn ngữ phụ đề \"{lang}\" không hợp lệ.");
+            else if (!info.Exists) errors.Add($"Không tìm thấy file phụ đề {lang}.");
+            else if (!SubtitleExtensions.Contains(info.Extension, StringComparer.OrdinalIgnoreCase)) errors.Add($"Phụ đề {lang} phải là .srt, .vtt hoặc .sbv.");
+            else if (info.Length > MaxSubtitleBytes) errors.Add($"Phụ đề {lang} vượt 100 MB.");
+        }
+        if (o.FirstComment is { Length: > MaxCommentChars }) errors.Add($"Bình luận đầu tối đa {MaxCommentChars} ký tự.");
+        return errors;
+    }
+
+    public static string? Serialize<T>(IReadOnlyDictionary<string, T>? map) =>
+        map is null || map.Count == 0 ? null : JsonSerializer.Serialize(map, PublishingJson.Options);
+
+    public static Dictionary<string, T> Parse<T>(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return [];
+        try { return JsonSerializer.Deserialize<Dictionary<string, T>>(json, PublishingJson.Options) ?? []; }
+        catch (JsonException) { return []; }
+    }
+
+    /// <summary>Nối khối affiliate của hồ sơ thị trường vào cuối mô tả; đã có sẵn trong mô tả thì giữ nguyên.</summary>
+    public static string WithAffiliate(string description, string? block)
+    {
+        if (string.IsNullOrWhiteSpace(block) || description.Contains(block.Trim(), StringComparison.Ordinal)) return description;
+        return description.Length == 0 ? block.Trim() : description.TrimEnd() + "\n\n" + block.Trim();
+    }
+}
+
 /// <summary>JSON lựa chọn riêng theo nền tảng lưu ở publication/chiến dịch.</summary>
 public static class PlatformPostSettings
 {
@@ -130,11 +194,20 @@ public static class PlatformFlags
     public static async Task<bool> YouTubeAnalyticsEnabledAsync(IPublishSettingsStore settings, CancellationToken ct) =>
         IsTrue(await settings.GetAsync(SettingKeys.YouTubeAnalyticsEnabled, ct));
 
+    public static async Task<bool> YouTubeForceSslEnabledAsync(IPublishSettingsStore settings, CancellationToken ct) =>
+        IsTrue(await settings.GetAsync(SettingKeys.YouTubeForceSslEnabled, ct));
+
+    public static async Task<bool> YouTubeMonetaryEnabledAsync(IPublishSettingsStore settings, CancellationToken ct) =>
+        IsTrue(await settings.GetAsync(SettingKeys.YouTubeMonetaryEnabled, ct));
+
     public static async Task<bool> TikTokRequestStatsScopesAsync(IPublishSettingsStore settings, CancellationToken ct) =>
         IsTrue(await settings.GetAsync(SettingKeys.TikTokRequestStatsScopes, ct));
 
     public static async Task<bool> MetaRequestInsightsScopesAsync(IPublishSettingsStore settings, CancellationToken ct) =>
         IsTrue(await settings.GetAsync(SettingKeys.MetaRequestInsightsScopes, ct));
+
+    public static async Task<bool> MetaRequestPageInfoScopeAsync(IPublishSettingsStore settings, CancellationToken ct) =>
+        IsTrue(await settings.GetAsync(SettingKeys.MetaRequestPageInfoScope, ct));
 
     public static async Task<string> MetaLoginFlowAsync(IPublishSettingsStore settings, CancellationToken ct) =>
         await settings.GetAsync(SettingKeys.MetaLoginFlow, ct) is OAuthFlows.WebView ? OAuthFlows.WebView : OAuthFlows.Loopback;

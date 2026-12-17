@@ -1,6 +1,34 @@
 [
-  { "id": "dramatic", "label": "Kịch tính / Gay cấn (Review Phim Triệu View)", "icon": "Fire24" },
-  { "id": "humor", "label": "Hài hước / Châm biếm (Tốc độ cao)", "icon": "Emoji24" },
-  { "id": "philosophy", "label": "Triết lý / Chiêm nghiệm (Điện ảnh)", "icon": "Lightbulb24" },
-  { "id": "mystery", "label": "Bóc phốt / Vạch trần / Bí ẩn kinh dị", "icon": "Search24" }
+  {
+    "id": "dramatic",
+    "label": "Kịch tính / Gay cấn (Review Phim Triệu View)",
+    "icon": "Fire24"
+  },
+  {
+    "id": "humor",
+    "label": "Hài hước / Châm biếm (Tốc độ cao)",
+    "icon": "Emoji24"
+  },
+  {
+    "id": "philosophy",
+    "label": "Triết lý / Chiêm nghiệm (Điện ảnh)",
+    "icon": "Lightbulb24"
+  },
+  {
+    "id": "mystery",
+    "label": "Bóc phốt / Vạch trần / Bí ẩn kinh dị",
+    "icon": "Search24"
+  },
+  {
+    "id": "recap_hook_climax",
+    "label": "Recap kịch tính (Hook - Climax)",
+    "icon": "Fire24",
+    "prompt": "Recap kịch tính: câu đầu là HOOK gây sốc trong 3 giây buộc người xem dừng lại, các câu sau ngắn, nhịp nhanh, căng thẳng tăng dần, câu áp chót là CLIMAX bước ngoặt mạnh nhất, câu cuối nối liền mạch về câu mở đầu để video lặp"
+  },
+  {
+    "id": "gadget_tips",
+    "label": "Gadget / Mẹo đời sống",
+    "icon": "Lightbulb24",
+    "prompt": "Gadget và mẹo đời sống: câu đầu nêu nỗi phiền toái thường ngày (hook 3 giây), phần giữa trình diễn giải pháp thỏa mãn từng bước, câu cuối kêu gọi hành động nhẹ nhàng (xem link ghim ở bình luận)"
+  }
 ]

@@ -23,7 +23,7 @@ public sealed class DpapiSecretStore(IDbConnectionFactory factory, ILogger<Dpapi
 
     public async Task<string?> GetAsync(SecretKey key, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var cipher = await db.QuerySingleOrDefaultAsync<byte[]>(new CommandDefinition(
             "SELECT cipher FROM secret WHERE scope = @Scope AND name = @Name", key, cancellationToken: ct));
         if (cipher is null) return null;
@@ -47,7 +47,7 @@ public sealed class DpapiSecretStore(IDbConnectionFactory factory, ILogger<Dpapi
         try { cipher = ProtectedData.Protect(plain, Entropy, DataProtectionScope.CurrentUser); }
         finally { CryptographicOperations.ZeroMemory(plain); }
 
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO secret(scope, name, cipher, hint, status, updated_at)
             VALUES (@Scope, @Name, @cipher, @hint, @status, @now)
@@ -60,14 +60,14 @@ public sealed class DpapiSecretStore(IDbConnectionFactory factory, ILogger<Dpapi
 
     public async Task<bool> DeleteAsync(SecretKey key, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "DELETE FROM secret WHERE scope = @Scope AND name = @Name", key, cancellationToken: ct)) > 0;
     }
 
     public async Task<IReadOnlyList<SecretInfo>> ListAsync(string? scopePrefix = null, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // substr thay LIKE để scope chứa '_' / '%' không bị hiểu thành ký tự đại diện.
         var rows = await db.QueryAsync<Row>(new CommandDefinition("""
             SELECT scope, name, hint, status, updated_at AS UpdatedAt FROM secret

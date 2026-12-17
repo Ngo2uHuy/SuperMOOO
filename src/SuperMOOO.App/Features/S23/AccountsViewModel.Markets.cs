@@ -50,6 +50,12 @@ public sealed partial class AccountsViewModel
     [ObservableProperty]
     public partial string MarketCaptionTemplate { get; set; } = "{title}\n{hashtags}";
     [ObservableProperty]
+    public partial string MarketNiche { get; set; } = "";
+    [ObservableProperty]
+    public partial string MarketChannelKeywords { get; set; } = "";
+    [ObservableProperty]
+    public partial string MarketAffiliateBlock { get; set; } = "";
+    [ObservableProperty]
     public partial string MarketPrivacy { get; set; } = "private";
 
     // --- Hồ sơ của tài khoản đang xem ---
@@ -72,6 +78,9 @@ public sealed partial class AccountsViewModel
         MarketHashtags = value.Hashtags;
         MarketTitleTemplate = value.TitleTemplate;
         MarketCaptionTemplate = value.CaptionTemplate;
+        MarketNiche = value.Niche;
+        MarketChannelKeywords = value.ChannelKeywords;
+        MarketAffiliateBlock = value.AffiliateBlock;
         MarketPrivacy = value.Privacy;
     }
 
@@ -137,7 +146,7 @@ public sealed partial class AccountsViewModel
     private void NewMarket()
     {
         SelectedMarket = null;
-        MarketName = MarketCountry = MarketLanguage = MarketTimeZone = MarketWindows = MarketHashtags = "";
+        MarketName = MarketCountry = MarketLanguage = MarketTimeZone = MarketWindows = MarketHashtags = MarketNiche = MarketChannelKeywords = MarketAffiliateBlock = "";
         foreach (var d in MarketDays) d.IsChecked = true;
         MarketDailyLimit = 20;
         MarketTranslate = false;
@@ -156,7 +165,8 @@ public sealed partial class AccountsViewModel
             Id = SelectedMarket?.Id ?? Guid.NewGuid().ToString("N"), Name = MarketName, Country = MarketCountry, Language = MarketLanguage,
             TimeZoneId = MarketTimeZone, Windows = MarketProfile.ParseWindows(MarketWindows), Days = days.Count == 7 ? [] : days,
             DailyLimit = MarketDailyLimit, TranslateText = MarketTranslate, Hashtags = MarketHashtags, TitleTemplate = MarketTitleTemplate,
-            CaptionTemplate = MarketCaptionTemplate, Privacy = MarketPrivacy
+            CaptionTemplate = MarketCaptionTemplate, Privacy = MarketPrivacy,
+            Niche = MarketNiche, ChannelKeywords = MarketChannelKeywords, AffiliateBlock = MarketAffiliateBlock
         };
         try
         {

@@ -2,6 +2,7 @@ using System.IO;
 using System.Collections.ObjectModel;
 using SuperMOOO.App.Controls;
 using SuperMOOO.App.Features.S09;
+using SuperMOOO.Core.Jobs;
 using SuperMOOO.Data.Repositories.Library;
 using SuperMOOO.Infrastructure.Shell;
 using SuperMOOO.Social.Download;
@@ -24,12 +25,11 @@ public sealed record LibraryRowView(LibraryEntry Entry)
 }
 
 [Service(ServiceLifetime.Transient)]
-public sealed partial class LibraryViewModel(LibraryService library, MediaLibraryService media, IDialogService dialogs, ShellService shell)
+public sealed partial class LibraryViewModel(LibraryService library, IDialogService dialogs, ShellService shell, DownloadService downloads)
     : ObservableObject
 {
     public IReadOnlyList<string> Platforms { get; } = ["all", .. PlatformRegistry.All.Where(p => p.Domains.Count > 0).Select(p => p.Id)];
     public ObservableCollection<LibraryRowView> Items { get; } = [];
-    public ObservableCollection<HistoryRow> History { get; } = [];
 
     [ObservableProperty]
     public partial string SelectedPlatform { get; set; } = "all";
@@ -58,6 +58,19 @@ public sealed partial class LibraryViewModel(LibraryService library, MediaLibrar
     [ObservableProperty]
     public partial string? Status { get; set; }
 
+    /// <summary>Danh sách đang hiện là kết quả "Kiểm tra file thiếu"; chỉ khi đó mới cho xoá hàng loạt.</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(DeleteMissingCommand), nameof(RedownloadMissingCommand))]
+    public partial bool ShowingMissing { get; set; }
+
+    private int _searchVersion;
+
+    partial void OnSelectedPlatformChanged(string value) => _ = SearchAsync();
+
+    partial void OnSearchTextChanged(string value) => _ = SearchAsync();
+
+    partial void OnFavoriteOnlyChanged(bool value) => _ = SearchAsync();
+
     partial void OnSelectedChanged(LibraryRowView? value)
     {
         EditProject = value?.Project ?? "";
@@ -69,13 +82,15 @@ public sealed partial class LibraryViewModel(LibraryService library, MediaLibrar
     public async Task LoadAsync()
     {
         await SearchAsync();
-        await RefreshHistoryAsync();
     }
 
     [RelayCommand]
     private async Task SearchAsync()
     {
+        var version = ++_searchVersion;
+        ShowingMissing = false;
         var entries = await library.QueryAsync(new LibraryFilter(SelectedPlatform, Text: SearchText, Favorite: FavoriteOnly ? true : null, Limit: 500));
+        if (version != _searchVersion) return;
         Show(entries);
         Status = $"{entries.Count} mục.";
     }
@@ -83,9 +98,49 @@ public sealed partial class LibraryViewModel(LibraryService library, MediaLibrar
     [RelayCommand]
     private async Task FindMissingAsync()
     {
+        var version = ++_searchVersion;
         var entries = await library.FindMissingFilesAsync();
+        if (version != _searchVersion) return;
         Show(entries);
+        ShowingMissing = entries.Count > 0;
         Status = $"{entries.Count} mục thiếu file.";
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowingMissing))]
+    private async Task DeleteMissingAsync()
+    {
+        var ids = Items.Where(r => r.Entry.FileMissing).Select(r => r.Id).ToList();
+        if (ids.Count == 0 || !await dialogs.ConfirmAsync("Xoá các mục thiếu file", $"Xoá {ids.Count} mục thiếu file khỏi thư viện? Chỉ xoá bản ghi trong thư viện, không xoá file trên ổ đĩa.")) return;
+        await library.DeleteAsync(ids);
+        await SearchAsync();
+        Status = $"Đã xoá {ids.Count} mục thiếu file.";
+    }
+
+    [RelayCommand(CanExecute = nameof(ShowingMissing))]
+    private async Task RedownloadMissingAsync()
+    {
+        var rows = Items.Where(r => r.Entry.FileMissing && !string.IsNullOrWhiteSpace(r.Entry.Item.Url)).ToList();
+        if (rows.Count == 0)
+        {
+            dialogs.Info("Tải lại", "Không có mục thiếu file nào còn liên kết nguồn để tải lại.");
+            return;
+        }
+
+        if (!await dialogs.ConfirmAsync("Tải lại file thiếu", $"Tải lại {rows.Count} mục thiếu file từ liên kết nguồn, lưu vào thư mục cũ của từng file? Theo dõi ở khung Tác vụ của màn này.")) return;
+        var queued = 0;
+        using var owner = JobOwner.Begin(JobOwner.Screen("S12"));
+        foreach (var row in rows)
+        {
+            try
+            {
+                // Thư mục cũ của file; tải xong job tự gắn lại file cho mục thư viện cùng URL.
+                await downloads.EnqueueAsync(new DownloadJobRequest(row.Entry.Item.Url!, Folder: Path.GetDirectoryName(row.Entry.Item.LocalPath)));
+                queued++;
+            }
+            catch (ArgumentException) { }
+        }
+
+        Status = $"Đã đưa {queued}/{rows.Count} mục vào hàng đợi tải.";
     }
 
     [RelayCommand]
@@ -120,18 +175,13 @@ public sealed partial class LibraryViewModel(LibraryService library, MediaLibrar
         }
     }
 
-    [RelayCommand]
-    private async Task RefreshHistoryAsync()
-    {
-        var rows = await media.HistoryAsync();
-        History.Clear();
-        foreach (var row in rows) History.Add(new HistoryRow(row));
-    }
-
     private void Show(IReadOnlyList<LibraryEntry> entries)
     {
-        Items.Clear();
-        foreach (var entry in entries) Items.Add(new LibraryRowView(entry));
+        // Giữ instance dòng đang chọn để ô nhãn/dự án đang sửa không bị xoá mỗi lần lọc lại.
+        var selectedId = Selected?.Id;
+        Items.Sync([.. entries.Select(e => new LibraryRowView(e))], r => r.Id.ToString(),
+            r => (r.Title, r.Author, r.Project, r.Campaign, r.Tags, r.Favorite, r.File));
+        if (selectedId is { } id && Selected?.Id != id) Selected = Items.FirstOrDefault(r => r.Id == id);
     }
 
     private static string? NullIfEmpty(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();

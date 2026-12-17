@@ -23,13 +23,15 @@ public sealed class SqliteSettingsStore(IDbConnectionFactory factory) : ISetting
     public async Task SetAsync<T>(string section, T value, CancellationToken ct = default) where T : class
     {
         var json = JsonSerializer.Serialize(value, Json);
-        await using (var db = factory.Open())
+        // SQLite ghi đồng bộ (busy_timeout tới 5 s khi job đang ghi): chạy nền; await không ConfigureAwait để Changed vẫn phát trên luồng gọi (UI).
+        await Task.Run(async () =>
         {
+            await using var db = factory.Open();
             await db.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO app_setting(key, value_json, updated_at) VALUES (@section, @json, @now)
                 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at
                 """, new { section, json, now = DapperSetup.NowMs }, cancellationToken: ct));
-        }
+        }, ct);
 
         _cache[section] = json;
         Changed?.Invoke(this, section);

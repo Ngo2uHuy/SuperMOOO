@@ -18,6 +18,34 @@ public enum CapabilityStatus { Supported, MissingPermission, RequiresManualStep,
 public sealed record CapabilityInfo(Capability Capability, CapabilityStatus Status, string? Note = null);
 
 /// <summary>
+/// Việc làm thêm sau khi video đã lên (thumbnail, phụ đề, bình luận đầu). Video đã đăng nên lỗi từng việc chỉ thành ghi chú,
+/// không ném ra ngoài (trừ huỷ) và không đổi trạng thái bài.
+/// </summary>
+public interface IPostPublishConnector
+{
+    /// <param name="consumeQuota">Trừ quota trước mỗi lệnh gọi (ném khi hết quota).</param>
+    /// <returns>Ghi chú cho người dùng (cảnh báo, việc cần làm tay); rỗng = mọi việc xong.</returns>
+    Task<IReadOnlyList<string>> AfterPublishAsync(ConnectorSession session, string remoteId, PostPublishExtras extras, string? grantedScopes,
+        Func<int, CancellationToken, Task> consumeQuota, CancellationToken ct);
+}
+
+/// <param name="Keywords">Từ khoá kênh; null = nền tảng không có trường này (Facebook Page).</param>
+public sealed record ChannelInfo(string Description, IReadOnlyList<string>? Keywords);
+
+/// <summary>Đọc/sửa thông tin kênh qua API chính thức (<see cref="Capability.UpdateChannelInfo"/>). Lỗi nền tảng ném <see cref="ConnectorException"/>.</summary>
+public interface IChannelInfoConnector
+{
+    /// <summary>null = hợp lệ.</summary>
+    string? ValidateChannelInfo(ChannelInfo info);
+
+    /// <param name="consumeQuota">Trừ quota trước mỗi lệnh gọi (ném khi hết quota).</param>
+    Task<ChannelInfo> GetChannelInfoAsync(ConnectorSession session, string remoteId, Func<int, CancellationToken, Task> consumeQuota, CancellationToken ct);
+
+    Task UpdateChannelInfoAsync(ConnectorSession session, string remoteId, ChannelInfo info, Func<int, CancellationToken, Task> consumeQuota,
+        CancellationToken ct);
+}
+
+/// <summary>
 /// Connector nền tảng: chỉ nói chuyện HTTP với nền tảng qua <see cref="ConnectorSession"/>; không biết DB/job.
 /// Trạng thái bền (session upload, byte đã xác nhận) đi qua <see cref="IUploadCheckpoint"/> do tầng ứng dụng cung cấp.
 /// Lỗi nền tảng ném <see cref="ConnectorException"/>; ngoại lệ chặn của pipeline mạng (rate limit/breaker) đi xuyên qua nguyên vẹn.

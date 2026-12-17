@@ -1,0 +1,69 @@
+<UserControl x:Class="SuperMOOO.App.Features.S26.KeywordAnalysisView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+ xmlns:c="clr-namespace:SuperMOOO.App.Controls">
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="0,12,0,0">
+   <ui:Card Style="{StaticResource Section}">
+    <StackPanel>
+     <TextBlock Text="Phân tích từ khoá tìm kiếm" Style="{StaticResource CardTitle}"/>
+     <WrapPanel IsEnabled="{Binding CanEdit}">
+      <c:Field Header="Nền tảng" Width="180" Margin="0,0,12,8">
+       <ComboBox ItemsSource="{Binding Platforms}" SelectedItem="{Binding Platform}" ItemTemplate="{StaticResource LabelItem}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+      <c:Field Header="Khu vực" Width="170" Margin="0,0,12,8" IsEnabled="{Binding IsSupported}">
+       <ComboBox ItemsSource="{Binding Regions}" DisplayMemberPath="Label" SelectedValuePath="Code" SelectedValue="{Binding Region}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+      <c:Field Header="Khoảng thời gian" Width="160" Margin="0,0,12,8" IsEnabled="{Binding IsSupported}">
+       <ComboBox ItemsSource="{Binding Periods}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Period}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+      <c:Field Header="Danh mục" Width="210" Margin="0,0,12,8" IsEnabled="{Binding IsSupported}">
+       <ComboBox ItemsSource="{Binding Categories}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Category}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True"/>
+      </c:Field>
+     </WrapPanel>
+     <c:Field Header="Từ khoá gốc" IsEnabled="{Binding IsSupported}">
+      <ui:TextBox Text="{Binding Keyword, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" PlaceholderText="Ví dụ: nấu ăn">
+       <ui:TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding FetchCommand}"/></ui:TextBox.InputBindings>
+      </ui:TextBox>
+     </c:Field>
+     <WrapPanel>
+      <ui:Button Content="Phân tích" Appearance="Primary" Command="{Binding FetchCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Làm mới" Command="{Binding RefreshCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Dừng" Command="{Binding FetchCancelCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Dừng làm mới" Command="{Binding RefreshCancelCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Mở nguồn" Command="{Binding OpenSourceCommand}" Margin="0,0,8,8"/>
+     </WrapPanel>
+     <TextBlock Text="{Binding Hint}" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+    </StackPanel>
+   </ui:Card>
+   <ui:Card Style="{StaticResource Section}">
+    <StackPanel>
+     <WrapPanel Margin="0,0,0,12">
+      <ComboBox Width="170" ItemsSource="{Binding Rankings}" SelectedItem="{Binding Ranking}" IsEditable="True" IsReadOnly="True" IsTextSearchEnabled="True" Margin="0,0,12,8"/>
+      <ui:Button Content="Xuất Excel/CSV" Command="{Binding ExportCommand}" Margin="0,0,8,8"/>
+      <ui:Button Content="Xem truy vấn" Command="{Binding OpenQueryCommand}" Margin="0,0,8,8"/>
+     </WrapPanel>
+     <ProgressBar Height="3" IsIndeterminate="True" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8"/>
+     <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" HeadersVisibility="Column" CanUserResizeColumns="True" MinHeight="160" MaxHeight="520">
+      <DataGrid.InputBindings><MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenQueryCommand}"/></DataGrid.InputBindings>
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="Hạng" Binding="{Binding Rank}" Width="65"/>
+       <DataGridTextColumn Header="Truy vấn liên quan" Binding="{Binding Query}" Width="2*" MinWidth="200"/>
+       <DataGridTemplateColumn Header="Mức quan tâm (0–100)" Width="*" MinWidth="170" SortMemberPath="Score">
+        <DataGridTemplateColumn.CellTemplate><DataTemplate><Grid Margin="8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="45"/></Grid.ColumnDefinitions>
+         <ProgressBar Minimum="0" Maximum="100" Value="{Binding Score}" Height="6" VerticalAlignment="Center" Visibility="{Binding HasScore, Converter={StaticResource BoolToVis}}"/>
+         <TextBlock Grid.Column="1" Text="{Binding Interest}" HorizontalAlignment="Right"/>
+        </Grid></DataTemplate></DataGridTemplateColumn.CellTemplate>
+       </DataGridTemplateColumn>
+       <DataGridTextColumn Header="Tăng trưởng" Binding="{Binding Change}" Width="140"/>
+      </DataGrid.Columns>
+     </DataGrid>
+     <TextBlock Text="Chưa có truy vấn để hiển thị." Style="{StaticResource Hint}" Margin="0,8,0,0" Visibility="{Binding Rows.Count, Converter={StaticResource EmptyToVis}}"/>
+     <TextBlock Text="{Binding Status}" Style="{StaticResource Hint}" Margin="0,12,0,0"/>
+    </StackPanel>
+   </ui:Card>
+  </StackPanel>
+ </ScrollViewer>
+</UserControl>

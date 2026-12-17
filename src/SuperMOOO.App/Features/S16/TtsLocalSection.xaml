@@ -7,7 +7,7 @@
     <Border DockPanel.Dock="Bottom" Padding="0,12,0,0">
       <StackPanel>
         <WrapPanel>
-          <ui:Button Appearance="Primary" Content="Lưu" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" Margin="0,0,8,8" />
+          <ui:Button Appearance="Primary" Content="Lưu cài đặt" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" Margin="0,0,8,8" />
           <ui:Button Content="Khởi động server" Icon="{ui:SymbolIcon Play24}" Command="{Binding StartCommand}" Margin="0,0,8,8" />
           <ui:Button Content="Dừng server" Icon="{ui:SymbolIcon Stop24}" Command="{Binding StopCommand}" Margin="0,0,8,8" />
           <ui:Button Content="Nạp model" Icon="{ui:SymbolIcon BrainCircuit24}" Command="{Binding WarmCommand}" Margin="0,0,8,8" />

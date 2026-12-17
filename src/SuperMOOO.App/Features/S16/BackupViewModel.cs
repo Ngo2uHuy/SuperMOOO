@@ -74,18 +74,18 @@ public sealed partial class BackupViewModel(BackupService backups, StorageServic
             (s.WarnFreeGb, s.LogKeepDays, s.BackupDir ?? "", s.AutoBackup, s.AutoBackupEveryHours, s.AutoBackupKeep, s.AutoBackupIncludeMedia);
         MinFreeMb = long.TryParse(await publish.GetAsync(SettingKeys.DiskMinFreeMb, CancellationToken.None), NumberStyles.None, CultureInfo.InvariantCulture, out var mb)
             ? (int)Math.Min(mb, int.MaxValue) : (int)DiskMonitor.DefaultMinFreeMb;
-        RefreshBackups();
+        await RefreshBackups();
         await RefreshUsageAsync();
     }
 
     [RelayCommand]
-    private void RefreshBackups()
+    private async Task RefreshBackups()
     {
-        Backups.Clear();
-        foreach (var b in backups.List())
-            Backups.Add(new BackupRow(b.Path, b.Name, b.Valid
-                ? $"{Mb(b.SizeBytes)} · {b.CreatedUtc?.ToLocalTime():dd/MM/yyyy HH:mm} · {(b.IncludesMedia ? "kèm media" : "không media")}"
-                : b.Error ?? "Không hợp lệ", b.Valid));
+        // List() mở từng file zip để kiểm tra, nên không chạy trên UI.
+        var list = await Task.Run(backups.List);
+        Backups.Sync([.. list.Select(b => new BackupRow(b.Path, b.Name, b.Valid
+            ? $"{Mb(b.SizeBytes)} · {b.CreatedUtc?.ToLocalTime():dd/MM/yyyy HH:mm} · {(b.IncludesMedia ? "kèm media" : "không media")}"
+            : b.Error ?? "Không hợp lệ", b.Valid))], r => r.Path, r => r);
         PendingText = backups.HasPendingRestore ? "Đã hẹn khôi phục: sẽ áp khi bạn thoát hẳn app (menu khay > Thoát) rồi mở lại." : null;
     }
 
@@ -169,10 +169,10 @@ public sealed partial class BackupViewModel(BackupService backups, StorageServic
     }
 
     [RelayCommand]
-    private void CancelPending()
+    private async Task CancelPending()
     {
         backups.CancelPendingRestore();
-        RefreshBackups();
+        await RefreshBackups();
         Status = "Đã huỷ khôi phục đang chờ.";
     }
 
@@ -182,12 +182,12 @@ public sealed partial class BackupViewModel(BackupService backups, StorageServic
         if (job.Type == BackupJobTypes.Create)
         {
             dialogs.Info("Sao lưu", $"Đã tạo bản sao lưu: {job.Result?["path"]?.GetValue<string>()}");
-            RefreshBackups();
+            _ = RefreshBackups();
         }
         else if (job.Type == BackupJobTypes.Stage)
         {
             dialogs.Info("Khôi phục", "Đã chuẩn bị xong. Thoát hẳn app (menu khay > Thoát) rồi mở lại để áp.");
-            RefreshBackups();
+            _ = RefreshBackups();
         }
     }
 
@@ -204,7 +204,7 @@ public sealed partial class BackupViewModel(BackupService backups, StorageServic
             });
             await publish.SetAsync(SettingKeys.DiskMinFreeMb, Math.Max(0, MinFreeMb).ToString(CultureInfo.InvariantCulture), CancellationToken.None);
             Status = "Đã lưu cài đặt lưu trữ.";
-            RefreshBackups();
+            await RefreshBackups();
             await RefreshUsageAsync();
         }
         catch (Exception ex)

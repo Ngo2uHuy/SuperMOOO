@@ -12,7 +12,8 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
         p.contains_synthetic_media, p.scheduled_at, p.use_native_schedule, p.status, p.idempotency_key, p.job_id, p.upload_session_uri,
         p.upload_bytes_total, p.upload_bytes_confirmed, p.upload_started_at, p.final_chunk_sent_at, p.upload_completed_at,
         p.platform_settings_json, p.remote_id, p.remote_url, p.last_error, p.blocked_reason, p.intentional_repost, p.processing_polls,
-        p.published_at, p.campaign_id, p.plan_key, p.late_resolved, p.origin, p.origin_ref, p.created_at, p.updated_at
+        p.published_at, p.campaign_id, p.plan_key, p.late_resolved, p.origin, p.origin_ref, p.default_language, p.localizations_json,
+        p.thumbnail_path, p.subtitles_json, p.first_comment, p.created_at, p.updated_at
         """;
 
     private const string RowSelect = $"""
@@ -66,6 +67,11 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
         public bool LateResolved { get; set; }
         public string Origin { get; set; } = PublicationOrigins.Manual;
         public string? OriginRef { get; set; }
+        public string? DefaultLanguage { get; set; }
+        public string? LocalizationsJson { get; set; }
+        public string? ThumbnailPath { get; set; }
+        public string? SubtitlesJson { get; set; }
+        public string? FirstComment { get; set; }
         public long CreatedAt { get; set; }
         public long UpdatedAt { get; set; }
 
@@ -79,7 +85,8 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
             PlatformSettingsJson = PlatformSettingsJson, RemoteId = RemoteId, RemoteUrl = RemoteUrl, LastError = LastError,
             BlockedReason = BlockedReason, IntentionalRepost = IntentionalRepost, ProcessingPolls = ProcessingPolls,
             PublishedUtc = FromMs(PublishedAt), CampaignId = CampaignId, PlanKey = PlanKey, LateResolved = LateResolved, Origin = Origin,
-            OriginRef = OriginRef, CreatedUtc = FromMs(CreatedAt), UpdatedUtc = FromMs(UpdatedAt)
+            OriginRef = OriginRef, DefaultLanguage = DefaultLanguage, LocalizationsJson = LocalizationsJson, ThumbnailPath = ThumbnailPath,
+            SubtitlesJson = SubtitlesJson, FirstComment = FirstComment, CreatedUtc = FromMs(CreatedAt), UpdatedUtc = FromMs(UpdatedAt)
         };
     }
 
@@ -127,7 +134,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
     public async Task CreateBatchAsync(IReadOnlyList<Publication> publications, IReadOnlyDictionary<string, DateTimeOffset> dispatchUtc,
         CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         foreach (var p in publications) await InsertAsync(db, tx, p, dispatchUtc, ct);
         await tx.CommitAsync(ct);
@@ -145,23 +152,26 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
         return db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_publications(id, content_item_id, destination_id, title, description, tags_json, privacy, made_for_kids,
               contains_synthetic_media, scheduled_at, use_native_schedule, status, idempotency_key, job_id, dispatch_at, intentional_repost,
-              campaign_id, plan_key, platform_settings_json, origin, origin_ref, created_at, updated_at)
+              campaign_id, plan_key, platform_settings_json, origin, origin_ref, default_language, localizations_json, thumbnail_path,
+              subtitles_json, first_comment, created_at, updated_at)
             VALUES (@Id, @ContentItemId, @DestinationId, @Title, @Description, @TagsJson, @Privacy, @MadeForKids,
               @ContainsSyntheticMedia, @scheduled, @UseNativeSchedule, @Status, @IdempotencyKey, NULL, @dispatch, @IntentionalRepost,
-              @CampaignId, @PlanKey, @PlatformSettingsJson, @Origin, @OriginRef, @created, @updated)
+              @CampaignId, @PlanKey, @PlatformSettingsJson, @Origin, @OriginRef, @DefaultLanguage, @LocalizationsJson, @ThumbnailPath,
+              @SubtitlesJson, @FirstComment, @created, @updated)
             """,
             new
             {
                 p.Id, p.ContentItemId, p.DestinationId, p.Title, p.Description, p.TagsJson, Privacy = p.Privacy.ToString(), p.MadeForKids,
                 p.ContainsSyntheticMedia, scheduled = ToMs(p.ScheduledUtc), p.UseNativeSchedule, Status = p.Status.ToString(), p.IdempotencyKey,
                 dispatch, p.IntentionalRepost, p.CampaignId, p.PlanKey, p.PlatformSettingsJson, p.Origin, p.OriginRef,
+                p.DefaultLanguage, p.LocalizationsJson, p.ThumbnailPath, p.SubtitlesJson, p.FirstComment,
                 created = ToMs(p.CreatedUtc), updated = ToMs(p.UpdatedUtc)
             }, tx, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<Publication>> ListDispatchableAsync(DateTimeOffset nowUtc, int limit, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_publications p
             WHERE p.status IN ('Scheduled', 'RetryScheduled') AND p.job_id IS NULL AND p.dispatch_at IS NOT NULL AND p.dispatch_at <= @now
@@ -171,7 +181,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> TryBindJobAsync(string id, string jobId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET job_id = @jobId
             WHERE id = @id AND ((job_id IS NULL AND status IN ('Scheduled', 'RetryScheduled')) OR job_id = @jobId)
@@ -180,7 +190,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> ReleaseJobAsync(string id, string jobId, DateTimeOffset dispatchUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_publications SET job_id = NULL, dispatch_at = @dispatch WHERE id = @id AND job_id = @jobId",
             new { id, jobId, dispatch = ToMs(dispatchUtc) }, cancellationToken: ct)) > 0;
@@ -188,7 +198,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<Publication>> ListDueStatusChecksAsync(DateTimeOffset nowUtc, int limit, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_publications p
             WHERE p.status IN ({CheckStatuses}) AND p.next_check_at IS NOT NULL AND p.next_check_at <= @now
@@ -198,7 +208,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task SetNextCheckAsync(string id, DateTimeOffset? nextCheckUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_publications SET next_check_at = @next WHERE id = @id",
             new { id, next = ToMs(nextCheckUtc) }, cancellationToken: ct));
@@ -207,7 +217,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
     public async Task SetAttemptRouteAsync(string attemptId, string routeKind, string? routeRef, string? egressIp, string? egressCountry,
         DateTimeOffset? checkedUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publish_attempts SET route_kind = @routeKind, route_ref = @routeRef, egress_ip = @egressIp, egress_country = @egressCountry,
               ip_checked_at = @checkedAt
@@ -217,7 +227,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<Publication>> ListByOriginAsync(string origin, string? originRef, int limit, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_publications p
             WHERE p.origin = @origin AND (@originRef IS NULL OR p.origin_ref = @originRef)
@@ -227,7 +237,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<Publication?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_publications p WHERE p.id = @id", new { id }, cancellationToken: ct));
         return row?.ToPublication();
@@ -235,22 +245,22 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<PublicationRow?> GetRowAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row, RowExtra, PublicationRow>(new CommandDefinition(
             RowSelect + " WHERE p.id = @id", new { id }, cancellationToken: ct), Map, splitOn: "content_title")).SingleOrDefault();
     }
 
     public async Task<(IReadOnlyList<PublicationRow> Items, int Total)> QueryAsync(PublicationQuery q, CancellationToken ct)
     {
-        await using var db = factory.Open();
-        const string where = """
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
+        var where = """
              WHERE (@status IS NULL OR p.status = @status) AND (@destinationId IS NULL OR p.destination_id = @destinationId)
                AND (@from IS NULL OR p.scheduled_at >= @from) AND (@to IS NULL OR p.scheduled_at < @to)
                AND (@campaignId IS NULL OR p.campaign_id = @campaignId)
-            """;
+            """ + (q.Statuses is null ? "" : " AND p.status IN @statuses");
         var args = new
         {
-            status = q.Status?.ToString(), destinationId = q.DestinationId, from = ToMs(q.FromUtc), to = ToMs(q.ToUtc), campaignId = q.CampaignId,
+            status = q.Status?.ToString(), destinationId = q.DestinationId, from = ToMs(q.FromUtc), to = ToMs(q.ToUtc), campaignId = q.CampaignId, statuses = q.Statuses?.Select(x => x.ToString()).ToArray(),
             size = q.PageSize, offset = (q.Page - 1) * q.PageSize
         };
         // Xem theo ngày (lịch) thì xếp theo giờ đăng tăng dần; danh sách chung thì mới nhất lên đầu.
@@ -266,7 +276,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> TransitionAsync(string id, PublicationStatus to, string? lastError, string? blockedReason, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET status = @to, last_error = @lastError, blocked_reason = @blockedReason, updated_at = @now,
               next_check_at = CASE WHEN @to IN ('Published', 'Failed', 'Cancelled') THEN NULL ELSE next_check_at END
@@ -278,7 +288,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> RequeueAsync(PublicationRequeue r, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
 
         // Không xếp job ở đây: bỏ job cũ (handler đang chạy tự bỏ qua vì job_id không còn là nó), bộ điều phối xếp lại khi tới mốc.
@@ -314,7 +324,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
     public async Task<bool> CancelAsync(string id, bool allowUnknown, CancellationToken ct)
     {
         var from = PublicationRules.SourcesOf(PublicationStatus.Cancelled).Where(s => allowUnknown || s != PublicationStatus.Unknown);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // Điều kiện nằm trong cùng câu lệnh với mốc "đã gửi chunk cuối" để hủy và gửi chunk cuối không thể cùng thắng.
         // Job đã xếp không bị hủy ở đây: handler tự bỏ qua bài không còn chờ đăng.
         return await db.ExecuteAsync(new CommandDefinition("""
@@ -325,7 +335,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> SaveUploadSessionAsync(string id, string sessionUri, long totalBytes, DateTimeOffset startedUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET upload_session_uri = @sessionUri, upload_bytes_total = @totalBytes, upload_bytes_confirmed = 0,
               upload_started_at = @started, final_chunk_sent_at = NULL, updated_at = @started
@@ -335,7 +345,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> SaveUploadProgressAsync(string id, long bytesConfirmed, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET upload_bytes_confirmed = @bytesConfirmed, updated_at = @now WHERE id = @id AND status = 'Uploading'
             """, new { id, bytesConfirmed, now = DapperSetup.NowMs }, cancellationToken: ct)) > 0;
@@ -343,7 +353,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> MarkFinalChunkSentAsync(string id, DateTimeOffset at, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET final_chunk_sent_at = COALESCE(final_chunk_sent_at, @at), updated_at = @at
             WHERE id = @id AND status = 'Uploading'
@@ -352,7 +362,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task ClearUploadSessionAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET upload_session_uri = NULL, upload_bytes_confirmed = 0, final_chunk_sent_at = NULL, updated_at = @now
             WHERE id = @id
@@ -361,7 +371,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<bool> AttachRemoteAsync(string id, RemotePost post, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         // Session URI không còn cần sau khi có video id: xóa luôn (URI phiên upload có thể dùng được mà không cần token).
         var updated = await db.ExecuteAsync(new CommandDefinition("""
@@ -393,7 +403,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
     public async Task<bool> MarkPublishedAsync(string id, DateTimeOffset at, string? remoteStatus, string? remoteUrl, CancellationToken ct)
     {
         var atMs = ToMs(at);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         var updated = await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET status = 'Published', published_at = @at, last_error = NULL, remote_url = COALESCE(@remoteUrl, remote_url),
@@ -408,10 +418,27 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
         return updated > 0;
     }
 
+    public async Task<bool> CompleteManualAsync(string id, DateTimeOffset at, string remoteUrl, RemotePost? post, CancellationToken ct)
+    {
+        var atMs = ToMs(at);
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
+        await using var tx = await db.BeginTransactionAsync(ct);
+        // remote_id IS NULL: hàng đã có remote id là hàng do API đăng, phải đi đường MarkPublishedAsync/poller.
+        var updated = await db.ExecuteAsync(new CommandDefinition("""
+            UPDATE pub_publications SET status = 'Published', published_at = @at, last_error = NULL, remote_url = @remoteUrl,
+              remote_id = COALESCE(@remoteId, remote_id), next_check_at = NULL, updated_at = @at
+            WHERE id = @id AND status = 'AwaitingUser' AND remote_id IS NULL
+            """, new { id, at = atMs, remoteUrl, remoteId = post?.RemoteId }, tx, cancellationToken: ct));
+        if (updated == 0) return false;
+        if (post is not null) await UpsertRemotePostAsync(db, tx, post, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
     public async Task<bool> SetPlatformSettingsAsync(string id, string? platformSettingsJson, IReadOnlyCollection<PublicationStatus> from,
         CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // Chỉ khi chưa bắt đầu upload: lựa chọn đã gửi cho nền tảng thì không đổi được nữa.
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET platform_settings_json = @platformSettingsJson, updated_at = @now
@@ -421,7 +448,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task SetProcessingPollsAsync(string id, int polls, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_publications SET processing_polls = @polls, updated_at = @now WHERE id = @id",
             new { id, polls, now = DapperSetup.NowMs }, cancellationToken: ct));
@@ -429,7 +456,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<Publication>> FindOnDestinationAsync(string contentItemId, string destinationId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_publications p WHERE p.content_item_id = @contentItemId AND p.destination_id = @destinationId",
             new { contentItemId, destinationId }, cancellationToken: ct))).Select(r => r.ToPublication()).ToList();
@@ -437,7 +464,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<RiskHistoryRow>> ListForRiskAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<RiskRow>(new CommandDefinition("""
             SELECT p.id AS publication_id, d.connection_id, p.destination_id, COALESCE(p.published_at, p.scheduled_at, p.created_at) AS at_ms,
               p.content_item_id, ci.video_sha256, p.description
@@ -456,7 +483,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
     public async Task<IReadOnlyList<Publication>> ListByConnectionAsync(string connectionId, IReadOnlyCollection<PublicationStatus> statuses,
         CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_publications p JOIN pub_destinations d ON d.id = p.destination_id
             WHERE d.connection_id = @connectionId AND p.status IN @statuses
@@ -466,7 +493,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlySet<string>> RemoteIdsOnDestinationAsync(string destinationId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<string>(new CommandDefinition("""
             SELECT remote_id FROM pub_publications WHERE destination_id = @destinationId AND remote_id IS NOT NULL
             UNION SELECT remote_id FROM pub_remote_posts WHERE destination_id = @destinationId AND publication_id IS NOT NULL
@@ -475,7 +502,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<int> CountForConnectionAsync(string connectionId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT COUNT(*) FROM pub_publications p JOIN pub_destinations d ON d.id = p.destination_id WHERE d.connection_id = @connectionId",
             new { connectionId }, cancellationToken: ct));
@@ -483,7 +510,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<PublishSummary> SummaryAsync(DateTimeOffset dayStartUtc, DateTimeOffset dayEndUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var r = await db.QuerySingleAsync<SummaryRow>(new CommandDefinition("""
             SELECT
               COUNT(CASE WHEN scheduled_at >= @start AND scheduled_at < @end AND status NOT IN ('Cancelled', 'Draft') THEN 1 END) AS Today,
@@ -510,7 +537,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
     public async Task<string> StartAttemptAsync(string publicationId, string? jobId, DateTimeOffset at, CancellationToken ct)
     {
         var id = Guid.NewGuid().ToString("N");
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "INSERT INTO pub_publish_attempts(id, publication_id, job_id, started_at) VALUES (@id, @publicationId, @jobId, @at)",
             new { id, publicationId, jobId, at = ToMs(at) }, cancellationToken: ct));
@@ -519,7 +546,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task FinishAttemptAsync(string attemptId, string outcome, string? error, DateTimeOffset at, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_publish_attempts SET finished_at = @at, outcome = @outcome, error = @error WHERE id = @attemptId",
             new { attemptId, outcome, error, at = ToMs(at) }, cancellationToken: ct));
@@ -527,11 +554,21 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<PublishAttempt>> ListAttemptsAsync(string publicationId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<AttemptRow>(new CommandDefinition("""
             SELECT id, publication_id, job_id, started_at, finished_at, outcome, error, route_kind, route_ref, egress_ip, egress_country, ip_checked_at
             FROM pub_publish_attempts WHERE publication_id = @publicationId ORDER BY started_at, id
             """, new { publicationId }, cancellationToken: ct))).Select(ToAttempt).ToList();
+    }
+
+    public async Task<IReadOnlyList<PublishAttempt>> ListAttemptsAsync(IReadOnlyCollection<string> publicationIds, CancellationToken ct)
+    {
+        if (publicationIds.Count == 0) return [];
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
+        return (await db.QueryAsync<AttemptRow>(new CommandDefinition("""
+            SELECT id, publication_id, job_id, started_at, finished_at, outcome, error, route_kind, route_ref, egress_ip, egress_country, ip_checked_at
+            FROM pub_publish_attempts WHERE publication_id IN @publicationIds ORDER BY started_at, id
+            """, new { publicationIds }, cancellationToken: ct))).Select(ToAttempt).ToList();
     }
 
     private const string ConnectionAttempts = """
@@ -544,7 +581,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<PublishAttempt>> ListConnectionAttemptsAsync(string connectionId, int limit, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<AttemptRow>(new CommandDefinition($"""
             {ConnectionAttempts}
             WHERE d.connection_id = @connectionId AND a.route_kind IS NOT NULL
@@ -554,7 +591,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<PublishAttempt?> LastSucceededEgressAsync(string connectionId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QueryFirstOrDefaultAsync<AttemptRow>(new CommandDefinition($"""
             {ConnectionAttempts}
             WHERE d.connection_id = @connectionId AND a.egress_ip IS NOT NULL AND a.outcome IN @outcomes
@@ -565,7 +602,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
 
     public async Task<IReadOnlyList<ConnectionEgress>> ListLatestEgressAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // SQLite: cột trần đi cùng MAX() lấy từ đúng dòng có started_at lớn nhất của nhóm.
         return (await db.QueryAsync<(string ConnectionId, string EgressIp, string? EgressCountry, long StartedAt)>(new CommandDefinition("""
             SELECT d.connection_id, a.egress_ip, a.egress_country, MAX(a.started_at)
@@ -602,7 +639,7 @@ public sealed class QuotaLedger(IDbConnectionFactory factory) : IQuotaLedger
         DateTimeOffset dayEndUtc, CancellationToken ct)
     {
         long start = ToMs(dayStartUtc), end = ToMs(dayEndUtc);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // Một câu INSERT…SELECT giữ khoá ghi suốt lúc cộng tổng: hai job cùng lúc không thể cùng vượt hạn mức.
         return await db.ExecuteAsync(new CommandDefinition($"""
             INSERT INTO quota_usage(platform, endpoint, units, caller, created_at, project_key)
@@ -616,7 +653,7 @@ public sealed class QuotaLedger(IDbConnectionFactory factory) : IQuotaLedger
         CancellationToken ct)
     {
         long start = ToMs(dayStartUtc), end = ToMs(dayEndUtc);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition($"""
             INSERT INTO quota_usage(platform, endpoint, units, caller, created_at, project_key)
             SELECT @platform, 'quota_exhausted', @limit - used, @caller, @at, @projectKey
@@ -627,7 +664,7 @@ public sealed class QuotaLedger(IDbConnectionFactory factory) : IQuotaLedger
 
     public async Task<int> GetUsedAsync(string projectKey, DateTimeOffset dayStartUtc, DateTimeOffset dayEndUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<int>(new CommandDefinition(
             UsedSql, new { projectKey, start = ToMs(dayStartUtc), end = ToMs(dayEndUtc) }, cancellationToken: ct));
     }

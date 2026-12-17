@@ -128,7 +128,8 @@ public sealed class PlatformSettingsService(
         await PlatformFlags.TikTokAuditedAsync(settings, ct), await PlatformFlags.TikTokRequestPublishScopeAsync(settings, ct),
         await PlatformFlags.MetaLoginFlowAsync(settings, ct), await PlatformFlags.MetaLoopbackHostAsync(settings, ct),
         await PlatformFlags.YouTubeAnalyticsEnabledAsync(settings, ct), await PlatformFlags.TikTokRequestStatsScopesAsync(settings, ct),
-        await PlatformFlags.MetaRequestInsightsScopesAsync(settings, ct));
+        await PlatformFlags.MetaRequestInsightsScopesAsync(settings, ct), await PlatformFlags.YouTubeForceSslEnabledAsync(settings, ct),
+        await PlatformFlags.YouTubeMonetaryEnabledAsync(settings, ct), await PlatformFlags.MetaRequestPageInfoScopeAsync(settings, ct));
 
     public async Task<PlatformSettingsDto> SetAsync(PlatformSettingsDto r, CancellationToken ct)
     {
@@ -141,10 +142,14 @@ public sealed class PlatformSettingsService(
         await settings.SetAsync(SettingKeys.YouTubeAnalyticsEnabled, PlatformFlags.Bool(r.YouTubeAnalyticsEnabled), ct);
         await settings.SetAsync(SettingKeys.TikTokRequestStatsScopes, PlatformFlags.Bool(r.TikTokRequestStatsScopes), ct);
         await settings.SetAsync(SettingKeys.MetaRequestInsightsScopes, PlatformFlags.Bool(r.MetaRequestInsightsScopes), ct);
+        await settings.SetAsync(SettingKeys.YouTubeForceSslEnabled, PlatformFlags.Bool(r.YouTubeForceSslEnabled), ct);
+        await settings.SetAsync(SettingKeys.YouTubeMonetaryEnabled, PlatformFlags.Bool(r.YouTubeMonetaryEnabled), ct);
+        await settings.SetAsync(SettingKeys.MetaRequestPageInfoScope, PlatformFlags.Bool(r.MetaRequestPageInfoScope), ct);
         await runtime.ReloadAsync(ct);
         await audit.WriteAsync("ipc", "platform.settings", "platform",
             $"tiktokAudited={r.TikTokDirectPostAudited}; tiktokPublishScope={r.TikTokRequestPublishScope}; metaFlow={r.MetaLoginFlow}; "
-            + $"ytAnalytics={r.YouTubeAnalyticsEnabled}; tiktokStats={r.TikTokRequestStatsScopes}; metaInsights={r.MetaRequestInsightsScopes}", ct);
+            + $"ytAnalytics={r.YouTubeAnalyticsEnabled}; tiktokStats={r.TikTokRequestStatsScopes}; metaInsights={r.MetaRequestInsightsScopes}; "
+            + $"ytForceSsl={r.YouTubeForceSslEnabled}; ytMonetary={r.YouTubeMonetaryEnabled}; metaPageInfo={r.MetaRequestPageInfoScope}", ct);
         return await GetAsync(ct);
     }
 

@@ -15,21 +15,21 @@ public sealed class AvatarRepository(IDbConnectionFactory factory) : IAvatarStor
 
     public async Task<IReadOnlyList<Avatar>> ListAsync(CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<Row>(new CommandDefinition($"SELECT {Columns} FROM avatar ORDER BY created_at DESC", cancellationToken: ct));
         return rows.Select(Map).ToList();
     }
 
     public async Task<Avatar?> GetAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QueryFirstOrDefaultAsync<Row>(new CommandDefinition($"SELECT {Columns} FROM avatar WHERE id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : Map(row);
     }
 
     public async Task UpsertAsync(Avatar a, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO avatar(id, name, source_path, normalized_path, face_status, face_seconds, duration_sec, created_at)
             VALUES (@Id, @Name, @SourcePath, @NormalizedPath, @FaceStatus, @FaceSeconds, @DurationSec, @now)
@@ -40,14 +40,14 @@ public sealed class AvatarRepository(IDbConnectionFactory factory) : IAvatarStor
 
     public async Task SetFaceStatusAsync(string id, string status, int faceSeconds, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("UPDATE avatar SET face_status = @status, face_seconds = @faceSeconds WHERE id = @id",
             new { id, status, faceSeconds }, cancellationToken: ct));
     }
 
     public async Task<bool> DeleteAsync(string id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM avatar WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 }

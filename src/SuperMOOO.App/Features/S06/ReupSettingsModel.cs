@@ -67,7 +67,7 @@ public sealed partial class ReupSettingsModel : ObservableObject
     // Đầu ra
     [ObservableProperty] public partial int Height { get; set; } = 1080;
     [ObservableProperty] public partial int Fps { get; set; } = 30;
-    [ObservableProperty] public partial string Encoder { get; set; } = "x264";
+    [ObservableProperty] public partial string Encoder { get; set; } = "auto";
     [ObservableProperty] public partial string EncodePreset { get; set; } = "medium";
     [ObservableProperty] public partial string Bitrate { get; set; } = "";
     [ObservableProperty] public partial bool StripMetadata { get; set; } = true;

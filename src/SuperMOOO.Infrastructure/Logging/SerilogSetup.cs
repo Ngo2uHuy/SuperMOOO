@@ -11,6 +11,8 @@ public static class SerilogSetup
         var logger = new LoggerConfiguration()
             .MinimumLevel.Information()
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            // Quartz ghi ~25 dòng thông tin mỗi lần mở app (đăng ký từng job), không giúp gì khi tra lỗi.
+            .MinimumLevel.Override("Quartz", LogEventLevel.Warning)
             .Enrich.FromLogContext()
             .WriteTo.File(Path.Combine(paths.Logs, "app-.log"), rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 14, shared: true)

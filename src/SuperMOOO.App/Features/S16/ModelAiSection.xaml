@@ -6,7 +6,7 @@
   <DockPanel>
     <Border DockPanel.Dock="Bottom" Padding="0,12,0,0">
       <StackPanel Orientation="Horizontal">
-        <ui:Button Appearance="Primary" Content="Lưu" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" />
+        <ui:Button Appearance="Primary" Content="Lưu cài đặt" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" />
         <TextBlock Style="{StaticResource Hint}" Text="{Binding Status}" VerticalAlignment="Center" Margin="12,0,0,0" />
       </StackPanel>
     </Border>
@@ -98,6 +98,15 @@
               <ui:TextBox Text="{Binding OpenAiTtsUrl, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="https://api.openai.com/v1" />
             </c:Field>
             <ui:ToggleSwitch Content="Bật Edge TTS (endpoint không chính thức, có thể bị chặn)" IsChecked="{Binding EdgeEnabled}" />
+            <c:Field Header="ElevenLabs: độ ổn định" Hint="Thấp = nhấn nhá cảm xúc hơn, cao = đều giọng. Không áp dụng cho model eleven_v3." Margin="0,12,0,0">
+              <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding ElevenStability, StringFormat=F2}" Width="40" /><Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding ElevenStability}" /></DockPanel>
+            </c:Field>
+            <c:Field Header="ElevenLabs: độ giống giọng gốc" Hint="Cao = bám sát giọng mẫu hơn. Không áp dụng cho model eleven_v3.">
+              <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding ElevenSimilarity, StringFormat=F2}" Width="40" /><Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding ElevenSimilarity}" /></DockPanel>
+            </c:Field>
+            <c:Field Header="ElevenLabs: độ phóng đại phong cách" Hint="Cao = biểu cảm mạnh hơn nhưng dễ kém ổn định. Không áp dụng cho model eleven_v3.">
+              <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding ElevenStyle, StringFormat=F2}" Width="40" /><Slider Minimum="0" Maximum="1" TickFrequency="0.05" IsSnapToTickEnabled="True" Value="{Binding ElevenStyle}" /></DockPanel>
+            </c:Field>
           </StackPanel>
         </ui:Card>
       </StackPanel>

@@ -10,12 +10,14 @@ Các bước (tự sửa lời bình, tab "1. Kịch bản"):
 4. Bấm "Xuất review".
 
 Các bước (tự động, tab "3. Chạy tự động"):
-1. Chọn phim rồi bấm "Chạy tự động phim này", hoặc "Chạy hàng loạt cả thư mục".
+1. Chọn phim rồi bấm "Chạy tự động phim này". Chạy nhiều phim: mở "Chạy hàng loạt: thêm nhiều file hoặc dán link" ở khung Phim nguồn, thêm file/link rồi bấm "Chạy hàng loạt…" ở đầu màn (danh sách trống thì app hỏi thư mục phim).
 2. Theo dõi ở khung "Tác vụ của màn này"; xong bấm "Mở video".
 
 Mẹo:
+- Thả nhiều phim vào màn: phim đầu vào ô "Phim nguồn", các phim còn lại vào danh sách chạy hàng loạt. Lựa chọn lần chạy trước (ngôn ngữ, giọng, khổ hình, thư mục xuất…) được nhớ cho lần mở sau.
 - Chọn Nhà cung cấp AI và Model AI ở tab Kịch bản hoặc Chạy tự động trước khi tạo lời bình; có thể bấm Tải danh sách hoặc nhập tên model.
-- Muốn tinh chỉnh bằng dòng thời gian, bấm "Chỉnh trong Timeline" (S17).
+- Muốn tinh chỉnh bằng dòng thời gian, bấm "Chỉnh trong Timeline" để mở màn Dựng video (Timeline).
+- Bật "Tạo ảnh bìa" (mục Phụ đề & hình) để xuất kèm file .jpg cạnh video: một khung hình đầu phim + chữ in hoa lấy từ tên phim và câu mở đầu. Không áp dụng khi xuất mỗi cảnh một file; lỗi tạo ảnh chỉ hiện cảnh báo, video vẫn xuất.
 - Mốc cảnh dạng HH:MM:SS - HH:MM:SS và phải nằm trong thời lượng phim.
 - Cảnh có ô "Thoại" thì thoại được đọc bằng giọng thứ hai sau lời bình.
 - Chọn "Xuất mỗi cảnh một file" để ra nhiều MP4 thay vì một video ghép.

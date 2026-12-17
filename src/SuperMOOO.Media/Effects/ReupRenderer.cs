@@ -10,7 +10,7 @@ public sealed record ReupRenderResult(string Path, TimeSpan Duration, int Width,
 /// <summary>Xuất một video theo ReupEffectProfile (preset TikTok/Shorts/YouTube…): đúng một đường filter graph cho cả xuất lẫn xem trước.</summary>
 [Service]
 public sealed class ReupRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, ReupFilterGraphBuilder builder, IntroOutroConcat concat,
-    ILogger<ReupRenderer>? log = null)
+    ILogger<ReupRenderer>? log = null, EncoderDetector? encoders = null)
 {
     public async Task<ReupRenderResult> RenderAsync(string input, ReupEffectProfile profile, string output,
         IProgress<ProgressInfo>? progress, CancellationToken ct)
@@ -34,6 +34,9 @@ public sealed class ReupRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, ReupFil
                 final = graph with { VideoLabel = v, AudioLabel = a, OutputDuration = total };
             }
 
+            // "auto" → encoder phần cứng nếu dò được; encoder chọn tay mà máy không có thì lùi về x264 thay vì lỗi ffmpeg.
+            if (encoders is not null)
+                profile = profile with { Output = profile.Output with { Encoder = (await encoders.SelectAsync(profile.Output.Encoder, ct)).Key } };
             args.AddRange(["-filter_complex", string.Join(';', filters)]);
             args.AddRange(ReupFilterGraphBuilder.OutputArgs(profile, final));
             await ffmpeg.RunAsync(new FfmpegJob(args, output, final.OutputDuration, work, "Đang xuất video"), progress, ct);

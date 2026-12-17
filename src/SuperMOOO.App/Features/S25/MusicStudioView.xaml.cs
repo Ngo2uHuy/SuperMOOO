@@ -23,7 +23,6 @@ public partial class MusicStudioView : UserControl, IAsyncScreen
         jobs.ResultSelected += (_, path) => preview.Open(path);
         vm.SunoFormChanged += BuildSunoForm;
         Loaded += OnLoaded;
-        Unloaded += (_, _) => preview.Dispose();
     }
 
     public Task WhenLoadedAsync() => _load;
@@ -32,6 +31,30 @@ public partial class MusicStudioView : UserControl, IAsyncScreen
     {
         Loaded -= OnLoaded;
         _load = _vm.LoadAsync(); await _load;
+    }
+
+    private static readonly string[] AudioExts = [".wav", ".mp3", ".flac", ".m4a", ".ogg", ".opus", ".aac", ".mp4", ".webm"];
+    private static readonly string[] ImageExts = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
+
+    private void FileDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private static string? FirstWith(DragEventArgs e, string[] exts) =>
+        FileDrop.Paths(e)?.FirstOrDefault(p => exts.Contains(System.IO.Path.GetExtension(p), StringComparer.OrdinalIgnoreCase));
+
+    private void ReferenceDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        _vm.SetReference(FirstWith(e, AudioExts));
+    }
+
+    private async void ImageDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        await _vm.SetImageAsync(FirstWith(e, ImageExts));
     }
 
     private void TrackTitleChanged(object sender, RoutedEventArgs e) => TrackList.Items.Refresh();

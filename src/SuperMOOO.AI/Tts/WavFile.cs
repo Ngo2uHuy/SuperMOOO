@@ -57,6 +57,44 @@ public static class WavFile
         return (TimeSpan.FromSeconds((double)data / bytesPerSecond), format.SampleRate);
     }
 
+    /// <summary>
+    /// Khoảng lặng đầu/cuối (cửa sổ 10 ms dưới thresholdDb so với full scale). Chỉ đọc PCM 16-bit; định dạng khác trả 0
+    /// để bên gọi coi như không có khoảng lặng sẵn.
+    /// </summary>
+    public static (TimeSpan Lead, TimeSpan Tail) EdgeSilence(string path, double thresholdDb = -40)
+    {
+        var wav = File.ReadAllBytes(path);
+        var (format, offset, length) = Parse(wav);
+        if (format.BitsPerSample != 16 || format.Channels <= 0 || format.SampleRate <= 0) return (TimeSpan.Zero, TimeSpan.Zero);
+        var frame = format.Channels * 2;
+        var window = Math.Max(1, format.SampleRate / 100);
+        var windows = length / frame / window;
+        if (windows == 0) return (TimeSpan.Zero, TimeSpan.Zero);
+        var limit = 32768.0 * Math.Pow(10, thresholdDb / 20);
+        bool Loud(int w)
+        {
+            double sum = 0;
+            var span = wav.AsSpan(offset + w * window * frame, window * frame);
+            for (var i = 0; i < span.Length; i += 2)
+            {
+                double s = BinaryPrimitives.ReadInt16LittleEndian(span[i..]);
+                sum += s * s;
+            }
+
+            return Math.Sqrt(sum / (span.Length / 2)) >= limit;
+        }
+
+        var first = 0;
+        while (first < windows && !Loud(first)) first++;
+        if (first == windows) return (TimeSpan.Zero, TimeSpan.Zero);
+        var last = windows - 1;
+        while (last > first && !Loud(last)) last--;
+        var total = (double)length / frame / format.SampleRate;
+        var lead = (double)first * window / format.SampleRate;
+        var tail = Math.Max(0, total - (double)(last + 1) * window / format.SampleRate);
+        return (TimeSpan.FromSeconds(lead), TimeSpan.FromSeconds(tail));
+    }
+
     public static byte[] FromPcm16(ReadOnlySpan<byte> pcm, int sampleRate, int channels = 1) => Build(pcm, new WavFormat(sampleRate, channels, 16));
 
     /// <summary>Nối các WAV cùng định dạng thành một WAV (thay cho ffmpeg concat).</summary>

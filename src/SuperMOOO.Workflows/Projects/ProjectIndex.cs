@@ -34,18 +34,25 @@ public sealed class ProjectIndex(IProjectStore store, ISettingsStore settings)
         return folder;
     }
 
-    /// <summary>Danh sách dự án còn tồn tại trên đĩa; dự án có thư mục đã bị xoá thì bị loại khỏi chỉ mục.</summary>
+    /// <summary>Danh sách dự án còn tồn tại trên đĩa; dự án có thư mục đã bị xoá thì bị loại khỏi chỉ mục. Ổ gốc không sẵn sàng (ổ rời/ổ mạng chưa gắn) thì chỉ ẩn lần này, không xoá bản ghi.</summary>
     public async Task<IReadOnlyList<ProjectRecord>> ScanAsync(string kind, CancellationToken ct = default)
     {
+        var projects = await store.ListAsync(kind, ct);
+        var states = await Task.Run(() => projects.Select(p =>
+            Directory.Exists(p.Folder) ? FolderState.Alive : DriveReady(p.Folder) ? FolderState.Gone : FolderState.Unavailable).ToList(), ct);
         var alive = new List<ProjectRecord>();
-        foreach (var p in await store.ListAsync(kind, ct))
+        for (var i = 0; i < projects.Count; i++)
         {
-            if (Directory.Exists(p.Folder)) alive.Add(p);
-            else await store.DeleteAsync(p.Id, ct);
+            if (states[i] == FolderState.Alive) alive.Add(projects[i]);
+            else if (states[i] == FolderState.Gone) await store.DeleteAsync(projects[i].Id, ct);
         }
 
         return alive;
     }
+
+    private enum FolderState { Alive, Gone, Unavailable }
+
+    private static bool DriveReady(string folder) => Path.GetPathRoot(folder) is { Length: > 0 } root && Directory.Exists(root);
 
     public async Task<JsonObject> GetStateAsync(string folder, CancellationToken ct = default) =>
         await store.GetByFolderAsync(folder, ct) is { StateJson: { } json } && JsonNode.Parse(json) is JsonObject state ? state : [];

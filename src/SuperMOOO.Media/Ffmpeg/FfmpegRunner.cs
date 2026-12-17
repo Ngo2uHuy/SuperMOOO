@@ -24,7 +24,8 @@ public sealed class FfmpegRunner(IProcessRunner runner, IToolLocator tools, IRun
 
     public async Task<FfmpegResult> RunAsync(FfmpegJob job, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
-        using var lease = resources is null || job.Light ? null : await resources.AcquireMediaAsync(ct);
+        // Lệnh của job Interactive (audio ngắn, người dùng đang chờ) cũng không xếp lượt sau render dài.
+        using var lease = resources is null || job.Light || SuperMOOO.Core.Jobs.JobPriority.InteractiveRunning ? null : await resources.AcquireMediaAsync(ct);
         var args = new List<string> { "-hide_banner", "-y", "-loglevel", job.LogLevel, "-nostats", "-progress", "pipe:1" };
         if (job.StdinWriter is null) args.Insert(0, "-nostdin");
         if (resources is { } runtime)

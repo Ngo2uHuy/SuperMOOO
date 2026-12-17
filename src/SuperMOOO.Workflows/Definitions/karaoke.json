@@ -1,0 +1,34 @@
+{
+  "id": "karaoke",
+  "title": "Video karaoke",
+  "steps": [
+    {
+      "id": "download",
+      "kind": "download",
+      "when": "download"
+    },
+    {
+      "id": "probe",
+      "kind": "probe",
+      "options": {
+        "requireVideo": false
+      }
+    },
+    {
+      "id": "separate",
+      "kind": "separate_vocals",
+      "options": {
+        "keepVocals": true,
+        "required": true
+      }
+    },
+    {
+      "id": "lyrics",
+      "kind": "karaoke_lyrics"
+    },
+    {
+      "id": "render",
+      "kind": "karaoke_render"
+    }
+  ]
+}

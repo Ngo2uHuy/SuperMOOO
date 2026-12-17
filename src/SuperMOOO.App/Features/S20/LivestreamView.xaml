@@ -46,7 +46,7 @@
                   <c:Field Header="Clip dựng sẵn (tuỳ chọn)" Hint="Video giới thiệu sản phẩm đã quay/dựng sẵn.">
                     <DockPanel>
                       <ui:Button DockPanel.Dock="Right" Content="Chọn…" Command="{Binding PickProductClipCommand}" Margin="8,0,0,0" />
-                      <ui:TextBox Text="{Binding ProductClip, UpdateSourceTrigger=PropertyChanged}" />
+                      <ui:TextBox Text="{Binding ProductClip, UpdateSourceTrigger=PropertyChanged}" c:FileDrop.IsEnabled="True" c:FileDrop.Extensions=".mp4;.mov;.webm;.mkv;.m4v" />
                     </DockPanel>
                   </c:Field>
                   <StackPanel Orientation="Horizontal">
@@ -76,15 +76,15 @@
                   <c:Field Header="Clip trả lời dựng sẵn (tuỳ chọn)" Hint="Có clip thì phát clip này thay vì đọc giọng.">
                     <DockPanel>
                       <ui:Button DockPanel.Dock="Right" Content="Chọn…" Command="{Binding PickFaqClipCommand}" Margin="8,0,0,0" />
-                      <ui:TextBox Text="{Binding FaqClip, UpdateSourceTrigger=PropertyChanged}" />
+                      <ui:TextBox Text="{Binding FaqClip, UpdateSourceTrigger=PropertyChanged}" c:FileDrop.IsEnabled="True" c:FileDrop.Extensions=".mp4;.mov;.webm;.mkv;.m4v" />
                     </DockPanel>
                   </c:Field>
                   <c:Field Header="Nhập / xuất hàng loạt" Hint="Mỗi dòng một FAQ dạng: câu hỏi | câu trả lời (tối đa 100 FAQ mỗi sản phẩm).">
                     <StackPanel>
                       <ui:TextBox Text="{Binding FaqBulkText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" MaxHeight="200" VerticalScrollBarVisibility="Auto" />
                       <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <ui:Button Content="Nhập các dòng" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportFaqsCommand}" />
-                        <ui:Button Content="Xuất ra ô" Icon="{ui:SymbolIcon ArrowExport24}" Command="{Binding ExportFaqsCommand}" Margin="8,0,0,0" />
+                        <ui:Button Content="Nhập FAQ từ ô" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportFaqsCommand}" />
+                        <ui:Button Content="Xuất FAQ ra ô" Icon="{ui:SymbolIcon ArrowExport24}" Command="{Binding ExportFaqsCommand}" Margin="8,0,0,0" />
                         <ui:Button Content="Thêm FAQ mẫu" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddSampleFaqsCommand}" Margin="8,0,0,0" />
                       </StackPanel>
                     </StackPanel>
@@ -182,7 +182,7 @@
                   <c:Field Header="Video nền lặp" Hint="Phát lặp liên tục; câu trả lời đọc giọng lên trên nền này.">
                     <DockPanel>
                       <ui:Button DockPanel.Dock="Right" Content="Chọn…" Command="{Binding PickLoopVideoCommand}" Margin="8,0,0,0" />
-                      <ui:TextBox Text="{Binding LoopVideo, UpdateSourceTrigger=LostFocus}" />
+                      <ui:TextBox Text="{Binding LoopVideo, UpdateSourceTrigger=LostFocus}" c:FileDrop.IsEnabled="True" c:FileDrop.Extensions=".mp4;.mov;.webm;.mkv;.m4v" />
                     </DockPanel>
                   </c:Field>
                 </StackPanel>

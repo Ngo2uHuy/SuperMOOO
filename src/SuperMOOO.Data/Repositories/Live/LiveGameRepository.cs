@@ -5,7 +5,7 @@ public sealed class LiveGameRepository(IDbConnectionFactory factory) : ILiveGame
 {
     public async Task SaveSessionAsync(LiveGameSession s, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO livegame_session(id, started_at, ended_at, incense, prayers, likes, simulated)
             VALUES (@Id, @started, @ended, @Incense, @Prayers, @Likes, @Simulated)
@@ -16,7 +16,7 @@ public sealed class LiveGameRepository(IDbConnectionFactory factory) : ILiveGame
 
     public async Task SaveDonorAsync(string sessionId, DateOnly day, LiveGameDonor d, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO livegame_donor(session_id, user_id, nickname, coins, day) VALUES (@sessionId, @UserId, @Nickname, @Coins, @date)
             ON CONFLICT(session_id, user_id, day) DO UPDATE SET nickname=excluded.nickname, coins=excluded.coins
@@ -25,7 +25,7 @@ public sealed class LiveGameRepository(IDbConnectionFactory factory) : ILiveGame
 
     public async Task<IReadOnlyList<LiveGameDonor>> TopAsync(DateTimeOffset since, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<(string UserId, string Nickname, long Coins)>(new CommandDefinition("""
             SELECT d.user_id AS UserId, MAX(d.nickname) AS Nickname, SUM(d.coins) AS Coins
             FROM livegame_donor d JOIN livegame_session s ON s.id=d.session_id

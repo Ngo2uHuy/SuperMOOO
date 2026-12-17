@@ -16,6 +16,7 @@ using SuperMOOO.Media.Preview;
 using SuperMOOO.Media.Subtitles;
 using SuperMOOO.Media.Tools;
 using SuperMOOO.Workflows;
+using SuperMOOO.Workflows.Auto;
 using SuperMOOO.Workflows.Localize;
 using SuperMOOO.Workflows.Subtitles;
 using SuperMOOO.Core.Jobs;
@@ -23,6 +24,66 @@ using SuperMOOO.Core.Jobs;
 namespace SuperMOOO.App.Features.S01;
 
 public sealed record LanguageChoice(string Code, string Display);
+
+/// <summary>Lựa chọn lần chạy trước của S01 (khoá "ui.s01"); Saved=false là chưa lưu lần nào nên giữ mặc định.</summary>
+public sealed class LocalizeUiSettings
+{
+    public bool Saved { get; set; }
+    public string SourceLanguage { get; set; } = "";
+    public string TargetLanguage { get; set; } = "";
+    public string Context { get; set; } = "";
+    public string VoiceId { get; set; } = "";
+    public string StylePreset { get; set; } = "";
+    public bool SubtitlesOnly { get; set; }
+    public bool UseAsr { get; set; }
+    public bool UseEditedSubtitles { get; set; }
+    public bool Translate { get; set; }
+    public bool Dub { get; set; }
+    public bool BurnSubtitles { get; set; }
+    public bool Mirror { get; set; }
+    public bool CutMeta { get; set; }
+    public bool ReuseCache { get; set; }
+    public string DenoiseMode { get; set; } = "";
+    public string AsrModel { get; set; } = "";
+    public double Speed { get; set; }
+    public bool AutoFit { get; set; }
+    public bool SkipFailedSentences { get; set; }
+    public bool MuteOriginal { get; set; }
+    public double OriginalDb { get; set; }
+    public double VoiceDb { get; set; }
+    public bool SmartAudio { get; set; }
+    public bool SeparateVocals { get; set; }
+    public string SeparationQuality { get; set; } = "";
+    public string AspectRatio { get; set; } = "";
+    public bool BlurEnabled { get; set; }
+    public bool BlurOnlyDuringSubtitles { get; set; }
+    public bool BlurOnText { get; set; }
+    public bool InpaintSubtitles { get; set; }
+    public bool InpaintFast { get; set; }
+    public double BlurStrength { get; set; }
+    public double BlurFeather { get; set; }
+    public string BlurBoxText { get; set; } = "";
+    public string FontName { get; set; } = "";
+    public int FontSize { get; set; }
+    public string TextColor { get; set; } = "";
+    public string BackColor { get; set; } = "";
+    public bool BoxBackground { get; set; }
+    public bool Karaoke { get; set; }
+    public string WordColor { get; set; } = "";
+    public double SubtitleY { get; set; }
+    public double SubtitleLeft { get; set; }
+    public double SubtitleWidth { get; set; }
+    public string LogoFile { get; set; } = "";
+    public string LogoBoxText { get; set; } = "";
+    public string CanvasFile { get; set; } = "";
+    public string CanvasBoxText { get; set; } = "";
+    public string PipFile { get; set; } = "";
+    public string PipBoxText { get; set; } = "";
+    public string OutroFile { get; set; } = "";
+    public bool MaskEnabled { get; set; }
+    public MaskRegionPreset MaskRegion { get; set; }
+    public MaskStyle MaskStyle { get; set; }
+}
 
 public sealed partial class BgmSlot(int index) : ObservableObject
 {
@@ -75,6 +136,7 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
     // --- Nguồn & luồng ---
     [ObservableProperty] public partial string InputPath { get; set; } = "";
     [ObservableProperty] public partial string? SelectedSource { get; set; }
+    [ObservableProperty] public partial string LinksText { get; set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DubLayout))]
     public partial bool SubtitlesOnly { get; set; }
@@ -175,6 +237,11 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
     [ObservableProperty] public partial double ScrubMax { get; set; } = 600;
 
     private CancellationTokenSource? _scrub;
+    private CancellationTokenSource? _scan;
+    private CancellationTokenSource? _bgmSave;
+    private string? _folder;
+    // Đang nạp cấu hình: các partial On…Changed không được nạp lại giọng / lưu lại.
+    private bool _loading;
     [ObservableProperty] public partial string? OutputVideo { get; set; }
     [ObservableProperty] public partial string? OutputFolder { get; set; }
 
@@ -182,28 +249,98 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
 
     public async Task LoadAsync()
     {
-        SourceLanguage = SourceLanguages[0];
-        TargetLanguage = TargetLanguages[0];
-        SelectedStylePreset = StylePresets.FirstOrDefault();
+        var ui = settings.Get<LocalizeUiSettings>("ui.s01");
+        _loading = true;
+        SourceLanguage = SourceLanguages.FirstOrDefault(l => l.Code == ui.SourceLanguage) ?? SourceLanguages[0];
+        TargetLanguage = TargetLanguages.FirstOrDefault(l => l.Code == ui.TargetLanguage) ?? TargetLanguages[0];
+        SelectedStylePreset = StylePresets.FirstOrDefault(p => p.Id == ui.StylePreset) ?? StylePresets.FirstOrDefault();
+        if (ui.Saved) ApplyUi(ui);
         var bgm = settings.Get<AudioBgmSettings>("audio.bgm");
         BgmEnabled = bgm.Enabled;
         BgmPercent = Math.Round(bgm.Volume * 100);
         for (var i = 0; i < BgmSlots.Count; i++) BgmSlots[i].Path = i < bgm.Files.Count ? bgm.Files[i] : "";
-        await ReloadVoicesAsync();
+        _loading = false;
+        await ReloadVoicesAsync(ui.Saved ? ui.VoiceId : null);
     }
 
-    partial void OnTargetLanguageChanged(LanguageChoice? value) => _ = ReloadVoicesAsync();
+    private void ApplyUi(LocalizeUiSettings ui)
+    {
+        TranslationContext = Contexts.Contains(ui.Context) ? ui.Context : Contexts[0];
+        SubtitlesOnly = ui.SubtitlesOnly; UseAsr = ui.UseAsr; UseEditedSubtitles = ui.UseEditedSubtitles; Translate = ui.Translate; Dub = ui.Dub;
+        BurnSubtitles = ui.BurnSubtitles; Mirror = ui.Mirror; CutMeta = ui.CutMeta; ReuseCache = ui.ReuseCache; DenoiseMode = ui.DenoiseMode; AsrModel = ui.AsrModel;
+        Speed = ui.Speed; AutoFit = ui.AutoFit; SkipFailedSentences = ui.SkipFailedSentences;
+        MuteOriginal = ui.MuteOriginal; OriginalDb = ui.OriginalDb; VoiceDb = ui.VoiceDb; SmartAudio = ui.SmartAudio; SeparateVocals = ui.SeparateVocals;
+        SeparationQuality = SeparationQualities.Contains(ui.SeparationQuality) ? ui.SeparationQuality : Core.Models.SeparationQuality.Default;
+        AspectRatio = Aspects.Contains(ui.AspectRatio) ? ui.AspectRatio : "original";
+        BlurEnabled = ui.BlurEnabled; BlurOnlyDuringSubtitles = ui.BlurOnlyDuringSubtitles; BlurOnText = ui.BlurOnText; InpaintSubtitles = ui.InpaintSubtitles;
+        InpaintFast = ui.InpaintFast; BlurStrength = ui.BlurStrength; BlurFeather = ui.BlurFeather; BlurBoxText = ui.BlurBoxText;
+        FontName = ui.FontName; FontSize = ui.FontSize; TextColor = ui.TextColor; BackColor = ui.BackColor; BoxBackground = ui.BoxBackground;
+        Karaoke = ui.Karaoke; WordColor = ui.WordColor; SubtitleY = ui.SubtitleY; SubtitleLeft = ui.SubtitleLeft; SubtitleWidth = ui.SubtitleWidth;
+        // Tệp đã bị xoá/đổi chỗ thì bỏ, tránh job fail vì đường dẫn cũ.
+        LogoFile = File.Exists(ui.LogoFile) ? ui.LogoFile : ""; LogoBoxText = ui.LogoBoxText;
+        CanvasFile = File.Exists(ui.CanvasFile) ? ui.CanvasFile : ""; CanvasBoxText = ui.CanvasBoxText;
+        PipFile = File.Exists(ui.PipFile) ? ui.PipFile : ""; PipBoxText = ui.PipBoxText;
+        OutroFile = File.Exists(ui.OutroFile) ? ui.OutroFile : "";
+        MaskEnabled = ui.MaskEnabled; MaskRegion = ui.MaskRegion; MaskStyle = ui.MaskStyle;
+    }
+
+    private void SaveUi() => _ = settings.SetAsync("ui.s01", new LocalizeUiSettings
+    {
+        Saved = true, SourceLanguage = SourceLanguage?.Code ?? "", TargetLanguage = TargetLanguage?.Code ?? "", Context = TranslationContext,
+        VoiceId = SelectedVoice?.Id ?? "", StylePreset = SelectedStylePreset?.Id ?? "",
+        SubtitlesOnly = SubtitlesOnly, UseAsr = UseAsr, UseEditedSubtitles = UseEditedSubtitles, Translate = Translate, Dub = Dub,
+        BurnSubtitles = BurnSubtitles, Mirror = Mirror, CutMeta = CutMeta, ReuseCache = ReuseCache, DenoiseMode = DenoiseMode, AsrModel = AsrModel,
+        Speed = Speed, AutoFit = AutoFit, SkipFailedSentences = SkipFailedSentences,
+        MuteOriginal = MuteOriginal, OriginalDb = OriginalDb, VoiceDb = VoiceDb, SmartAudio = SmartAudio, SeparateVocals = SeparateVocals,
+        SeparationQuality = SeparationQuality, AspectRatio = AspectRatio,
+        BlurEnabled = BlurEnabled, BlurOnlyDuringSubtitles = BlurOnlyDuringSubtitles, BlurOnText = BlurOnText, InpaintSubtitles = InpaintSubtitles,
+        InpaintFast = InpaintFast, BlurStrength = BlurStrength, BlurFeather = BlurFeather, BlurBoxText = BlurBoxText,
+        FontName = FontName, FontSize = FontSize, TextColor = TextColor, BackColor = BackColor, BoxBackground = BoxBackground,
+        Karaoke = Karaoke, WordColor = WordColor, SubtitleY = SubtitleY, SubtitleLeft = SubtitleLeft, SubtitleWidth = SubtitleWidth,
+        LogoFile = LogoFile, LogoBoxText = LogoBoxText, CanvasFile = CanvasFile, CanvasBoxText = CanvasBoxText, PipFile = PipFile, PipBoxText = PipBoxText,
+        OutroFile = OutroFile, MaskEnabled = MaskEnabled, MaskRegion = MaskRegion, MaskStyle = MaskStyle
+    });
+
+    partial void OnTargetLanguageChanged(LanguageChoice? value)
+    {
+        if (!_loading) _ = ReloadVoicesAsync();
+    }
+
+    partial void OnBgmEnabledChanged(bool value) => QueueBgmSave();
+    partial void OnBgmPercentChanged(double value) => QueueBgmSave();
+
+    private void QueueBgmSave()
+    {
+        if (_loading) return;
+        // Kéo thanh âm lượng sinh rất nhiều giá trị; chỉ ghi khi dừng tay.
+        _bgmSave?.Cancel();
+        _bgmSave = new CancellationTokenSource();
+        var ct = _bgmSave.Token;
+        _ = GuardAsync(async () =>
+        {
+            try { await Task.Delay(400, ct); }
+            catch (OperationCanceledException) { return; }
+            await SaveBgmAsync();
+        });
+    }
 
     partial void OnSelectedSourceChanged(string? value)
     {
-        if (value is not null) _ = GuardAsync(() => LoadPreviewAsync(value));
+        // Link chưa tải về nên không có khung xem trước.
+        if (value is not null && !SourceKinds.IsUrl(value)) _ = GuardAsync(() => LoadPreviewAsync(value));
     }
 
     /// <summary>Dán/kéo thả đường dẫn một file vào ô Nguồn thì dùng luôn file đó như khi bấm Chọn file.</summary>
     partial void OnInputPathChanged(string value)
     {
         var path = value.Trim();
+        if (Directory.Exists(path))
+        {
+            if (path != _folder) _ = GuardAsync(() => LoadFolderAsync(path, recursive: false));
+            return;
+        }
         if (path == SelectedSource || !File.Exists(path)) return;
+        _scan?.Cancel();
         Sources.Clear();
         Sources.Add(path);
         SelectedSource = path;
@@ -233,16 +370,15 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
         if (info.Video is not null) await RefreshFrameAsync(source);
     }
 
-    private async Task ReloadVoicesAsync()
+    private async Task ReloadVoicesAsync(string? preferred = null)
     {
         var language = TargetLanguage?.Code ?? "vi";
         IReadOnlyList<VoiceInfo> list;
         try { list = await voices.ListAsync(language); }
         catch (ProviderException) { list = []; }
 
-        var keep = SelectedVoice?.Id;
-        Voices.Clear();
-        foreach (var v in list) Voices.Add(v);
+        var keep = SelectedVoice?.Id ?? preferred;
+        Voices.Sync(list, v => v.Id, v => v);
         var fallback = models.DefaultVoice(language).Voice;
         SelectedVoice = Voices.FirstOrDefault(v => v.Id == keep) ?? Voices.FirstOrDefault(v => v.Id == fallback) ?? Voices.FirstOrDefault();
     }
@@ -267,32 +403,60 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
     }
 
     [RelayCommand]
+    private void AddFiles()
+    {
+        AddSources(Dialogs.OpenFiles("Chọn nhiều video hoặc audio", MediaFilter));
+    }
+
+    [RelayCommand]
+    private void AddLinks()
+    {
+        var links = LinksText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(SourceKinds.IsUrl).ToList();
+        if (links.Count == 0) { Dialogs.Info("Dán link", "Dán link http(s), mỗi dòng một link."); return; }
+        AddSources(links);
+        LinksText = "";
+    }
+
+    private void AddSources(IEnumerable<string> items)
+    {
+        var added = 0;
+        foreach (var item in items)
+        {
+            if (Sources.Contains(item)) continue;
+            Sources.Add(item);
+            added++;
+        }
+        if (added == 0) return;
+        SelectedSource ??= Sources[0];
+        Status = $"Danh sách có {Sources.Count} nguồn (thêm {added}).";
+    }
+
+    [RelayCommand]
     private void BrowseFolder()
     {
-        if (Dialogs.PickFolder("Chọn thư mục chứa hàng loạt video") is { } folder) LoadFolder(folder, recursive: false);
+        if (Dialogs.PickFolder("Chọn thư mục chứa hàng loạt video") is { } folder) _ = GuardAsync(() => LoadFolderAsync(folder, recursive: false));
     }
 
     [RelayCommand]
     private void ScanDeep()
     {
         if (!Directory.Exists(InputPath)) Dialogs.Info("Quét 2 lớp", "Hãy chọn một thư mục trước.");
-        else LoadFolder(InputPath, recursive: true);
+        else _ = GuardAsync(() => LoadFolderAsync(InputPath, recursive: true));
     }
 
-    private void LoadFolder(string folder, bool recursive)
+    private async Task LoadFolderAsync(string folder, bool recursive)
     {
-        try
-        {
-            InputPath = folder;
-            Sources.Clear();
-            foreach (var f in LocalizeService.ScanSources(folder, recursive)) Sources.Add(f);
-            Status = Sources.Count == 0 ? $"Không tìm thấy video nào trong: {folder}" : $"Tìm thấy {Sources.Count} video.";
-            SelectedSource = Sources.FirstOrDefault();
-        }
-        catch (Exception ex) when (IsExpected(ex))
-        {
-            Dialogs.Error(ex.Message);
-        }
+        _scan?.Cancel();
+        var cts = _scan = new CancellationTokenSource();
+        _folder = folder;
+        InputPath = folder;
+        Status = "Đang quét thư mục…";
+        // Thư mục lớn/ổ mạng quét chậm nên không chạy trên luồng UI.
+        var found = await Task.Run(() => LocalizeService.ScanSources(folder, recursive));
+        if (cts.IsCancellationRequested) return;
+        Sources.Sync(found, f => f, f => f);
+        Status = Sources.Count == 0 ? $"Không tìm thấy video nào trong: {folder}" : $"Tìm thấy {Sources.Count} video.";
+        SelectedSource = Sources.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -309,6 +473,7 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
     {
         if (CurrentSource() is not { } source) return;
         if (!TryBuild(out var options)) return;
+        SaveUi();
         var job = await RunJobAsync(ct => SubtitlesOnly ? localize.StartSubtitlesAsync(source, options, ct) : localize.StartAsync(source, options, ct),
             SubtitlesOnly ? "Đang tạo phụ đề…" : "Đang lồng tiếng…");
         if (job is null) return;
@@ -329,12 +494,13 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
     {
         IReadOnlyList<string> files = Sources.Count > 0 ? [.. Sources] : CurrentSource() is { } one ? [one] : [];
         if (files.Count == 0 || !TryBuild(out var options)) return;
-        if (!await Dialogs.ConfirmAsync("Xác nhận chạy hàng loạt", $"Đưa {files.Count} video vào hàng đợi?")) return;
+        SaveUi();
+        if (!await Dialogs.ConfirmAsync("Xác nhận chạy hàng loạt", $"Đưa {files.Count} nguồn vào hàng đợi?")) return;
         await GuardAsync(async () =>
         {
             using var owner = OwnJobs();
             var ids = await localize.StartBatchAsync(files, options);
-            Status = $"Đã đưa {ids.Count} video vào hàng đợi (theo dõi ở khung Tác vụ của màn này).";
+            Status = $"Đã đưa {ids.Count} nguồn vào hàng đợi (theo dõi ở khung Tác vụ của màn này).";
             Dialogs.Info("Đã đưa vào hàng đợi", Status);
         });
     }

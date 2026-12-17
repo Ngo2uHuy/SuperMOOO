@@ -7,7 +7,11 @@
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Lồng tiếng video"
                     Description="Nhận diện lời thoại, dịch, đọc lại bằng giọng AI rồi ghép vào video kèm phụ đề và nhạc nền.">
-      <ui:Button Appearance="Primary" Content="Chạy video đang chọn" Icon="{ui:SymbolIcon Play24}" Command="{Binding RunSingleCommand}" />
+      <StackPanel Orientation="Horizontal">
+        <ui:Button Content="Chạy hàng loạt…" Icon="{ui:SymbolIcon VideoClipMultiple24}" Command="{Binding RunAutoBatchCommand}" Margin="0,0,8,0"
+                   ToolTip="Đưa mọi nguồn trong danh sách (file, thư mục, link) vào hàng đợi; theo dõi ở khung Tác vụ của màn này" />
+        <ui:Button Appearance="Primary" Content="Chạy video đang chọn" Icon="{ui:SymbolIcon Play24}" Command="{Binding RunSingleCommand}" />
+      </StackPanel>
     </c:ScreenHeader>
 
     <c:SplitView PrimaryRatio="1.15">
@@ -26,15 +30,25 @@
               <DockPanel>
                 <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Chọn thư mục video…"
                            Command="{Binding BrowseFolderCommand}" />
+                <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="Thêm nhiều file vào danh sách chạy hàng loạt…"
+                           Command="{Binding AddFilesCommand}" />
                 <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon VideoAdd24}" ToolTip="Chọn file video…"
                            Command="{Binding BrowseFileCommand}" />
                 <ui:TextBox Text="{Binding InputPath, UpdateSourceTrigger=PropertyChanged}" c:FileDrop.IsEnabled="True"
                             PlaceholderText="Kéo thả video hoặc thư mục vào đây, hoặc bấm chọn bên phải" />
               </DockPanel>
+              <Expander Header="Dán danh sách link (mỗi dòng một link)" Margin="0,8,0,0">
+                <StackPanel Margin="0,8,0,0">
+                  <ui:TextBox Text="{Binding LinksText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="NoWrap" MinHeight="72" MaxHeight="140"
+                              VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" PlaceholderText="https://…" />
+                  <ui:Button Content="Thêm link vào danh sách" Icon="{ui:SymbolIcon LinkAdd24}" Command="{Binding AddLinksCommand}" Margin="0,8,0,0" />
+                </StackPanel>
+              </Expander>
               <DockPanel Margin="0,8,0,0" Visibility="{Binding Sources.Count, Converter={StaticResource NotEmptyToVis}}">
                 <ui:Button DockPanel.Dock="Right" Content="Quét 2 lớp" Icon="{ui:SymbolIcon FolderSearch24}" Command="{Binding ScanDeepCommand}" Margin="8,0,0,0"
                            ToolTip="Tìm video trong thư mục và thư mục con" />
-                <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" ToolTip="Video sẽ chạy khi bấm Chạy video đang chọn" />
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="8,0,0,0" Text="{Binding Sources.Count, StringFormat={}{0} nguồn}" />
+                <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" ToolTip="Nguồn sẽ chạy khi bấm Chạy video đang chọn" />
               </DockPanel>
             </StackPanel>
           </ui:Card>
@@ -47,7 +61,7 @@
                       <TextBlock Style="{StaticResource CardTitle}" Text="Các bước sẽ chạy" />
                       <WrapPanel>
                         <CheckBox Content="Lấy phụ đề (ASR)" IsChecked="{Binding UseAsr}" Width="240" Margin="0,0,12,8" />
-                        <CheckBox Content="Dùng phụ đề đã chỉnh ở S02" IsChecked="{Binding UseEditedSubtitles}" Width="240" Margin="0,0,12,8" />
+                        <CheckBox Content="Dùng phụ đề đã sửa ở Biên tập phụ đề" IsChecked="{Binding UseEditedSubtitles}" Width="240" Margin="0,0,12,8" />
                         <CheckBox Content="Dịch phụ đề" IsChecked="{Binding Translate}" Width="240" Margin="0,0,12,8" />
                         <CheckBox Content="Tạo giọng đọc" IsChecked="{Binding Dub}" Width="240" Margin="0,0,12,8" />
                         <CheckBox Content="Gắn phụ đề khi xuất" IsChecked="{Binding BurnSubtitles}" Width="240" Margin="0,0,12,8" />
@@ -80,7 +94,7 @@
                       </Grid>
                       <WrapPanel>
                         <ui:Button Content="Bóc phụ đề gốc" Icon="{ui:SymbolIcon MicSparkle24}" Command="{Binding TranscribeCommand}" Margin="0,0,8,0"
-                                   ToolTip="Chỉ chạy ASR; sau đó mở S02 để chỉnh sửa" />
+                                   ToolTip="Chỉ chạy ASR; sau đó mở Biên tập phụ đề để chỉnh sửa" />
                         <ui:Button Content="Xoá cache nhận diện" Icon="{ui:SymbolIcon Delete24}" Command="{Binding ClearCacheCommand}" />
                       </WrapPanel>
                     </StackPanel>
@@ -156,7 +170,7 @@
                     <StackPanel>
                       <TextBlock Style="{StaticResource CardTitle}" Text="Phụ đề" />
                       <DockPanel Margin="0,0,0,12">
-                        <ui:Button DockPanel.Dock="Right" Content="Áp kiểu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyStylePresetCommand}" Margin="8,0,0,0" />
+                        <ui:Button DockPanel.Dock="Right" Content="Áp dụng kiểu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyStylePresetCommand}" Margin="8,0,0,0" />
                         <ComboBox ItemsSource="{Binding StylePresets}" SelectedItem="{Binding SelectedStylePreset}" DisplayMemberPath="Name" />
                       </DockPanel>
                       <Grid>
@@ -203,7 +217,7 @@
                         <ui:ToggleSwitch Content="Tắt tiếng gốc" IsChecked="{Binding MuteOriginal}" Margin="0,0,24,0" />
                         <ui:ToggleSwitch Content="Ducking tự động" IsChecked="{Binding SmartAudio}" Margin="0,0,24,0" />
                         <ui:ToggleSwitch Content="Tách giọng gốc" IsChecked="{Binding SeparateVocals}" Margin="0,0,24,0"
-                                         ToolTip="Giữ nhạc và hiệu ứng, chỉ bỏ lời gốc (AI worker, model tách giọng ở S16)" />
+                                         ToolTip="Giữ nhạc và hiệu ứng, chỉ bỏ lời gốc (AI worker, model tách giọng ở Cài đặt &amp; hệ thống)" />
                         <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{Binding SeparationQualities}" SelectedItem="{Binding SeparationQuality}"
                                   IsEnabled="{Binding SeparateVocals}" MinWidth="220" Margin="0,0,24,0" ToolTip="Model tách giọng" />
                         <ui:Button Content="Smart Audio" Icon="{ui:SymbolIcon Sparkle24}" Command="{Binding ApplySmartAudioCommand}"
@@ -346,8 +360,6 @@
                 <Slider Minimum="0" Maximum="{Binding ScrubMax}" Value="{Binding ScrubSeconds}" VerticalAlignment="Center" AutomationProperties.Name="Khung xem trước" />
               </DockPanel>
               <WrapPanel Margin="0,12,0,0">
-                <ui:Button Content="Chạy hàng loạt" Icon="{ui:SymbolIcon VideoClipMultiple24}" Command="{Binding RunAutoBatchCommand}" Margin="0,0,8,8"
-                           ToolTip="Đưa mọi video trong danh sách nguồn vào hàng đợi (theo dõi ở khung Tác vụ của màn này)" />
                 <ui:Button Content="Mở kết quả" Icon="{ui:SymbolIcon Open24}" Command="{Binding OpenOutputCommand}" Margin="0,0,8,8" />
                 <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Mở thư mục kết quả" Command="{Binding OpenOutputFolderCommand}" Margin="0,0,0,8" />
               </WrapPanel>

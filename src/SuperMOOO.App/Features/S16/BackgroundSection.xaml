@@ -11,6 +11,7 @@
                      Text="Chạy nền giúp lịch đăng bài vẫn chạy khi bạn đóng cửa sổ. Icon ở khay hệ thống có menu Mở / Tạm dừng đăng tự động / Thoát." />
           <ui:ToggleSwitch Content="Đóng cửa sổ thì chạy nền (ẩn xuống khay, không thoát)" IsChecked="{Binding RunInBackground}" Margin="0,0,0,12" />
           <ui:ToggleSwitch Content="Khởi động cùng Windows (chỉ hiện icon khay, không mở cửa sổ và không bật server AI)" IsChecked="{Binding StartWithWindows}" Margin="0,0,0,12" />
+          <ui:ToggleSwitch Content="Báo khi tác vụ chạy từ 2 phút trở lên xong hoặc lỗi (toast khi cửa sổ đang mở, Telegram nếu đã cấu hình)" IsChecked="{Binding NotifyLongJobs}" Margin="0,0,0,12" />
           <ui:ToggleSwitch Content="Tạm dừng đăng tự động (bài hẹn giờ và chiến dịch không được xếp đăng)" IsChecked="{Binding AutomationPaused}" />
         </StackPanel>
       </ui:Card>

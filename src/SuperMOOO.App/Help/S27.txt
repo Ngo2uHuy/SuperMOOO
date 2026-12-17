@@ -1,0 +1,32 @@
+Video karaoke
+
+Dùng để:
+Biến một bài hát (file video hoặc file nhạc) thành video karaoke: tách bỏ giọng hát chỉ giữ nhạc, nhận diện lời theo giọng hát rồi hiện phụ đề hai dòng đổi màu theo từng từ. Hỗ trợ tiếng Việt, Anh, Hàn, Nhật, Trung (giản thể, phồn thể Đài Loan), Thái, Khmer và các ngôn ngữ khác mà Whisper nhận diện được.
+
+Các bước:
+1. Kéo thả bài hát vào ô "Bài hát", bấm nút chọn file, hoặc dán link video (YouTube, TikTok, Facebook… mọi trang yt-dlp tải được). File thì app đọc thử và cho biết là video hay âm thanh; link thì được tải về khi bấm Tạo karaoke và mặc định lấy hình của chính video làm nền.
+2. Chọn "Ngôn ngữ lời". Nên chọn đúng ngôn ngữ thay vì Tự nhận diện, nhất là với tiếng Trung phồn thể, Thái, Khmer.
+3. Dán lời bài hát vào ô lời (mỗi dòng một câu hát) nếu có. Có lời dán thì chữ hiện đúng như lời dán, app chỉ lấy mốc thời gian từ giọng hát; để trống thì dùng chữ nhận diện được.
+4. Chọn nền hình: hình của chính video bài hát (mặc định khi nguồn là video), một video khác (tự lặp hoặc cắt theo độ dài bài), một ảnh (có thể bật zoom chậm) hoặc màu nền.
+5. Mở "Âm thanh, chữ & xuất file" nếu cần: chế độ tách giọng, giữ giọng gốc nhỏ (0–30%), đổi tone (-6 đến +6 bán cung), tốc độ bài (80–120%), màu chữ, màu tô, font, tên bài hiện vài giây đầu, thư mục xuất.
+6. Bấm "Tạo karaoke". Tiến độ hiện ở khung "Tác vụ của màn này" bên phải; xong thì video phát ở khung xem trước.
+7. Bấm "Mở video" hoặc nút thư mục để lấy kết quả: video MP4, nhạc không lời (_beat.wav), phụ đề karaoke (.ass) và lời có mốc từng từ (.lrc).
+
+Mẹo:
+- Giữ giọng gốc 10–20% giúp người hát bám giai điệu; 0% là nhạc beat sạch.
+- Đổi tone chỉ đổi cao độ, không đổi tốc độ; đổi tốc độ không đổi tone và lời tự chạy nhanh/chậm theo. Giọng gốc nhỏ (nếu bật) cũng được đổi tone/tốc độ cùng nhạc. Nền là hình video bài hát thì hình cũng chạy theo tốc độ mới.
+- Nhạc trong video và file _beat.wav được chuẩn hoá âm lượng về khoảng -14 LUFS (đỉnh -1,5 dB) nên các bài nghe đều tiếng nhau.
+- Tách giọng "Chất lượng cao (RoFormer)" sạch lời hơn nhưng chậm; "Nhanh (MDX Voc_FT)" nhanh gấp nhiều lần. Bài đã tách một lần được lưu cache nên làm lại (đổi nền, màu, lời) rất nhanh.
+- Dán lời giúp khớp chính xác hơn hẳn, nhất là bài có điệp khúc lặp hoặc hát nhanh. Bỏ các dòng ghi chú kiểu "[Điệp khúc]", "Ver 2" khỏi lời dán.
+- Để trống ô Font thì app tự chọn font Windows đủ chữ theo ngôn ngữ (Thái: Leelawadee UI, Khmer: Khmer UI, Hàn: Malgun Gothic, Nhật: Yu Gothic UI, Trung: Microsoft YaHei/JhengHei).
+- Câu kế tiếp luôn hiện trước khoảng 1,5 giây; đoạn dạo hoặc nghỉ dài từ 4 giây sẽ có đếm ngược ● ● ● trước câu hát.
+- Nguồn là link: bật "Hiện tên bài vài giây đầu" và để trống tên thì dùng tiêu đề video. Phụ đề có sẵn trên video chưa được dùng làm lời; muốn khớp chính xác hãy dán lời.
+- Lời tiếng Thái, Khmer, Nhật, Trung được tô theo từng từ (Windows tách từ nếu máy có quy tắc cho ngôn ngữ đó; không có thì tô theo cụm từ nhận diện được).
+
+Lưu ý / lỗi thường gặp:
+- Karaoke bắt buộc tách được giọng: thiếu model tách giọng (S16 → Tải model) thì tác vụ báo lỗi, không xuất bản còn lời. Thiếu PyTorch/RoFormer thì tự dùng MDX và ghi cảnh báo.
+- Tiếng Khmer nhận diện còn kém: nên dán lời bài hát. Nếu lời dán khớp dưới 30% với giọng hát, kết quả có cảnh báo; kiểm tra lại lời hoặc ngôn ngữ đã chọn.
+- Lời tiếng Trung phồn thể mà nhận diện ra giản thể thì vẫn hiện đúng chữ phồn thể của lời dán, nhưng mốc có thể kém chính xác hơn; chọn đúng "Tiếng Trung · phồn thể".
+- Chữ hiện thành ô vuông nghĩa là máy thiếu font cho ngôn ngữ đó: nhập tên font khác có sẵn trong Windows vào ô Font.
+- Chỉ dùng video, bài hát và hình ảnh mình có quyền sử dụng; video karaoke đăng lại lên nền tảng có thể bị khiếu nại bản quyền bài hát.
+- Link tải lỗi (riêng tư, cần đăng nhập, bị chặn vùng): tải bằng S09 rồi chọn file đã tải.

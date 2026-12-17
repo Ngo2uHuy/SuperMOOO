@@ -17,7 +17,11 @@ public interface IJobQueue
     Task<string> RetryAsync(string jobId, bool resumeFromFailedStep = true);
     Task<JobSnapshot?> GetAsync(string jobId, CancellationToken ct = default);
     Task<IReadOnlyList<JobSnapshot>> ListAsync(JobQuery query, CancellationToken ct = default);
+    /// <summary>Đếm job đã xong từ <paramref name="since"/>: Succeeded và (Failed + WaitingManualRetry).</summary>
+    Task<(int Succeeded, int Failed)> CountFinishedSinceAsync(DateTimeOffset since, CancellationToken ct = default);
     IAsyncEnumerable<JobSnapshot> WatchAsync(string? jobId, CancellationToken ct);
+    /// <summary>Như trên nhưng bỏ qua job không khớp (type, owner) trước khi đọc DB; job chưa biết type/owner vẫn được đọc rồi mới lọc ở người nhận.</summary>
+    IAsyncEnumerable<JobSnapshot> WatchAsync(string? jobId, Func<string, string?, bool> match, CancellationToken ct);
 }
 
 /// <summary>Đổi số job chạy song song của một lane khi app đang chạy (vd. số upload đồng thời ở S16); 0 = về mặc định lúc khởi động.</summary>

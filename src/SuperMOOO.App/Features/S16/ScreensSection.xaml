@@ -1,0 +1,16 @@
+<UserControl x:Class="SuperMOOO.App.Features.S16.ScreensSection"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel x:Name="Groups" Margin="0,0,16,0">
+      <ui:Card Style="{StaticResource Section}">
+        <StackPanel>
+          <TextBlock Style="{StaticResource CardTitle}" Text="Màn chức năng" />
+          <TextBlock Style="{StaticResource Hint}" Margin="0,-6,0,0" TextWrapping="Wrap"
+                     Text="Tắt màn không dùng để thanh điều hướng gọn hơn. Màn tắt bị ẩn khỏi thanh bên, mục Hay dùng và ô tìm (Ctrl+K); dữ liệu và tác vụ nền của màn vẫn giữ nguyên. Tổng quan và Cài đặt luôn bật." />
+        </StackPanel>
+      </ui:Card>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

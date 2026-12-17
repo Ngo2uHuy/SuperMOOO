@@ -1,6 +1,7 @@
 ﻿using System.Text.RegularExpressions;
 using SuperMOOO.AI.Catalog;
 using SuperMOOO.AI.Llm;
+using SuperMOOO.Workflows.Prompts;
 
 namespace SuperMOOO.Workflows.Whiteboard;
 
@@ -36,7 +37,7 @@ public static class WhiteboardStyles
 
 /// <summary>Viết kịch bản video vẽ tay và gợi ý chủ đề bằng LLM đang chọn (Cài đặt → Mô hình AI). Port từ prompts.ts của VideoC.</summary>
 [Service]
-public sealed partial class WhiteboardScriptService(LlmProviderRegistry llm)
+public sealed partial class WhiteboardScriptService(LlmProviderRegistry llm, ScriptPrompts prompts)
 {
     [GeneratedRegex("```(?:json)?", RegexOptions.IgnoreCase)]
     private static partial Regex Fence();
@@ -47,19 +48,13 @@ public sealed partial class WhiteboardScriptService(LlmProviderRegistry llm)
         var orientation = r.Aspect == "9:16"
             ? "khung dọc 9:16 (bố cục xếp chồng theo chiều dọc)"
             : "khung ngang 16:9 (bố cục trải theo chiều ngang)";
-        var system = "Bạn là biên kịch giỏi cho video YouTube/TikTok dạng hoạt hình vẽ tay (whiteboard) giải thích nội dung.\n" +
-            "Chỉ trả về MỘT đối tượng JSON hợp lệ, không markdown, không giải thích, đúng cấu trúc:\n" +
-            "{\"title\": string, \"thumbnailText\": string, \"scenes\": [{\"narration\": string, \"imagePrompt\": string}], \"seo\": {\"title\": string, \"description\": string, \"tags\": string[], \"hashtags\": string[]}}\n\n" +
-            "Quy tắc:\n" +
-            $"- Đúng {r.SceneCount} cảnh.\n" +
-            $"- \"narration\": viết bằng {lang}, văn nói, giọng \"{WhiteboardStyles.Tone(r.Tone)}\". Mỗi cảnh 2-4 câu (khoảng 30-50 từ). Cảnh 1 mở đầu bằng câu hook thật mạnh. Cảnh cuối kết bằng lời kêu gọi hành động (thích, đăng ký, bình luận). Không chỉ dẫn sân khấu, không emoji, không markdown, không đánh số cảnh.\n" +
-            $"- \"imagePrompt\": viết bằng tiếng Anh. Mô tả MỘT hình ẩn dụ đơn giản, cụ thể cho lời kể của cảnh, có nhân vật hoặc đồ vật dễ nhận ra. Tuyệt đối không có chữ, số, chú thích hay logo trong ảnh. Bố cục cho {orientation}.\n" +
-            $"- \"title\": tiêu đề video hấp dẫn bằng {lang}.\n" +
-            $"- \"thumbnailText\": tối đa 6 từ bằng {lang}, giật tít mạnh cho thumbnail.\n" +
-            $"- \"seo.title\": tiêu đề chuẩn SEO bằng {lang}.\n" +
-            $"- \"seo.description\": 150-300 từ bằng {lang}, nhiều từ khoá, không mốc thời gian.\n" +
-            $"- \"seo.tags\": 15-25 từ khoá tìm kiếm bằng {lang}.\n" +
-            "- \"seo.hashtags\": 3-5 hashtag, mỗi cái bắt đầu bằng '#'.";
+        var system = prompts.Render(ScriptPromptKind.Whiteboard, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["numScenes"] = r.SceneCount.ToString(CultureInfo.InvariantCulture),
+            ["language"] = lang,
+            ["tone"] = WhiteboardStyles.Tone(r.Tone),
+            ["orientation"] = orientation
+        });
 
         var raw = await CompleteAsync(system, $"Chủ đề: {r.Topic}", 0.8, 8192, ct, r.ProviderId, r.Model);
         JsonNode? node;

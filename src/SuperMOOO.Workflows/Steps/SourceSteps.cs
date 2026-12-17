@@ -23,10 +23,19 @@ public sealed class DownloadStep(IDownloader downloader, DownloadFolders folders
     {
         var url = Io.Require(c, "source");
         if (!Auto.SourceKinds.IsUrl(url)) throw new InvalidOperationException("Bước tải chỉ nhận liên kết http(s).");
-        var result = await downloader.DownloadAsync(new DownloadRequest(url, folders.Resolve(o.Folder), o.Format, o.NoWatermark,
-            Io.Str(c, "cookiePlatform")), c.Progress, ct);
-        await outputs.RegisterOutputAsync(result.FilePath, "download", ct);
-        return Io.Out([("source", result.FilePath), ("sourceUrl", url), ("sourceTitle", result.Info.Title ?? "")], result.FilePath);
+        try
+        {
+            var result = await downloader.DownloadAsync(new DownloadRequest(url, folders.Resolve(o.Folder), o.Format, o.NoWatermark,
+                Io.Str(c, "cookiePlatform")), c.Progress, ct);
+            await outputs.RegisterOutputAsync(result.FilePath, "download", ct);
+            return Io.Out([("source", result.FilePath), ("sourceUrl", url), ("sourceTitle", result.Info.Title ?? "")], result.FilePath);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var title = Io.Str(c, "sourceTitle") ?? Io.Str(c, "title") ?? Io.Str(c, "name");
+            var nameTag = !string.IsNullOrWhiteSpace(title) ? $"'{title}' " : "";
+            throw new DownloadException($"Link: {url} | Tải {nameTag}thất bại: {ex.Message}", ex);
+        }
     }
 }
 

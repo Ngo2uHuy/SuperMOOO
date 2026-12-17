@@ -1,0 +1,276 @@
+<UserControl x:Class="SuperMOOO.App.Features.S26.ViralAnalysisView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:c="clr-namespace:SuperMOOO.App.Controls">
+  <DockPanel Margin="{StaticResource PagePadding}">
+    <c:ScreenHeader DockPanel.Dock="Top" Title="Phân tích viral"
+                    Description="Video, hashtag, nhạc và chủ đề viral theo Hôm nay/Tuần/Tháng; xu hướng, phân tích từ khoá, bảng xếp hạng nhạc và báo cáo định kỳ qua Telegram." />
+    <TabControl x:Name="Tabs">
+      <TabItem Header="Tổng quan">
+        <DockPanel Margin="0,12,0,0">
+          <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}">
+            <StackPanel>
+              <ItemsControl ItemsSource="{Binding Periods}" Margin="0,0,0,10">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <RadioButton GroupName="ViralPeriod" Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,0,20,0" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding Platforms}" Margin="0,0,0,10">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" IsEnabled="{Binding IsSupported}"
+                              ToolTip="{Binding Hint}" ToolTipService.ShowOnDisabled="True" Margin="0,0,20,0" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <WrapPanel>
+                <c:Field Header="Từ ngày" Margin="0,0,8,0" Width="140" Visibility="{Binding IsCustom, Converter={StaticResource BoolToVis}}">
+                  <DatePicker SelectedDate="{Binding FromDate}" DisplayDateEnd="{Binding Today, Mode=OneWay}" SelectedDateFormat="Short" />
+                </c:Field>
+                <c:Field Header="Đến ngày" Margin="0,0,8,0" Width="140" Visibility="{Binding IsCustom, Converter={StaticResource BoolToVis}}"
+                         Hint="Tính cả ngày cuối, theo giờ máy">
+                  <DatePicker SelectedDate="{Binding ToDate}" DisplayDateEnd="{Binding Today, Mode=OneWay}" SelectedDateFormat="Short" />
+                </c:Field>
+                <c:Field Header="Khu vực" Margin="0,0,8,0" Width="180">
+                  <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding SelectedRegion}" DisplayMemberPath="Label"
+                            ToolTip="YouTube/TikTok lọc theo khu vực; Douyin/Bilibili chỉ có dữ liệu Trung Quốc" />
+                </c:Field>
+                <c:Field Header="Top" Margin="0,0,8,0" Width="80">
+                  <ui:TextBox Text="{Binding Limit, UpdateSourceTrigger=PropertyChanged}" ToolTip="1–50 dòng mỗi bảng" />
+                </c:Field>
+                <ui:ToggleSwitch Content="Kèm bảng nhạc" IsChecked="{Binding IncludeMusic}" IsEnabled="{Binding MusicSupported}" ToolTip="{Binding MusicPeriodHint}"
+                                 ToolTipService.ShowOnDisabled="True" VerticalAlignment="Bottom" Margin="0,0,16,6" />
+                <ui:ToggleSwitch Content="Kèm top tìm kiếm" IsChecked="{Binding IncludeSearches}" IsEnabled="{Binding SearchSupported}"
+                                 ToolTip="{Binding SearchHint}" ToolTipService.ShowOnDisabled="True" VerticalAlignment="Bottom" Margin="0,0,16,6" />
+                <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" Margin="0,0,12,6" VerticalAlignment="Bottom"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                <ui:Button Appearance="Primary" Content="Phân tích" Icon="{ui:SymbolIcon DataTrending24}" Command="{Binding AnalyzeCommand}"
+                           VerticalAlignment="Bottom" ToolTip="Kết quả mỗi nguồn giữ 30 phút để tiết kiệm hạn mức API" />
+                <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding RefreshCommand}"
+                           VerticalAlignment="Bottom" ToolTip="Làm mới (bỏ qua bộ nhớ đệm; YouTube tốn thêm ~101 đơn vị hạn mức)" />
+              </WrapPanel>
+              <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
+                         Text="Chỉ dùng kỳ mà nguồn thật sự cung cấp; nền tảng bị khoá là nguồn không có dữ liệu cho kỳ đã chọn (rê chuột để xem lý do). Chủ đề viral đếm offline từ tiêu đề và hashtag của các video viral." />
+            </StackPanel>
+          </ui:Card>
+
+          <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Text="{Binding Status}" Margin="0,8,0,0"
+                     Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" />
+          <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Text="{Binding Notes}" Margin="0,0,0,8" TextWrapping="Wrap"
+                     Visibility="{Binding Notes, Converter={StaticResource NotEmptyToVis}}" />
+
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <ui:Card Grid.ColumnSpan="2" Style="{StaticResource FillSection}" Margin="0,0,6,6">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Top video viral" />
+                <Grid>
+                  <DataGrid x:Name="VideoGrid" ItemsSource="{Binding Videos}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            SelectionMode="Single" HeadersVisibility="Column">
+                    <DataGrid.InputBindings>
+                      <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding SelectedItem, ElementName=VideoGrid}" />
+                    </DataGrid.InputBindings>
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="Nền tảng" Binding="{Binding Platform, Mode=OneWay}" Width="80" />
+                      <DataGridTextColumn Header="Tiêu đề" Binding="{Binding Title, Mode=OneWay}" Width="3*" />
+                      <DataGridTextColumn Header="Kênh" Binding="{Binding Channel, Mode=OneWay}" Width="*" />
+                      <DataGridTextColumn Header="Lượt xem" Binding="{Binding Views, Mode=OneWay, StringFormat=N0}" Width="105" />
+                      <DataGridTextColumn Header="Ngày đăng" Binding="{Binding Published, Mode=OneWay, StringFormat=dd/MM/yyyy}" Width="95" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <c:EmptyState Icon="VideoClip24" Text="Chọn kỳ, khu vực, nền tảng rồi bấm Phân tích. Bấm đúp một dòng để mở video."
+                                Visibility="{Binding Videos.Count, Converter={StaticResource EmptyToVis}}" />
+                </Grid>
+              </DockPanel>
+            </ui:Card>
+
+            <ui:Card Grid.Column="2" Style="{StaticResource FillSection}" Margin="6,0,0,6">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Top hashtag" />
+                <Grid>
+                  <DataGrid x:Name="HashtagGrid" ItemsSource="{Binding Hashtags}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            SelectionMode="Single" HeadersVisibility="Column">
+                    <DataGrid.InputBindings>
+                      <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding SelectedItem, ElementName=HashtagGrid}" />
+                    </DataGrid.InputBindings>
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="Nền tảng" Binding="{Binding Platform, Mode=OneWay}" Width="80" />
+                      <DataGridTextColumn Header="Hạng" Binding="{Binding Rank, Mode=OneWay}" Width="55" />
+                      <DataGridTextColumn Header="Hashtag / chủ đề" Binding="{Binding Name, Mode=OneWay}" Width="2*" />
+                      <DataGridTextColumn Header="Số bài" Binding="{Binding Posts, Mode=OneWay, StringFormat=N0}" Width="*" />
+                      <DataGridTextColumn Header="Lượt xem" Binding="{Binding Views, Mode=OneWay, StringFormat=N0}" Width="*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <c:EmptyState Icon="DataTrending24" Text="Chưa có hashtag." Visibility="{Binding Hashtags.Count, Converter={StaticResource EmptyToVis}}" />
+                </Grid>
+              </DockPanel>
+            </ui:Card>
+
+            <ui:Card Grid.Row="1" Style="{StaticResource FillSection}" Margin="0,6,6,0">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Chủ đề viral" />
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,6"
+                           Text="Từ khoá/hashtag gặp ở ≥ 2 video viral; xếp theo số video rồi tổng lượt xem các video đó." />
+                <Grid>
+                  <DataGrid ItemsSource="{Binding Topics}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            SelectionMode="Single" HeadersVisibility="Column">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="Từ khoá / hashtag" Binding="{Binding Keyword, Mode=OneWay}" Width="2*" />
+                      <DataGridTextColumn Header="Số video" Binding="{Binding Videos, Mode=OneWay}" Width="*" />
+                      <DataGridTextColumn Header="Tổng lượt xem" Binding="{Binding Views, Mode=OneWay, StringFormat=N0}" Width="*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <c:EmptyState Icon="Search24" Text="Chưa đủ video viral để tìm chủ đề chung."
+                                Visibility="{Binding Topics.Count, Converter={StaticResource EmptyToVis}}" />
+                </Grid>
+              </DockPanel>
+            </ui:Card>
+
+            <ui:Card Grid.Row="1" Grid.Column="1" Style="{StaticResource FillSection}" Margin="6,6,6,0">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Top tìm kiếm" />
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,6" TextWrapping="Wrap" Text="{Binding SearchHint}" />
+                <Grid>
+                  <DataGrid x:Name="SearchGrid" ItemsSource="{Binding Searches}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            SelectionMode="Single" HeadersVisibility="Column">
+                    <DataGrid.InputBindings>
+                      <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding SelectedItem, ElementName=SearchGrid}" />
+                    </DataGrid.InputBindings>
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="Từ khoá tìm kiếm" Binding="{Binding Query, Mode=OneWay}" Width="2*" />
+                      <DataGridTextColumn Header="Lượng (ước lượng)" Binding="{Binding Traffic, Mode=OneWay}" Width="*" />
+                      <DataGridTextColumn Header="Bắt đầu" Binding="{Binding StartedAt.LocalDateTime, Mode=OneWay, StringFormat=dd/MM HH:mm}" Width="90" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <c:EmptyState Icon="Search24" Text="Chưa có top tìm kiếm." Visibility="{Binding Searches.Count, Converter={StaticResource EmptyToVis}}" />
+                </Grid>
+              </DockPanel>
+            </ui:Card>
+
+            <ui:Card Grid.Row="1" Grid.Column="2" Style="{StaticResource FillSection}" Margin="6,6,0,0">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Top nhạc" />
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,6" TextWrapping="Wrap" Text="{Binding MusicHint}" />
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,6" Text="{Binding MusicSource}"
+                           Visibility="{Binding MusicSource, Converter={StaticResource NotEmptyToVis}}" />
+                <Grid>
+                  <DataGrid x:Name="SongGrid" ItemsSource="{Binding Songs}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            SelectionMode="Single" HeadersVisibility="Column">
+                    <DataGrid.InputBindings>
+                      <MouseBinding Gesture="LeftDoubleClick" Command="{Binding OpenLinkCommand}" CommandParameter="{Binding SelectedItem, ElementName=SongGrid}" />
+                    </DataGrid.InputBindings>
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="Hạng" Binding="{Binding Rank, Mode=OneWay}" Width="55" />
+                      <DataGridTextColumn Header="Bài hát" Binding="{Binding Title, Mode=OneWay}" Width="2*" />
+                      <DataGridTextColumn Header="Nghệ sĩ" Binding="{Binding Artist, Mode=OneWay}" Width="*" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                  <c:EmptyState Icon="MusicNote224" Text="Chưa có bảng nhạc." Visibility="{Binding Songs.Count, Converter={StaticResource EmptyToVis}}" />
+                </Grid>
+              </DockPanel>
+            </ui:Card>
+          </Grid>
+        </DockPanel>
+      </TabItem>
+
+      <TabItem Header="Báo cáo Telegram">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+          <StackPanel>
+            <ui:Card Style="{StaticResource Section}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Kết nối Telegram" />
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <c:Field Header="Telegram Chat ID" Hint="ID kênh hoặc người nhận (vd: @kenh hoặc -100...); dùng chung với Reup tự động (S08)">
+                    <ui:TextBox Text="{Binding TelegramChatId, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ví dụ: -100123456789" />
+                  </c:Field>
+                  <c:Field Grid.Column="2" Header="Telegram Bot Token" Hint="Token bot tạo từ @BotFather; lưu ở kho bí mật, dùng chung với S08">
+                    <ui:TextBox Text="{Binding TelegramBotToken, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{Binding TokenPlaceholder}" />
+                  </c:Field>
+                </Grid>
+              </StackPanel>
+            </ui:Card>
+
+            <ui:Card Style="{StaticResource Section}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Lịch gửi báo cáo" />
+                <WrapPanel>
+                  <ui:ToggleSwitch Content="Hằng ngày (top hôm nay)" IsChecked="{Binding DailyReport}" Margin="0,0,24,8" />
+                  <ui:ToggleSwitch Content="Thứ Hai (top tuần)" IsChecked="{Binding WeeklyReport}" Margin="0,0,24,8" />
+                  <ui:ToggleSwitch Content="Ngày 1 (top tháng)" IsChecked="{Binding MonthlyReport}" Margin="0,0,24,8" />
+                </WrapPanel>
+                <WrapPanel>
+                  <c:Field Header="Giờ gửi (giờ máy)" Margin="0,0,8,0" Width="130">
+                    <ui:TextBox Text="{Binding SendTime, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="08:00" />
+                  </c:Field>
+                  <c:Field Header="Khu vực" Margin="0,0,8,0" Width="180">
+                    <ComboBox ItemsSource="{Binding Regions}" SelectedItem="{Binding ReportRegion}" DisplayMemberPath="Label" />
+                  </c:Field>
+                  <c:Field Header="Top N" Margin="0,0,8,0" Width="80">
+                    <ui:TextBox Text="{Binding ReportTop, UpdateSourceTrigger=PropertyChanged}" ToolTip="1–30 dòng mỗi mục" />
+                  </c:Field>
+                  <ui:ToggleSwitch Content="Kèm bảng nhạc" IsChecked="{Binding ReportMusic}" ToolTip="{Binding MusicHint}" VerticalAlignment="Bottom" Margin="0,0,16,6" />
+                  <ui:ToggleSwitch Content="Kèm top tìm kiếm" IsChecked="{Binding ReportSearches}" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                                   ToolTip="Google Trends tìm kiếm thịnh hành 24 giờ qua; chỉ có trong báo cáo hằng ngày (nguồn không có tuần/tháng)." />
+                </WrapPanel>
+                <TextBlock Text="Nền tảng" Margin="0,10,0,4" />
+                <ItemsControl ItemsSource="{Binding ReportPlatforms}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <WrapPanel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,20,0" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Text="Chỉ gửi khi app đang mở; mỗi kỳ gửi một lần. Mở app sau giờ hẹn mà kỳ đó chưa gửi thì gửi bù một lần (trong vòng 5 phút). Nguồn không hỗ trợ kỳ của báo cáo sẽ bị bỏ qua (vd. TikTok không có hôm nay, Douyin/Bilibili và top tìm kiếm chỉ có hôm nay); YouTube tốn ~101 đơn vị hạn mức mỗi báo cáo." />
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                  <ui:Button Appearance="Primary" Content="Lưu" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveTelegramCommand}" Margin="0,0,16,0" />
+                  <c:Field Header="Kỳ gửi thử" Margin="0,0,8,0" Width="130">
+                    <ComboBox ItemsSource="{Binding ReportPeriods}" SelectedItem="{Binding TestPeriod}" DisplayMemberPath="Label" />
+                  </c:Field>
+                  <ui:Button Content="Gửi thử ngay" Icon="{ui:SymbolIcon Send24}" Command="{Binding SendTestCommand}" VerticalAlignment="Bottom"
+                             ToolTip="Lưu cấu hình rồi lấy dữ liệu và gửi một báo cáo ngay (không tính là lượt gửi theo lịch)" />
+                  <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" Margin="12,0,0,6" VerticalAlignment="Bottom"
+                                   Visibility="{Binding IsSending, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource Hint}" Text="{Binding TelegramStatus}" Margin="0,8,0,0"
+                           Visibility="{Binding TelegramStatus, Converter={StaticResource NotEmptyToVis}}" />
+              </StackPanel>
+            </ui:Card>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</UserControl>

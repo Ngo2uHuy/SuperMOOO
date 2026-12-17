@@ -5,12 +5,18 @@ Sửa thời gian, lời gốc và bản dịch từng câu, rồi dùng lại c
 
 Các bước:
 1. Chọn hoặc kéo thả video vào màn ("Chọn video…").
-2. Bấm "Bóc phụ đề (ASR)", hoặc "Mở phụ đề đã lưu", hoặc "Nhập SRT" từ file có sẵn.
+2. Bấm "Bóc phụ đề (ASR)", hoặc "Mở phụ đề đã lưu", hoặc "Nhập SRT…" từ file có sẵn.
 3. Chọn một câu trong danh sách, sửa "Bắt đầu" / "Kết thúc" (dạng 00:00:01,000), lời gốc, bản dịch rồi bấm "Lưu câu này".
-4. Thêm hoặc xoá câu bằng "Thêm câu sau câu đang chọn" / "Xoá câu đang chọn".
-5. Mục "Dịch & nghe thử": chọn ngôn ngữ và giọng, bấm "Dịch câu này" hoặc "Dịch cả file", rồi "Nghe thử câu đang chọn".
-6. Bấm "Xuất SRT" để lưu file, hoặc "Áp dụng vào dự án lồng tiếng" để dùng ở S01.
+4. Thêm hoặc xoá câu bằng "Thêm câu sau câu đang chọn" / "Xoá các câu đang chọn" (giữ Ctrl hoặc Shift để chọn nhiều câu; xoá nhiều câu thì app hỏi xác nhận). Cạnh đó có "Gộp câu đang chọn với câu sau", "Tách câu đang chọn", "Dời thời gian" và "Tìm và thay thế".
+5. Khi đã chọn video, khung xem trước hiện bên phải: chọn câu thì video tua tới Bắt đầu của câu; phát/tạm dừng rồi bấm "Bắt đầu = vị trí phát" hoặc "Kết thúc = vị trí phát" để lấy mốc cho câu đang chọn.
+6. Mục "Dịch & nghe thử": chọn ngôn ngữ và giọng, bấm "Dịch câu này" hoặc "Dịch cả file", rồi "Nghe thử câu đang chọn".
+7. Bấm "Xuất SRT…" để lưu file, hoặc "Áp dụng vào dự án lồng tiếng" để dùng ở Lồng tiếng video.
 
 Mẹo:
-- Ở S01 bật "Dùng phụ đề đã chỉnh ở S02" để bỏ qua bước ASR.
+- Thoát app khi còn chỉnh sửa chưa "Xuất SRT…" hoặc chưa "Áp dụng vào dự án lồng tiếng" thì app hỏi xác nhận trước.
+- Ctrl+S = "Lưu câu này". Đổi sang câu khác mà ô sửa chưa lưu thì câu cũ tự được lưu. "Thêm câu" chèn ngay sau câu đang chọn (chưa chọn câu nào thì thêm ở cuối).
+- Ở Lồng tiếng video bật "Dùng phụ đề đã sửa ở Biên tập phụ đề" để bỏ qua bước ASR.
 - Nghe thử từng câu trước khi lồng tiếng để chỉnh độ dài cho khớp.
+- Tách câu: đặt con trỏ vào ô "Lời gốc" đúng chỗ cần cắt rồi bấm "Tách câu"; không có con trỏ thì tách đôi ở khoảng trắng gần giữa. Thời gian chia theo tỉ lệ số ký tự, bản dịch tách theo cùng tỉ lệ. Gộp câu nối lời gốc và bản dịch, Kết thúc lấy của câu sau.
+- Dời thời gian: nhập số giây (âm = sớm hơn), chọn dời "Các câu đã chọn" (khi đang chọn từ 2 câu) hoặc "Từ câu số" N đến hết; mốc không xuống dưới 0. Gộp, tách, lấy mốc từ video chỉ áp cho câu chọn chính (câu đầu trong vùng chọn).
+- Tìm và thay thế: nhập "Tìm", "Thay bằng", chọn áp cho "Lời gốc", "Bản dịch" hoặc "Cả hai", tick "Phân biệt hoa thường" nếu cần. Hộp báo số chỗ khớp ngay khi gõ; bấm "Thay tất cả" là thay luôn (không hoàn tác được).

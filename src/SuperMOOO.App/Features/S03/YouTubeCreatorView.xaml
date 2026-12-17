@@ -7,10 +7,14 @@
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Video YouTube &amp; Talkshow"
                     Description="Biến kịch bản thành video YouTube có giọng đọc, hoặc dựng talkshow hai giọng trên sân khấu.">
-      <ui:Button x:Name="RunButton" Appearance="Primary" Content="Dựng video YouTube" Icon="{ui:SymbolIcon Play24}" Click="OnRun" />
+      <StackPanel Orientation="Horizontal">
+        <ui:Button x:Name="BatchButton" Content="Dựng hàng loạt…" Icon="{ui:SymbolIcon DocumentMultiple24}" Visibility="Collapsed" Click="OnBatch"
+                   ToolTip="Chọn nhiều file kịch bản talkshow (.txt), mỗi file một video" />
+        <ui:Button x:Name="RunButton" Appearance="Primary" Content="Dựng video YouTube" Icon="{ui:SymbolIcon Play24}" Click="OnRun" />
+      </StackPanel>
     </c:ScreenHeader>
 
-    <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" />
+    <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" MaxHeight="170" />
     <TabControl x:Name="Tabs" SelectionChanged="OnTabChanged">
       <TabItem Header="Video YouTube">
         <c:SplitView PrimaryRatio="1.05" Margin="0,12,0,0" DataContext="{Binding YouTube}">
@@ -24,7 +28,7 @@
                       <DockPanel Margin="0,0,0,12">
                         <TextBlock Style="{StaticResource CardTitle}" Text="Kịch bản" Margin="0" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                          <ui:Button Content="Chọn thư mục" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding BrowseScriptFolderCommand}" />
+                          <ui:Button Content="Chọn thư mục…" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding BrowseScriptFolderCommand}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="Nhập một file kịch bản (.txt, .docx)" Command="{Binding AddScriptFileCommand}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowSync24}" ToolTip="Quét lại thư mục" Command="{Binding ScanScriptsCommand}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon CheckboxChecked24}" ToolTip="Chọn / bỏ chọn tất cả" Command="{Binding ToggleAllScriptsCommand}" />
@@ -59,7 +63,7 @@
                       <DockPanel Margin="0,0,0,12">
                         <TextBlock Style="{StaticResource CardTitle}" Text="Slide nền" Margin="0" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                          <ui:Button Content="Chọn thư mục" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding BrowseSlideFolderCommand}" />
+                          <ui:Button Content="Chọn thư mục…" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding BrowseSlideFolderCommand}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Add24}" ToolTip="Thêm một ảnh hoặc clip" Command="{Binding AddSlideCommand}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Xoá hết slide" Command="{Binding ClearSlidesCommand}" />
                         </StackPanel>

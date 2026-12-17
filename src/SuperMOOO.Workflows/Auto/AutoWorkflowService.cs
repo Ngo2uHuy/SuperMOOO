@@ -32,11 +32,11 @@ public static class AutoModes
     public static readonly IReadOnlyDictionary<string, string> Removed = new Dictionary<string, string>
     {
         ["ai_video"] = "Chế độ \"Mô tả → video AI\" đã bỏ vì ArtCraft đảm nhiệm việc sinh video. Xuất video từ ArtCraft rồi đưa file vào bất kỳ chế độ nào, hoặc dùng \"Kịch bản → video\" với video nền có sẵn.",
-        ["timeline"] = "Chế độ \"Dự án timeline → video\" đã bỏ khỏi Auto A→Z. Dựng và xuất dự án timeline ở màn S17 \"Dựng video / Timeline\"; Review/Tóm tắt phim tự dựng video từ nguồn."
+        ["timeline"] = "Chế độ \"Dự án timeline → video\" đã bỏ khỏi Tự động A→Z. Dựng và xuất dự án timeline ở màn S17 \"Dựng video (Timeline)\"; Review/Tóm tắt phim tự dựng video từ nguồn."
     };
 }
 
-/// <summary>Yêu cầu Auto A→Z; trường nào không thuộc mode đang chọn thì bị bỏ qua. Âm lượng là hệ số tuyến tính.</summary>
+/// <summary>Yêu cầu Tự động A→Z; trường nào không thuộc mode đang chọn thì bị bỏ qua. Âm lượng là hệ số tuyến tính.</summary>
 public sealed class AutoRequest
 {
     public string Mode { get; set; } = AutoModes.Localize;

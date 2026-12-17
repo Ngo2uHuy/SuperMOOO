@@ -125,7 +125,7 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
 
     /// <summary>Khung đầy đủ (1920x1080 hoặc 1080x1920, ảnh cảnh đặt trên nền trắng như bản dựng) để kéo thả phụ đề đúng cỡ chữ thật.</summary>
     [ObservableProperty]
-    public partial BitmapSource? PreviewImage { get; set; }
+    public partial ImageSource? PreviewImage { get; set; }
 
     public bool ShowBrandingGuides => TabIndex == 1;
 
@@ -189,20 +189,33 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
         await Destinations.LoadAsync();
     }
 
+    private bool _previewActive = true;
+    private bool _previewStale;
+
+    /// <summary>View được cache suốt đời app: khi màn ẩn, ảnh cảnh mới chỉ ghi nhớ, không giải mã; hiện lại thì dựng một lần.</summary>
+    public void SetPreviewActive(bool active)
+    {
+        _previewActive = active;
+        if (active && _previewStale) RenderPreview();
+    }
+
     private void OnSceneReady(string image, string? clip) =>
         Application.Current?.Dispatcher.BeginInvoke(() =>
         {
             _lastScene = image;
-            RenderPreview();
+            if (_previewActive) RenderPreview();
+            else _previewStale = true;
         });
 
     private void RenderPreview()
     {
+        _previewStale = false;
         var (w, h) = Aspect == "9:16" ? (1080, 1920) : (1920, 1080);
         try
         {
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
+            // DrawingImage giữ toạ độ 1920x1080 cho RegionOverlay (quy cỡ chữ theo px video) mà không phải dựng bitmap lớn trên UI thread.
+            var visual = new DrawingGroup();
+            using (var dc = visual.Open())
             {
                 dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, w, h));
                 if (_lastScene is not null)
@@ -211,7 +224,7 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
                     bitmap.BeginInit();
                     bitmap.CacheOption = BitmapCacheOption.OnLoad;
                     bitmap.UriSource = new Uri(_lastScene);
-                    bitmap.DecodePixelWidth = w;
+                    bitmap.DecodePixelWidth = w / 4;
                     bitmap.EndInit();
                     bitmap.Freeze();
                     var scale = Math.Min((double)w / bitmap.PixelWidth, (double)h / bitmap.PixelHeight);
@@ -226,8 +239,8 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
                 }
             }
 
-            var target = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
-            target.Render(visual);
+            visual.Freeze();
+            var target = new DrawingImage(visual);
             target.Freeze();
             PreviewImage = target;
         }

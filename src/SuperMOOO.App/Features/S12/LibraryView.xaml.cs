@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using SuperMOOO.App.Controls;
 using SuperMOOO.App.Shell;
+using SuperMOOO.Core.Jobs;
 
 namespace SuperMOOO.App.Features.S12;
 
@@ -11,9 +13,10 @@ public partial class LibraryView : UserControl, IAsyncScreen
     private readonly CampaignsView _campaigns;
     private Task _load = Task.CompletedTask;
 
-    public LibraryView(LibraryViewModel viewModel, CampaignsView campaigns)
+    public LibraryView(LibraryViewModel viewModel, CampaignsView campaigns, ScreenJobsViewModel jobs)
     {
         InitializeComponent();
+        ScreenJobs.Attach(jobs, JobOwner.Screen("S12"));
         DataContext = viewModel;
         _campaigns = campaigns;
         Tabs.Items.Insert(1, new TabItem { Header = "Chiến dịch", Content = campaigns });

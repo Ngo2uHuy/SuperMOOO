@@ -22,7 +22,7 @@ public sealed partial class AccountBrowser : IDisposable
     {
         lock (_windowLock)
         {
-            // Edge chuyển lệnh sang tiến trình đang giữ profile; giữ handle cũ để tránh nhầm PID tái sử dụng.
+            // Chromium chuyển lệnh sang tiến trình đang giữ profile; giữ handle cũ để tránh nhầm PID tái sử dụng.
             if (_sessions.TryGetValue(id, out var current) && current.Process is { HasExited: false })
             {
                 process.Dispose();
@@ -82,7 +82,7 @@ public sealed partial class AccountBrowser : IDisposable
             if (window == 0) return new(false, "Không tìm thấy cửa sổ của tài khoản trong phiên app này.");
             ShowWindowAsync(window, 9);
             return SetForegroundWindow(window) ? new(true, "Đã đưa cửa sổ lên trước.")
-                : new(false, "Windows chưa cho phép chuyển cửa sổ. Hãy chọn cửa sổ Edge trên thanh tác vụ.");
+                : new(false, "Windows chưa cho phép chuyển cửa sổ. Hãy chọn cửa sổ Chromium trên thanh tác vụ.");
         }
     }
 

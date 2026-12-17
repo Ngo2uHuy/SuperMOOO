@@ -17,8 +17,17 @@
           <DataGrid.Columns>
             <DataGridTextColumn Header="Nền tảng" Binding="{Binding Name, Mode=OneWay}" Width="*" />
             <DataGridTextColumn Header="Tình trạng" Binding="{Binding State, Mode=OneWay}" Width="*" />
-            <DataGridTextColumn Header="Loại" Binding="{Binding AuthType, Mode=OneWay}" Width="*" />
-            <DataGridTextColumn Header="Ghi chú" Binding="{Binding Message, Mode=OneWay}" Width="2*" />
+            <DataGridTextColumn Header="Loại" Binding="{Binding AuthType, Mode=OneWay}" Width="0.6*" />
+            <DataGridTextColumn Header="Hết hạn phiên" Binding="{Binding Expires, Mode=OneWay}" Width="*" />
+            <DataGridTextColumn Header="Cập nhật" Binding="{Binding Updated, Mode=OneWay}" Width="1.2*" />
+            <DataGridTextColumn Header="Ghi chú" Binding="{Binding Message, Mode=OneWay}" Width="3*">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock">
+                  <Setter Property="TextWrapping" Value="Wrap" />
+                  <Setter Property="ToolTip" Value="{Binding Message}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
           </DataGrid.Columns>
         </DataGrid>
       </DockPanel>
@@ -26,31 +35,33 @@
     <ui:Card Grid.Column="2" Style="{StaticResource Section}" Margin="0">
       <ScrollViewer VerticalScrollBarVisibility="Auto">
       <StackPanel>
-        <TextBlock Style="{StaticResource CardTitle}" Text="Thông tin đăng nhập" />
+        <TextBlock Style="{StaticResource CardTitle}" Text="Đăng nhập nhanh" />
+        <c:Field Header="Trình duyệt">
+          <ComboBox ItemsSource="{Binding LoginBrowserList}" SelectedItem="{Binding LoginBrowser}" DisplayMemberPath="Value" />
+        </c:Field>
+        <c:Field Header="Hồ sơ trình duyệt" Hint="Chrome/Edge: chọn hồ sơ có sẵn, app dùng lại phiên đã đăng nhập (đóng trình duyệt đó trước khi mở). Trình duyệt riêng của app: gõ tên mới để tạo hồ sơ.">
+          <ComboBox ItemsSource="{Binding LoginProfileList}" Text="{Binding LoginProfile, UpdateSourceTrigger=PropertyChanged}" IsEditable="{Binding IsAppBrowser}" />
+        </c:Field>
+        <ui:Button Appearance="Primary" Content="Mở trình duyệt đăng nhập" Icon="{ui:SymbolIcon Globe24}"
+                   Command="{Binding LoginAllCommand}" Margin="0,0,0,8" />
+        <ui:Button Content="Dừng" Command="{Binding LoginAllCancelCommand}" Visibility="{Binding IsCollectingLogin, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8" />
+        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12" Text="Mở một cửa sổ trình duyệt của app. Đăng nhập các trang bạn cần (mở thêm tab cho nền tảng khác nếu muốn) rồi bấm Đã xong — app lấy cookie mọi nền tảng cùng lúc và lưu mã hoá. Cửa sổ này nhớ đăng nhập nên lần sau lấy lại rất nhanh. Không lưu mật khẩu, không tự cấp API key/OAuth." />
+        <Separator Margin="0,0,0,12" />
+        <TextBlock Style="{StaticResource CardTitle}" Text="Nhập thủ công" />
         <c:Field Header="Nền tảng">
           <ComboBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" IsTextSearchEnabled="True" IsEditable="True" IsReadOnly="True" />
         </c:Field>
-        <c:Field Header="Email / số điện thoại / tên đăng nhập">
-          <ui:TextBox Text="{Binding LoginUsername, UpdateSourceTrigger=PropertyChanged}" />
-        </c:Field>
-        <c:Field Header="Mật khẩu" Hint="Không lưu mật khẩu. Hoàn tất CAPTCHA/2FA trong Edge.">
-          <PasswordBox x:Name="LoginPassword" />
-        </c:Field>
-        <WrapPanel>
-          <ui:Button Content="Lấy thông tin" Click="OnCollectLogin" Margin="0,0,8,8" />
-          <ui:Button Content="Dừng lấy thông tin" Command="{Binding CollectLoginCancelCommand}" Margin="0,0,0,8" />
-        </WrapPanel>
-        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12" Text="Tự lấy phiên YouTube/Facebook/TikTok. Cookie được lưu vào nền tảng đang chọn; token phiên lưu mã hoá nếu có. Không tự cấp API key hay token OAuth. Tuyến mạng quản lý qua tài khoản ‘Cài đặt nền tảng’ ở S23." />
-        <TextBlock Style="{StaticResource Hint}" Margin="0,-6,0,12"
-                   Text="Cookie / token / API key của nền tảng đang chọn; chỉ lưu mã hoá, không hiện lại." />
+        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
+                   Text="Cookie / token / API key của nền tảng đang chọn; lưu mã hoá trên máy, chọn nền tảng/loại thì hiện giá trị đang lưu để xem hoặc sửa." />
         <c:Field Header="Loại thông tin">
           <ComboBox ItemsSource="{Binding SecretNames}" SelectedItem="{Binding SelectedSecretName}" />
         </c:Field>
         <c:Field Header="Giá trị">
-          <PasswordBox x:Name="ValueBox" PasswordChanged="OnValueChanged" />
+          <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" AcceptsReturn="False"
+                   MaxHeight="160" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" />
         </c:Field>
         <WrapPanel>
-          <ui:Button Appearance="Primary" Content="Lưu" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" Margin="0,0,8,8" />
+          <ui:Button Appearance="Primary" Content="Lưu thông tin" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveCommand}" Margin="0,0,8,8" />
           <ui:Button Content="Kiểm tra" Icon="{ui:SymbolIcon PlugConnected24}" Command="{Binding CheckCommand}" Margin="0,0,8,8" />
           <ui:Button Content="Xoá" Icon="{ui:SymbolIcon Delete24}" Command="{Binding ClearCommand}" Margin="0,0,0,8" />
         </WrapPanel>

@@ -6,7 +6,7 @@
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Công cụ media"
                     Description="Chọn công cụ bên trái, điền thông số rồi bấm Chạy; file kết quả mở được ngay sau khi xong.">
-      <ui:Button x:Name="RunButton" Appearance="Primary" Content="Chạy" Icon="{ui:SymbolIcon Play24}" />
+      <ui:Button x:Name="RunButton" Appearance="Primary" Content="Chạy công cụ" Icon="{ui:SymbolIcon Play24}" />
     </c:ScreenHeader>
 
     <Grid>

@@ -27,7 +27,7 @@
     </StackPanel>
    </ui:Card>
    <TextBlock Text="RAM dự phòng giúp giảm số tiến trình chạy cùng lúc khi thiếu bộ nhớ; đây không phải giới hạn RAM cứng. Thiết lập encoder riêng của Reup vẫn được giữ. Luồng TTS local tự điều chỉnh khi bật tự động; ở chế độ thủ công, chỉnh tại TTS local." TextWrapping="Wrap" Style="{StaticResource Hint}" Margin="0,0,0,12"/>
-   <WrapPanel><ui:Button Content="Lưu cấu hình" Appearance="Primary" Command="{Binding SaveCommand}"/><ui:Button Content="Tự cấu hình lại" Command="{Binding AutoConfigureCommand}"/><ui:Button Content="Kiểm tra phần cứng" Command="{Binding RefreshCommand}"/></WrapPanel>
+   <WrapPanel><ui:Button Content="Lưu cài đặt" Appearance="Primary" Command="{Binding SaveCommand}"/><ui:Button Content="Tự cấu hình lại" Command="{Binding AutoConfigureCommand}"/><ui:Button Content="Kiểm tra phần cứng" Command="{Binding RefreshCommand}"/></WrapPanel>
    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,12,0,0"/>
   </StackPanel>
  </ScrollViewer>

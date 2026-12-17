@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using SuperMOOO.AI.Catalog;
 using SuperMOOO.AI.Llm;
+using SuperMOOO.Workflows.Prompts;
 using SuperMOOO.Workflows.Subtitles;
 
 namespace SuperMOOO.Workflows.Shorts;
@@ -10,11 +11,11 @@ public sealed record ShortClip(double Start, double End, string Title, string Ho
 public sealed record ShortsPlan(IReadOnlyList<ShortClip> Clips, string Method, string? Warning);
 
 public sealed record ShortsPlanOptions(int Count, double MinSeconds, double MaxSeconds, bool HookMode, bool UseLlm, string Language,
-    string? ProviderId = null, string? Model = null);
+    string? ProviderId = null, string? Model = null, string Niche = "");
 
 /// <summary>Chọn đoạn hay từ lời thoại: LLM trả JSON (mốc giây + tiêu đề + hook), chưa cấu hình LLM thì chọn theo mật độ lời.</summary>
 [Service]
-public sealed class ShortsPlanner(LlmProviderRegistry llm)
+public sealed class ShortsPlanner(LlmProviderRegistry llm, ScriptPrompts prompts)
 {
     public const double HookMaxSeconds = 10;
     private const double HookMinSeconds = 3;
@@ -55,17 +56,36 @@ public sealed class ShortsPlanner(LlmProviderRegistry llm)
         var task = o.HookMode
             ? $"chọn {o.Count} đoạn MỞ ĐẦU gây chú ý nhất (câu gây tò mò, gây sốc hoặc nêu kết quả/điểm nhấn), mỗi đoạn từ {min:0} đến {max:0} giây, dùng làm hook đầu video"
             : $"chọn {o.Count} đoạn hay, trọn ý, dễ viral nhất để làm video ngắn dọc, mỗi đoạn từ {min:0} đến {max:0} giây";
-        var prompt = $"Bạn là biên tập viên video ngắn (TikTok/Shorts/Reels). Từ lời thoại có mốc thời gian (giây) bên dưới, {task}. " +
-                     "Mốc bắt đầu/kết thúc phải trùng mốc của các câu thoại, các đoạn không chồng nhau, không vượt tổng thời lượng " + duration.ToString("0.#", CultureInfo.InvariantCulture) + " giây. " +
-                     $"Với mỗi đoạn viết tiêu đề ngắn (tối đa 60 ký tự) và một câu hook gây chú ý (tối đa 80 ký tự) bằng {LanguageCatalog.TextLanguage(o.Language)}. " +
-                     "Chỉ dựa vào nội dung thoại, không bịa. " +
-                     "Trả đúng một JSON object {\"clips\":[{\"start\":12.5,\"end\":45.0,\"title\":\"...\",\"hook\":\"...\"}]}, không giải thích.\n" + payload;
+        var structure = o.HookMode ? "" :
+            "Ưu tiên đoạn có đủ cấu trúc: [0-3s] HOOK là câu gây sốc buộc người xem dừng lướt (không mở đầu sáo rỗng kiểu \"Did you know\"); " +
+            "[3-40s] STORY nhịp nhanh, căng dần; [40-50s] CLIMAX là bước ngoặt; [5s cuối] LOOP HOOK là câu cuối nối liền mạch về câu đầu khi video lặp. " +
+            "Trường \"hook\" phải là câu HOOK kiểu đó. ";
+        var prompt = prompts.Render(ScriptPromptKind.Shorts, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["transcript"] = payload,
+            ["task"] = task,
+            ["niche"] = NicheStyle(o.Niche),
+            ["structure"] = structure,
+            ["count"] = o.Count.ToString(CultureInfo.InvariantCulture),
+            ["minSeconds"] = min.ToString("0", CultureInfo.InvariantCulture),
+            ["maxSeconds"] = max.ToString("0", CultureInfo.InvariantCulture),
+            ["duration"] = duration.ToString("0.#", CultureInfo.InvariantCulture),
+            ["language"] = LanguageCatalog.TextLanguage(o.Language)
+        });
         if (prompt.Length > MaxPromptChars) throw new InvalidOperationException("Lời thoại quá dài cho một lượt AI; dùng video ngắn hơn hoặc tắt \"Dùng AI chọn đoạn\".");
 
         var raw = (await (o.ProviderId is null ? llm.Selected : llm.Get(o.ProviderId)).CompleteAsync(
             new LlmRequest([new ChatMessage(ChatRole.User, prompt)], Model: o.Model, MaxTokens: 4096, Temperature: 0.5, JsonOutput: true), ct)).Text;
         return Parse(raw, entries, duration, o.Count, min, max);
     }
+
+    private static string NicheStyle(string niche) => niche switch
+    {
+        "movie" => "Phong cách: tóm tắt phim, hồi hộp, nhịp nhanh kiểu US English. ",
+        "mystery" => "Phong cách: bí ẩn và sự thật rùng rợn, giọng lạnh gáy, hook kết bằng câu hỏi bỏ lửng để kéo bình luận. ",
+        "gadget" => "Phong cách: đồ thông minh và mẹo đời sống, theo mạch Vấn đề → Giải pháp thỏa mãn → CTA nhẹ \"link in pinned comment\". ",
+        _ => ""
+    };
 
     internal static List<ShortClip> Parse(string raw, IReadOnlyList<SubtitleEntry> entries, double duration, int count, double min, double max)
     {

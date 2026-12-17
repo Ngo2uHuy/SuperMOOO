@@ -5,10 +5,22 @@ public static class ConnectionModes
     public const string OAuth = "oauth";
     public const string WebSession = "web_session";
     public const string KeyPrefix = "publishing.connection_mode:";
-    public const string WebUploadPending = "Phiên web chưa có adapter upload HTTP đã xác minh. Dùng phương án 1 để đăng, hoặc ghi nhận luồng bản nháp để hoàn thiện phương án 2.";
+    public const string WebUploadPending = "Phiên web không đăng qua API: bài đến hạn chuyển sang \"Đăng có hỗ trợ\" ở màn Đăng bài (S14), bạn tự bấm đăng trên nền tảng rồi dán link bài.";
+    /// <summary>Remote id của đích đại diện tài khoản phiên web (đồng bộ kênh cần API nên không có danh sách kênh thật).</summary>
+    public const string WebDestinationRemoteId = "web-session";
 
     public static bool SupportsWebSession(SocialPlatform platform) =>
         platform is SocialPlatform.YouTube or SocialPlatform.Facebook or SocialPlatform.TikTok;
+
+    /// <summary>Trang tải lên của nền tảng cho "Đăng có hỗ trợ": người dùng tự chọn file và bấm đăng.</summary>
+    public static string ManualUploadUrl(SocialPlatform platform) => platform switch
+    {
+        SocialPlatform.YouTube => "https://www.youtube.com/upload",
+        SocialPlatform.Facebook => "https://business.facebook.com/latest/composer",
+        SocialPlatform.Instagram => "https://www.instagram.com/",
+        SocialPlatform.TikTok => "https://www.tiktok.com/tiktokstudio/upload",
+        _ => "https://www.google.com"
+    };
 
     public static async Task<string> GetAsync(IPublishSettingsStore settings, string connectionId, CancellationToken ct) =>
         (await settings.GetAsync(KeyPrefix + connectionId, ct)) switch

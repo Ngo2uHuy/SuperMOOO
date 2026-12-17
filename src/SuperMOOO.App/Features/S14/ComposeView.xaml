@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:c="clr-namespace:SuperMOOO.App.Controls"
+             xmlns:local="clr-namespace:SuperMOOO.App.Features.S14"
              Background="#F3F4F6" Foreground="#24262B" FontFamily="Segoe UI">
   <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ui:ThemesDictionary Theme="Light" /></ResourceDictionary.MergedDictionaries>
     <Style x:Key="PostCard" TargetType="Border">
@@ -14,10 +15,10 @@
     <Style x:Key="PostHint" TargetType="TextBlock"><Setter Property="Foreground" Value="#666B76"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
   </ResourceDictionary></UserControl.Resources>
   <DockPanel Margin="20">
-    <Grid DockPanel.Dock="Top" Margin="0,0,0,18">
+    <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel>
-        <TextBlock Text="Tạo bài đăng mới" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock Text="Tạo bài đăng mới" FontSize="16" FontWeight="SemiBold"/>
         <TextBlock Style="{StaticResource PostHint}" Text="Chọn ảnh/video, soạn nội dung, chọn tài khoản và lịch đăng tự động" Margin="0,3,0,0"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" IsEnabled="{Binding CanEdit}">
@@ -44,10 +45,12 @@
               <StackPanel Visibility="{Binding ShowLibrary, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
                 <DockPanel>
                   <ui:Button DockPanel.Dock="Right" Content="Tìm" Command="{Binding SearchContentCommand}" Margin="8,0,0,6"/>
-                  <ui:TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Tìm trong kho thành phẩm…" Margin="0,0,0,6"/>
+                  <ui:TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Tìm trong kho thành phẩm…" Margin="0,0,0,6">
+                    <ui:TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding SearchContentCommand}"/></ui:TextBox.InputBindings>
+                  </ui:TextBox>
                 </DockPanel>
                 <DockPanel>
-                  <ui:Button DockPanel.Dock="Right" Content="Thêm tệp" Command="{Binding AddSelectedMediaCommand}" Margin="8,0,0,0"/>
+                  <ui:Button DockPanel.Dock="Right" Content="Thêm tệp…" Command="{Binding AddSelectedMediaCommand}" Margin="8,0,0,0"/>
                   <ComboBox IsEditable="True" IsTextSearchEnabled="True" ItemsSource="{Binding Contents}" SelectedItem="{Binding SelectedContent}" DisplayMemberPath="Title"/>
                 </DockPanel>
               </StackPanel>
@@ -58,7 +61,7 @@
                     <StackPanel Width="140" Margin="0,0,12,12">
                       <Border Background="#117B77" CornerRadius="6" Height="120">
                         <Grid>
-                          <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"/>
+                          <Image local:ThumbnailImage.Path="{Binding Thumbnail}" Stretch="UniformToFill"/>
                           <TextBlock Text="{Binding Kind}" Foreground="White" FontWeight="Bold" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                           <Border Background="#B0000000" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6" Padding="4,2" CornerRadius="3">
                             <TextBlock Text="{Binding Info}" Foreground="White" FontSize="10"/>
@@ -89,7 +92,7 @@
                 <CheckBox Content="Tự cắt theo tỉ lệ nền tảng" IsChecked="{Binding AutoCrop}" Margin="0,0,0,6"/>
               </WrapPanel>
               <DockPanel Visibility="{Binding AddWatermark, Converter={StaticResource BoolToVis}}">
-                <ui:Button DockPanel.Dock="Right" Content="Chọn logo" Command="{Binding PickLogoCommand}"/>
+                <ui:Button DockPanel.Dock="Right" Content="Chọn logo…" Command="{Binding PickLogoCommand}"/>
                 <TextBlock Text="{Binding LogoPath}" Style="{StaticResource PostHint}" VerticalAlignment="Center"/>
               </DockPanel>
             </StackPanel>
@@ -130,13 +133,80 @@
               <Expander Header="AI gợi ý nội dung" Margin="0,16,0,0">
                 <StackPanel Margin="0,8,0,0">
                   <c:LlmPicker DataContext="{Binding ScriptAi}"/>
-                  <ui:TextBox Text="{Binding AiHint, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Gợi ý thêm cho AI" Margin="0,6,0,8"/>
-                  <ui:Button Content="AI gợi ý caption" Command="{Binding SuggestCommonCommand}"/>
+                  <ui:TextBox Text="{Binding AiHint, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Gợi ý thêm cho AI" Margin="0,6,0,6"/>
+                  <ComboBox ItemsSource="{Binding AiTones}" SelectedValuePath="Value" DisplayMemberPath="Display" SelectedValue="{Binding AiTone}"
+                            ToolTip="Phong cách viết caption" Margin="0,0,0,8"/>
+                  <ui:Button Content="AI gợi ý chú thích" Command="{Binding SuggestCommonCommand}"/>
                   <CheckBox Content="Nội dung do AI tạo" IsChecked="{Binding IsAiContent}" Margin="0,8,0,0"/>
                 </StackPanel>
               </Expander>
             </StackPanel>
           </Border>
+          <Expander Header="YouTube: đa ngôn ngữ, thumbnail, phụ đề, bình luận đầu" Margin="0,0,0,16">
+            <StackPanel Margin="0,8,0,8">
+              <TextBlock Style="{StaticResource PostHint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                         Text="Áp dụng cho mọi kênh YouTube được chọn. Thumbnail, phụ đề và bình luận đầu được gửi sau khi YouTube xử lý xong video; lỗi ở bước này không làm hỏng bài đăng (xem mục cần xử lý)."/>
+              <c:Field Header="Ngôn ngữ của video (tiêu đề, mô tả, tiếng)">
+                <ComboBox ItemsSource="{Binding YouTubeLanguages}" SelectedValuePath="Value" DisplayMemberPath="Display" SelectedValue="{Binding YouTubeDefaultLanguage}"
+                          IsTextSearchEnabled="True" IsEditable="True" IsReadOnly="True" Width="320" HorizontalAlignment="Left"/>
+              </c:Field>
+              <c:Field Header="Thumbnail tuỳ chỉnh (JPG/PNG ≤ 2 MB)">
+                <DockPanel>
+                  <ui:Button DockPanel.Dock="Right" Content="Bỏ" Command="{Binding ClearThumbnailCommand}" Margin="8,0,0,0"/>
+                  <ui:Button DockPanel.Dock="Right" Content="Chọn ảnh…" Command="{Binding PickThumbnailCommand}" Margin="8,0,0,0"/>
+                  <TextBlock Text="{Binding ThumbnailPath}" Style="{StaticResource PostHint}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+              </c:Field>
+              <c:Field Header="Phụ đề theo ngôn ngữ (.srt / .vtt / .sbv)">
+                <StackPanel>
+                  <WrapPanel>
+                    <ComboBox ItemsSource="{Binding SubtitleLanguages}" SelectedValuePath="Value" DisplayMemberPath="Display" SelectedValue="{Binding SubtitleLanguage}"
+                              IsTextSearchEnabled="True" IsEditable="True" IsReadOnly="True" Width="260" Margin="0,0,8,0"/>
+                    <ui:Button Content="Thêm file phụ đề…" Command="{Binding AddSubtitleCommand}" Margin="0,0,8,0"/>
+                    <ui:Button Content="Xoá dòng chọn" Command="{Binding RemoveSubtitleCommand}"/>
+                  </WrapPanel>
+                  <ListBox ItemsSource="{Binding Subtitles}" SelectedItem="{Binding SelectedSubtitle}" MaxHeight="120" Margin="0,6,0,0">
+                    <ListBox.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                          <TextBlock Text="{Binding Language}" FontWeight="SemiBold" Width="70"/>
+                          <TextBlock Text="{Binding FileName}"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                </StackPanel>
+              </c:Field>
+              <c:Field Header="Bản dịch tiêu đề/mô tả (YouTube hiển thị theo ngôn ngữ người xem)">
+                <StackPanel>
+                  <DockPanel>
+                    <ui:Button DockPanel.Dock="Right" Content="Xoá bản dịch" Command="{Binding ClearLocalizationsCommand}" Margin="8,0,0,0"/>
+                    <ui:Button DockPanel.Dock="Right" Content="Dịch tiêu đề/mô tả" Icon="{ui:SymbolIcon Translate24}" Command="{Binding TranslateLocalizationsCommand}" Margin="8,0,0,0"/>
+                    <ui:TextBox Text="{Binding TranslateLanguages, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="Mã ngôn ngữ, vd en-US, ko, de (trống = theo hồ sơ thị trường của các tài khoản đã chọn)"/>
+                  </DockPanel>
+                  <ItemsControl ItemsSource="{Binding Localizations}" Margin="0,6,0,0">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,4,0,8">
+                          <TextBlock Text="{Binding Language}" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                          <ui:TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="100" PlaceholderText="Tiêu đề" Margin="0,0,0,4"/>
+                          <ui:TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"
+                                      VerticalContentAlignment="Top" PlaceholderText="Mô tả"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </c:Field>
+              <c:Field Header="Bình luận đầu tiên (đăng sau khi video lên; API không ghim được, vào YouTube Studio ghim tay)">
+                <ui:TextBox Text="{Binding FirstComment, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50"
+                            MaxLength="10000" VerticalContentAlignment="Top"/>
+              </c:Field>
+              <TextBlock Style="{StaticResource PostHint}" TextWrapping="Wrap"
+                         Text="Phụ đề và bình luận đầu cần quyền youtube.force-ssl: bật &quot;Xin quyền phụ đề và bình luận YouTube&quot; trong Cài đặt → Đăng bài rồi kết nối lại tài khoản."/>
+            </StackPanel>
+          </Expander>
           <Expander Header="Tuỳ chọn riêng từng kênh / quyền riêng tư" Margin="0,0,0,16">
                       <ItemsControl ItemsSource="{Binding Targets}">
                         <ItemsControl.ItemTemplate>
@@ -202,7 +272,7 @@
               <WrapPanel Margin="0,0,0,10">
                 <ui:Button Content="Chọn khả dụng" Command="{Binding SelectAvailableTargetsCommand}" Padding="8,3" Margin="0,0,8,0"/>
                 <ui:Button Content="Bỏ chọn" Command="{Binding ClearTargetsCommand}" Padding="8,3"/>
-                <ui:Button Content="Cập nhật" Command="{Binding SearchContentCommand}" Padding="8,3" Margin="8,0,0,0" ToolTip="Cập nhật kết nối và trạng thái tạm dừng tài khoản"/>
+                <ui:Button Content="Làm mới" Command="{Binding SearchContentCommand}" Padding="8,3" Margin="8,0,0,0" ToolTip="Cập nhật kết nối và trạng thái tạm dừng tài khoản"/>
               </WrapPanel>
               <ItemsControl ItemsSource="{Binding Targets}">
                 <ItemsControl.ItemTemplate>

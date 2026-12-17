@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows.Controls;
 using SuperMOOO.App.Controls;
 using SuperMOOO.App.Shell;
@@ -20,7 +20,7 @@ public partial class MediaToolsView : UserControl, IAsyncScreen
         viewModel.PropertyChanged += OnViewModelChanged;
         RunButton.Click += async (_, _) =>
         {
-            if (_form.TryGetRequest(out var request)) await ViewModel.RunAsync(request);
+            if (_form.TryGetRequests(out var requests)) await ViewModel.RunAsync(requests);
         };
         BindForm();
     }
@@ -37,6 +37,6 @@ public partial class MediaToolsView : UserControl, IAsyncScreen
 
     private void BindForm()
     {
-        if (ViewModel.Selected is { } d) _form.Bind(d.RequestType);
+        if (ViewModel.Selected is { } d) _form.Bind(d.RequestType, ViewModel.LastRequest(d));
     }
 }

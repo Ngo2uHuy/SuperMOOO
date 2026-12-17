@@ -17,7 +17,8 @@ public sealed record EncoderProfile(string Key, string Codec, IReadOnlyList<stri
 
     public static EncoderProfile For(string? key) => (key ?? "x264").Trim().ToLowerInvariant() switch
     {
-        "x264" or "libx264" or "cpu" => X264,
+        // "auto" chưa qua EncoderDetector (không dò được phần cứng) thì coi như x264.
+        "x264" or "libx264" or "cpu" or "auto" => X264,
         "nvenc" or "h264_nvenc" => Nvenc,
         "qsv" or "h264_qsv" => Qsv,
         "amf" or "h264_amf" => Amf,

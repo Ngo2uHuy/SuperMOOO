@@ -5,7 +5,16 @@
              xmlns:c="clr-namespace:SuperMOOO.App.Controls">
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Kho thành phẩm"
-                    Description="Video đã làm xong để đăng: từ pipeline của app, thư mục theo dõi hoặc file bạn thêm. Chống trùng, sửa tiêu đề/caption/nhãn và chuyển sang Soạn bài." />
+                    Description="Video đã làm xong chờ đăng: nhập từ pipeline, thư mục theo dõi hoặc CSV/Excel; tự chống trùng.">
+      <StackPanel Orientation="Horizontal">
+        <ui:ProgressRing IsIndeterminate="True" Width="20" Height="20" Margin="0,0,8,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+        <ui:Button Content="Huỷ" Command="{Binding CancelImportCommand}" Margin="0,0,8,0" Visibility="{Binding IsImporting, Converter={StaticResource BoolToVis}}" />
+        <ui:Button Content="Nhập CSV/Excel…" Icon="{ui:SymbolIcon Table24}" Command="{Binding ImportTableCommand}" Margin="0,0,8,0"
+                   ToolTip="Cột: path (bắt buộc), title, caption, tags, language, ai, reup" />
+        <ui:Button Content="Thêm thư mục…" Icon="{ui:SymbolIcon FolderAdd24}" Command="{Binding AddFolderCommand}" Margin="0,0,8,0" />
+        <ui:Button Appearance="Primary" Content="Thêm file…" Icon="{ui:SymbolIcon DocumentAdd24}" Command="{Binding AddFileCommand}" />
+      </StackPanel>
+    </c:ScreenHeader>
     <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Text="{Binding Status}" Margin="0,8,0,0"
                Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}" TextWrapping="Wrap" />
 
@@ -14,14 +23,10 @@
         <DockPanel Margin="0,12,0,0">
           <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}">
             <WrapPanel>
-              <ui:TextBox Text="{Binding Search, UpdateSourceTrigger=LostFocus}" Width="260" Margin="0,0,8,0"
+              <ui:TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=400}" Width="260" Margin="0,0,8,0"
                           PlaceholderText="Tìm theo tiêu đề, caption, nhãn" Icon="{ui:SymbolIcon Search24}" />
               <ComboBox ItemsSource="{Binding SourceOptions}" SelectedItem="{Binding SourceFilter}" DisplayMemberPath="Name" Width="180" Margin="0,0,8,0" ToolTip="Nguồn" />
               <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding StatusFilter}" DisplayMemberPath="Name" Width="140" Margin="0,0,16,0" ToolTip="Trạng thái" />
-              <ui:Button Content="Thêm file…" Icon="{ui:SymbolIcon DocumentAdd24}" Command="{Binding AddFileCommand}" Margin="0,0,8,0" />
-              <ui:Button Content="Thêm thư mục…" Icon="{ui:SymbolIcon FolderAdd24}" Command="{Binding AddFolderCommand}" Margin="0,0,8,0" />
-              <ui:Button Content="Nhập CSV/Excel…" Icon="{ui:SymbolIcon Table24}" Command="{Binding ImportTableCommand}" Margin="0,0,8,0"
-                         ToolTip="Cột: path (bắt buộc), title, caption, tags, language, ai, reup" />
               <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới" Command="{Binding RefreshCommand}" />
             </WrapPanel>
           </ui:Card>

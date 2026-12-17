@@ -49,7 +49,7 @@ public sealed class TtsStudioService(IJobQueue jobs, ProjectIndex projects, Voic
                 ["export"] = PipelineResult.Node(new ExportAudioOptions { Format = request.Format, Operation = "tts" })
             }
         };
-        return jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"Giọng đọc: {name}", PipelineResult.Pipeline("voice", input), JobLane.Media), ct);
+        return jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"Giọng đọc: {name}", PipelineResult.Pipeline("voice", input), JobLane.Media, JobPriority.Interactive), ct);
     }
 
     /// <summary>Mỗi file .txt một job (tên file = tên audio). DOCX đọc ở bước script_read của P10.</summary>
@@ -91,6 +91,6 @@ public sealed class TtsStudioService(IJobQueue jobs, ProjectIndex projects, Voic
                 ["vad"] = PipelineResult.Node(new VadOptions { Export = !request.Denoise && !request.TrimSilence })
             }
         };
-        return jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"Xử lý audio: {name}", PipelineResult.Pipeline("audio", input), JobLane.Media), ct);
+        return jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"Xử lý audio: {name}", PipelineResult.Pipeline("audio", input), JobLane.Media, JobPriority.Interactive), ct);
     }
 }

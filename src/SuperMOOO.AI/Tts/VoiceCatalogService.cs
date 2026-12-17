@@ -11,8 +11,9 @@ public sealed class VoiceCatalogService(IEnumerable<ITtsProvider> providers, Api
         var result = new List<VoiceInfo>();
         foreach (var provider in providers.Where(p => providerId is null || p.Id == providerId))
         {
-            if (!await IsAvailableAsync(provider, ct)) continue;
-            try { result.AddRange(await provider.ListVoicesAsync(language, ct)); }
+            if (!await IsAvailableAsync(provider, ct).ConfigureAwait(false)) continue;
+            // Task.Run: native đọc manifest/GGUF đồng bộ, không để chạy trên UI thread của caller.
+            try { result.AddRange(await Task.Run(() => provider.ListVoicesAsync(language, ct), ct).ConfigureAwait(false)); }
             catch (ProviderException) when (providerId is null) { /* một provider lỗi không làm mất danh sách của provider khác */ }
         }
 

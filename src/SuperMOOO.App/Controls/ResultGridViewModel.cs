@@ -27,13 +27,42 @@ public sealed partial class ResultGridViewModel(IJobQueue jobs, IDialogService d
     private TableData _table = TableData.Empty;
 
     /// <summary>"Dùng dòng đã chọn": màn chứa lưới đăng ký để nạp các dòng vào form của mình.</summary>
-    public event EventHandler<IReadOnlyList<JsonObject>>? RowsUsed;
+    public event EventHandler<IReadOnlyList<JsonObject>>? RowsUsed
+    {
+        add
+        {
+            _rowsUsed += value;
+            OnPropertyChanged(nameof(CanUseRows));
+        }
+        remove
+        {
+            _rowsUsed -= value;
+            OnPropertyChanged(nameof(CanUseRows));
+        }
+    }
+
+    private EventHandler<IReadOnlyList<JsonObject>>? _rowsUsed;
+    private IReadOnlyList<ResultRow> _selected = [];
+    private bool _loading;
+
+    /// <summary>Màn chưa đăng ký RowsUsed thì ẩn nút "Dùng dòng đã chọn" (bấm không làm gì).</summary>
+    public bool CanUseRows => _rowsUsed is not null;
 
     public IReadOnlyList<string> Columns => _table.Columns;
-    public ObservableCollection<ResultRow> Visible { get; } = [];
-    public IReadOnlyList<ResultRow> Selected { get; set; } = [];
+    public ObservableCollection<ResultRow> Visible { get; private set; } = [];
 
-    /// <summary>Owner gắn cho job tải xếp từ lưới (vd. <c>JobOwner.Screen("S10")</c>) để hiện ở khung tác vụ của màn chứa lưới.</summary>
+    public IReadOnlyList<ResultRow> Selected
+    {
+        get => _selected;
+        set
+        {
+            _selected = value;
+            UseSelectedCommand.NotifyCanExecuteChanged();
+            SendToDownloadCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    /// <summary>Owner gắn cho job tải xếp từ lưới (vd. <c>JobOwner.Screen("S09")</c>) để hiện ở khung tác vụ của màn chứa lưới.</summary>
     public string? JobsOwner { get; set; }
 
     [ObservableProperty]
@@ -47,7 +76,9 @@ public sealed partial class ResultGridViewModel(IJobQueue jobs, IDialogService d
     public void Load(TableData table)
     {
         _table = table;
+        _loading = true;
         FilterText = "";
+        _loading = false;
         ApplyFilter();
         OnPropertyChanged(nameof(Columns));
         TableChanged?.Invoke(this, EventArgs.Empty);
@@ -55,17 +86,20 @@ public sealed partial class ResultGridViewModel(IJobQueue jobs, IDialogService d
 
     public void LoadJson(JsonNode? node) => Load(TableData.FromJson(node));
 
-    partial void OnFilterTextChanged(string value) => ApplyFilter();
+    partial void OnFilterTextChanged(string value)
+    {
+        if (!_loading) ApplyFilter();
+    }
 
     public Task ExportAsync(string path, CancellationToken ct = default)
     {
         var table = new TableData(_table.Columns, Visible.Select(r => r.Cells).ToList());
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-        {
-            using var stream = File.Create(path);
-            XlsxLite.Write(stream, table);
-            return Task.CompletedTask;
-        }
+            return Task.Run(() =>
+            {
+                using var stream = File.Create(path);
+                XlsxLite.Write(stream, table);
+            }, ct);
 
         return File.WriteAllTextAsync(path, CsvCodec.Write(table), new UTF8Encoding(true), ct);   // BOM để Excel nhận UTF-8
     }
@@ -115,7 +149,7 @@ public sealed partial class ResultGridViewModel(IJobQueue jobs, IDialogService d
         return count;
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasRows))]
     private async Task ExportTableAsync()
     {
         var path = dialogs.SaveFile("Xuất bảng", "Excel (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv", "ket-qua.xlsx");
@@ -131,10 +165,14 @@ public sealed partial class ResultGridViewModel(IJobQueue jobs, IDialogService d
         await RunAsync(() => SaveJsonAsync(path), "Đã lưu kết quả.");
     }
 
-    [RelayCommand]
-    private void UseSelected() => RowsUsed?.Invoke(this, SelectedAsObjects());
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void UseSelected() => _rowsUsed?.Invoke(this, SelectedAsObjects());
 
-    [RelayCommand]
+    private bool HasRows() => Visible.Count > 0;
+
+    private bool HasSelection() => Selected.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
     private async Task SendToDownloadAsync() => await EnqueueWithStatusAsync(Selected);
 
     private async Task<bool> EnqueueWithStatusAsync(IEnumerable<ResultRow> rows)
@@ -168,10 +206,12 @@ public sealed partial class ResultGridViewModel(IJobQueue jobs, IDialogService d
     private void ApplyFilter()
     {
         var text = FilterText.Trim();
-        Visible.Clear();
-        foreach (var cells in _table.Rows)
-            if (text.Length == 0 || cells.Any(c => c.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
-                Visible.Add(new ResultRow(cells));
+        // Dựng cả danh sách rồi thay một lượt: Clear + Add từng dòng làm lưới cập nhật theo từng phím gõ.
+        Visible = new ObservableCollection<ResultRow>(_table.Rows
+            .Where(cells => text.Length == 0 || cells.Any(c => c.Contains(text, StringComparison.CurrentCultureIgnoreCase)))
+            .Select(cells => new ResultRow(cells)));
+        OnPropertyChanged(nameof(Visible));
+        ExportTableCommand.NotifyCanExecuteChanged();
     }
 
     private List<JsonObject> AsObjects(IEnumerable<ResultRow> rows) => rows

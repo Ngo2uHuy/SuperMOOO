@@ -72,7 +72,16 @@ public sealed partial class PublishingSettingsViewModel(OAuthConnectService oaut
     public partial bool YouTubeAnalytics { get; set; }
 
     [ObservableProperty]
+    public partial bool YouTubeForceSsl { get; set; }
+
+    [ObservableProperty]
+    public partial bool YouTubeMonetary { get; set; }
+
+    [ObservableProperty]
     public partial bool MetaInsights { get; set; }
+
+    [ObservableProperty]
+    public partial bool MetaPageInfo { get; set; }
 
     [ObservableProperty]
     public partial string MetaLoginFlow { get; set; } = OAuthFlows.Loopback;
@@ -135,6 +144,7 @@ public sealed partial class PublishingSettingsViewModel(OAuthConnectService oaut
             (TikTokAudited, TikTokPublishScope, TikTokStatsScopes, YouTubeAnalytics, MetaInsights, MetaLoginFlow, MetaLoopbackHost) =
                 (p.TikTokDirectPostAudited, p.TikTokRequestPublishScope, p.TikTokRequestStatsScopes, p.YouTubeAnalyticsEnabled, p.MetaRequestInsightsScopes,
                 p.MetaLoginFlow, p.MetaLoopbackHost);
+            (YouTubeForceSsl, YouTubeMonetary, MetaPageInfo) = (p.YouTubeForceSslEnabled, p.YouTubeMonetaryEnabled, p.MetaRequestPageInfoScope);
             var host = await platform.GetMediaHostAsync(default);
             (Endpoint, Region, Bucket, PathStyle, KeyPrefix, UrlHours) = (host.Endpoint, host.Region, host.Bucket, host.PathStyle, host.KeyPrefix, host.UrlLifetimeHours);
             MediaHostStatus = host.Configured ? $"Đã cấu hình (access key {host.AccessKeyHint}). Để trống ô khoá để giữ khoá cũ." : "Chưa cấu hình (chỉ cần cho Instagram).";
@@ -236,7 +246,7 @@ public sealed partial class PublishingSettingsViewModel(OAuthConnectService oaut
         try
         {
             await platform.SetAsync(new PlatformSettingsDto(TikTokAudited, TikTokPublishScope, MetaLoginFlow, MetaLoopbackHost, YouTubeAnalytics, TikTokStatsScopes,
-                MetaInsights), default);
+                MetaInsights, YouTubeForceSsl, YouTubeMonetary, MetaPageInfo), default);
             await settings.SetAsync(SettingKeys.YouTubeDailyQuota, Math.Max(1, YouTubeDailyQuota).ToString(), default);
             await settings.SetAsync(SettingKeys.YouTubeInsertCost, Math.Max(1, YouTubeInsertCost).ToString(), default);
             await settings.SetAsync(SettingKeys.PublishMaxPerDay, Math.Max(0, MaxPerDay).ToString(), default);

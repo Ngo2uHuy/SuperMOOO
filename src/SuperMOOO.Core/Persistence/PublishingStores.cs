@@ -128,7 +128,7 @@ public interface IDestinationRepository
 
 public sealed record PublicationQuery(
     PublicationStatus? Status, string? DestinationId, DateTimeOffset? FromUtc, DateTimeOffset? ToUtc, int Page, int PageSize,
-    string? CampaignId = null);
+    string? CampaignId = null, IReadOnlyCollection<PublicationStatus>? Statuses = null);
 
 public sealed record PublicationRow(
     Publication Publication, string ContentTitle, string DestinationTitle, string ConnectionId, string ConnectionName,
@@ -197,6 +197,8 @@ public interface IPublicationRepository
     Task<bool> AttachRemoteAsync(string id, RemotePost post, CancellationToken ct);
     /// <param name="remoteUrl">URL thật của bài khi nền tảng trả về lúc xác nhận (IG permalink, TikTok post id); null = giữ URL cũ.</param>
     Task<bool> MarkPublishedAsync(string id, DateTimeOffset at, string? remoteStatus, string? remoteUrl, CancellationToken ct);
+    /// <summary>Người dùng tự đăng (phiên web) và dán link: AwaitingUser chưa có remote id → Published, ghi remote_posts (nếu có id) trong 1 transaction.</summary>
+    Task<bool> CompleteManualAsync(string id, DateTimeOffset at, string remoteUrl, RemotePost? post, CancellationToken ct);
     /// <summary>Đổi lựa chọn riêng của nền tảng khi bài còn ở một trong <paramref name="from"/> (chưa upload).</summary>
     Task<bool> SetPlatformSettingsAsync(string id, string? platformSettingsJson, IReadOnlyCollection<PublicationStatus> from, CancellationToken ct);
     Task SetProcessingPollsAsync(string id, int polls, CancellationToken ct);
@@ -211,6 +213,7 @@ public interface IPublicationRepository
     Task<string> StartAttemptAsync(string publicationId, string? jobId, DateTimeOffset at, CancellationToken ct);
     Task FinishAttemptAsync(string attemptId, string outcome, string? error, DateTimeOffset at, CancellationToken ct);
     Task<IReadOnlyList<PublishAttempt>> ListAttemptsAsync(string publicationId, CancellationToken ct);
+    Task<IReadOnlyList<PublishAttempt>> ListAttemptsAsync(IReadOnlyCollection<string> publicationIds, CancellationToken ct);
     /// <summary>Các lần thử đăng đã ghi tuyến của một tài khoản, mới nhất trước.</summary>
     Task<IReadOnlyList<PublishAttempt>> ListConnectionAttemptsAsync(string connectionId, int limit, CancellationToken ct);
     /// <summary>Lần thử đăng thành công gần nhất của tài khoản có ghi IP ra ngoài (null = chưa có).</summary>

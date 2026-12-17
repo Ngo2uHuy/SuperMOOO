@@ -23,7 +23,7 @@ public sealed class PlatformSessionRepository(IDbConnectionFactory factory)
         long? expiresAt = null, CancellationToken ct = default)
     {
         var now = DapperSetup.NowMs;
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO platform_session(platform, auth_type, status, message, checked_at, expires_at, updated_at)
             VALUES (@platform, @authType, @status, @message, @now, @expiresAt, @now)
@@ -39,7 +39,7 @@ public sealed class PlatformSessionRepository(IDbConnectionFactory factory)
 
     public async Task<IReadOnlyList<PlatformSessionRecord>> ListAsync(CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<PlatformSessionRecord>(new CommandDefinition(
             $"SELECT {Columns} FROM platform_session ORDER BY platform", cancellationToken: ct))).ToList();
     }

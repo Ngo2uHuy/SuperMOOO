@@ -68,18 +68,22 @@ public sealed partial class MonitorViewModel(WatchlistService watchlist, MetricS
     [ObservableProperty]
     public partial string? Status { get; set; }
 
+    private int _chartVersion;
+
+    partial void OnSelectedEntityChanged(MetricEntity? value) => _ = LoadChartAsync();
+
+    partial void OnSelectedMetricChanged(string value) => _ = LoadChartAsync();
+
     public async Task LoadAsync()
     {
-        await RefreshWatchAsync();
-        await RefreshEntitiesAsync();
-        await RefreshInfoAsync();
+        await Task.WhenAll(RefreshWatchAsync(), RefreshEntitiesAsync(), RefreshInfoAsync());
     }
 
     [RelayCommand]
     public async Task RefreshWatchAsync()
     {
-        Watch.Clear();
-        foreach (var target in await watchlist.ListAsync()) Watch.Add(new WatchRow(target));
+        var rows = (await watchlist.ListAsync()).Select(t => new WatchRow(t)).ToList();
+        Watch.Sync(rows, r => r.Id.ToString(), r => (r.Name, r.Platform, r.Type, r.Url, r.Frequency, r.LastChecked));
     }
 
     [RelayCommand]
@@ -108,16 +112,16 @@ public sealed partial class MonitorViewModel(WatchlistService watchlist, MetricS
     private async Task CheckNowAsync()
     {
         if (SelectedWatch is not { } row) return;
-        if (await Guard(async () => Status = $"Đã xếp job kiểm tra \"{row.Name}\" (theo dõi ở khung Tác vụ của màn này): {await watchlist.CheckNowAsync(row.Id)}"))
+        if (await Guard(async () => Status = $"Đã xếp tác vụ kiểm tra \"{row.Name}\" (theo dõi ở khung Tác vụ của màn này): {await watchlist.CheckNowAsync(row.Id)}"))
             await RefreshEntitiesAsync();
     }
 
     [RelayCommand]
     public async Task RefreshEntitiesAsync()
     {
-        Entities.Clear();
-        foreach (var e in await metrics.ListEntitiesAsync()) Entities.Add(e);
-        SelectedEntity ??= Entities.FirstOrDefault();
+        var selectedKey = SelectedEntity?.EntityKey;
+        Entities.Sync([.. await metrics.ListEntitiesAsync()], e => e.EntityKey, e => e);
+        SelectedEntity = Entities.FirstOrDefault(e => e.EntityKey == selectedKey) ?? Entities.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -129,7 +133,10 @@ public sealed partial class MonitorViewModel(WatchlistService watchlist, MetricS
             return;
         }
 
-        ChartSamples = await metrics.GetHistoryAsync(entity.EntityKey, SelectedMetric, 200);
+        var version = ++_chartVersion;
+        var samples = await metrics.GetHistoryAsync(entity.EntityKey, SelectedMetric, 200);
+        if (version != _chartVersion) return;
+        ChartSamples = samples;
         ChartChanged?.Invoke(this, EventArgs.Empty);
         Status = ChartSamples.Count == 0 ? "Chưa có dữ liệu cho chỉ số này." : $"{ChartSamples.Count} điểm.";
     }
@@ -137,8 +144,8 @@ public sealed partial class MonitorViewModel(WatchlistService watchlist, MetricS
     [RelayCommand]
     public async Task RefreshInfoAsync()
     {
-        Audit.Clear();
-        foreach (var e in await audit.QueryAsync(100)) Audit.Add(new AuditRow(e));
+        var rows = (await audit.QueryAsync(100)).Select(e => new AuditRow(e)).ToList();
+        Audit.Sync(rows, r => r.Entry.Id.ToString(), r => r.Entry);
     }
 
     private async Task<bool> Guard(Func<Task> action)

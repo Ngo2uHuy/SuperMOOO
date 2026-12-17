@@ -10,6 +10,7 @@ using SuperMOOO.App.Features.S01;
 using SuperMOOO.Infrastructure.Shell;
 using SuperMOOO.Media.Ffmpeg;
 using SuperMOOO.Workflows;
+using SuperMOOO.Workflows.Auto;
 using SuperMOOO.Workflows.Review;
 using SuperMOOO.Workflows.Subtitles;
 using SuperMOOO.Core.Jobs;
@@ -55,6 +56,38 @@ public sealed partial class SceneRow(string time, string narration, string dialo
 
 public sealed record ReviewModeChoice(string Value, string Name);
 
+/// <summary>Lựa chọn lần chạy trước của S04 (khoá "ui.s04"); Saved=false là chưa lưu lần nào nên giữ mặc định.</summary>
+public sealed class MovieReviewUiSettings
+{
+    public bool Saved { get; set; }
+    public string Language { get; set; } = "";
+    public string Style { get; set; } = "";
+    public int NumScenes { get; set; }
+    public int ScenePace { get; set; }
+    public string NarratorVoiceId { get; set; } = "";
+    public string DialogVoiceId { get; set; } = "";
+    public double Speed { get; set; }
+    public string CaptionColor { get; set; } = "";
+    public bool CardCaptions { get; set; }
+    public bool GenerateThumbnail { get; set; }
+    public bool Captions { get; set; }
+    public double Fade { get; set; }
+    public string Aspect { get; set; } = "";
+    public int Height { get; set; }
+    public double Volume { get; set; }
+    public string MusicPath { get; set; } = "";
+    public double MusicVolume { get; set; }
+    public bool EachSceneOwnFile { get; set; }
+    public string OutputFolder { get; set; } = "";
+    public string AutoMode { get; set; } = "";
+    public int TargetSeconds { get; set; }
+    public bool UseAi { get; set; }
+    public bool Narrate { get; set; }
+    public bool Translate { get; set; }
+    public bool SplitEvenly { get; set; }
+    public int SegmentSeconds { get; set; }
+}
+
 /// <summary>S04: chọn phim, AI viết lời bình theo phong cách, sửa từng cảnh rồi xuất; hoặc chạy tự động toàn dự án / cả thư mục phim.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class MovieReviewViewModel(MovieReviewService review, VoiceCatalogService voices, IMediaProbe probe, IAudioPlayer player,
@@ -78,11 +111,13 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
     public IReadOnlyList<ScriptStyle> Styles => review.Styles;
     public ObservableCollection<string> KnownMovies { get; } = [];
     public ObservableCollection<SceneRow> Scenes { get; } = [];
+    public ObservableCollection<string> BatchSources { get; } = [];
     public ObservableCollection<VoiceInfo> Voices { get; } = [];
 
     // --- Phim & kịch bản ---
     [ObservableProperty] public partial string MoviePath { get; set; } = "";
     [ObservableProperty] public partial string MovieInfo { get; set; } = "";
+    [ObservableProperty] public partial string LinksText { get; set; } = "";
     [ObservableProperty] public partial string SrtPath { get; set; } = "";
     [ObservableProperty] public partial ScriptStyle? SelectedStyle { get; set; }
     [ObservableProperty] public partial int NumScenes { get; set; } = 4;
@@ -96,6 +131,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
     [ObservableProperty] public partial double Speed { get; set; } = 1.0;
     [ObservableProperty] public partial string CaptionColor { get; set; } = "#FFCC00";
     [ObservableProperty] public partial bool CardCaptions { get; set; } = true;
+    [ObservableProperty] public partial bool GenerateThumbnail { get; set; }
     [ObservableProperty] public partial bool Captions { get; set; } = true;
     [ObservableProperty] public partial double Fade { get; set; } = 0.25;
     [ObservableProperty] public partial string Aspect { get; set; } = "Original";
@@ -142,19 +178,67 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
             "Đã chuyển cảnh nguồn và phụ đề. Lời bình được giữ ở ghi chú clip; thêm file voiceover để phát lời bình.");
     });
 
+    // Đang nạp cấu hình: đổi Language lúc này không được nạp giọng thêm lần nữa.
+    private bool _loading;
+
     public async Task LoadAsync()
     {
-        SelectedStyle ??= Styles.FirstOrDefault();
-        Language ??= Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
-        await GuardAsync(async () =>
-        {
-            foreach (var p in await review.ScanProjectsAsync())
-                if (Workflows.Projects.ProjectIndex.SourceOf(p) is { } source && File.Exists(source)) KnownMovies.Add(source);
-            foreach (var v in await voices.ListAsync(Language.Code)) Voices.Add(v);
-            NarratorVoice ??= Voices.FirstOrDefault(v => v.Gender == "female") ?? Voices.FirstOrDefault();
-            DialogVoice ??= Voices.FirstOrDefault(v => v.Gender == "male") ?? NarratorVoice;
-        });
+        var ui = settings.Get<MovieReviewUiSettings>("ui.s04");
+        _loading = true;
+        SelectedStyle ??= Styles.FirstOrDefault(s => s.Id == ui.Style) ?? Styles.FirstOrDefault();
+        Language ??= Languages.FirstOrDefault(l => l.Code == ui.Language) ?? Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
+        if (ui.Saved) ApplyUi(ui);
+        _loading = false;
+        await Task.WhenAll(LoadVoicesAsync(ui.Saved ? (ui.NarratorVoiceId, ui.DialogVoiceId) : null), LoadKnownMoviesAsync());
     }
+
+    private Task LoadKnownMoviesAsync() => GuardAsync(async () =>
+    {
+        var projects = await review.ScanProjectsAsync();
+        var found = await Task.Run(() => projects.Select(Workflows.Projects.ProjectIndex.SourceOf).OfType<string>().Where(File.Exists).ToList());
+        KnownMovies.Sync(found, s => s, s => s);
+    });
+
+    partial void OnLanguageChanged(LanguageChoice? value)
+    {
+        if (!_loading) _ = LoadVoicesAsync(null);
+    }
+
+    /// <summary>Nạp giọng theo ngôn ngữ; giữ giọng đang chọn (hoặc giọng đã lưu lần trước) nếu còn, không thì lấy mặc định theo giới tính.</summary>
+    private Task LoadVoicesAsync((string Narrator, string Dialog)? saved) => GuardAsync(async () =>
+    {
+        var narrator = NarratorVoice?.Id ?? saved?.Narrator;
+        var dialog = DialogVoice?.Id ?? saved?.Dialog;
+        var list = await voices.ListAsync(Language?.Code ?? "vi");
+        Voices.Sync(list, v => v.Id, v => v);
+        NarratorVoice = Voices.FirstOrDefault(v => v.Id == narrator) ?? Voices.FirstOrDefault(v => v.Gender == "female") ?? Voices.FirstOrDefault();
+        DialogVoice = Voices.FirstOrDefault(v => v.Id == dialog) ?? Voices.FirstOrDefault(v => v.Gender == "male") ?? NarratorVoice;
+    });
+
+    private void ApplyUi(MovieReviewUiSettings ui)
+    {
+        NumScenes = ui.NumScenes; ScenePace = ui.ScenePace; Speed = ui.Speed;
+        CaptionColor = Hex.IsMatch(ui.CaptionColor) ? ui.CaptionColor : "#FFCC00";
+        CardCaptions = ui.CardCaptions; GenerateThumbnail = ui.GenerateThumbnail; Captions = ui.Captions; Fade = ui.Fade;
+        Aspect = Aspects.Contains(ui.Aspect) ? ui.Aspect : "Original";
+        Height = Heights.Contains(ui.Height) ? ui.Height : 720;
+        Volume = ui.Volume; MusicVolume = ui.MusicVolume; EachSceneOwnFile = ui.EachSceneOwnFile;
+        // Tệp/thư mục đã bị xoá thì bỏ, tránh job fail vì đường dẫn cũ.
+        MusicPath = File.Exists(ui.MusicPath) ? ui.MusicPath : "";
+        OutputFolder = Directory.Exists(ui.OutputFolder) ? ui.OutputFolder : "";
+        AutoMode = Modes.FirstOrDefault(m => m.Value == ui.AutoMode) ?? Modes[0];
+        TargetSeconds = ui.TargetSeconds; UseAi = ui.UseAi; Narrate = ui.Narrate; Translate = ui.Translate; SplitEvenly = ui.SplitEvenly; SegmentSeconds = ui.SegmentSeconds;
+    }
+
+    private void SaveUi() => _ = settings.SetAsync("ui.s04", new MovieReviewUiSettings
+    {
+        Saved = true, Language = Language?.Code ?? "", Style = SelectedStyle?.Id ?? "", NumScenes = NumScenes, ScenePace = ScenePace,
+        NarratorVoiceId = NarratorVoice?.Id ?? "", DialogVoiceId = DialogVoice?.Id ?? "", Speed = Speed, CaptionColor = CaptionColor,
+        CardCaptions = CardCaptions, GenerateThumbnail = GenerateThumbnail, Captions = Captions, Fade = Fade, Aspect = Aspect, Height = Height,
+        Volume = Volume, MusicPath = MusicPath, MusicVolume = MusicVolume, EachSceneOwnFile = EachSceneOwnFile, OutputFolder = OutputFolder,
+        AutoMode = AutoMode.Value, TargetSeconds = TargetSeconds, UseAi = UseAi, Narrate = Narrate, Translate = Translate,
+        SplitEvenly = SplitEvenly, SegmentSeconds = SegmentSeconds
+    });
 
     partial void OnMoviePathChanged(string value)
     {
@@ -171,7 +255,11 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
 
     public void AddMovies(IEnumerable<string> paths)
     {
-        if (paths.FirstOrDefault() is { } first) MoviePath = first;
+        var files = paths.ToList();
+        if (files.Count == 0) return;
+        MoviePath = files[0];
+        // Thả nhiều phim: phim đầu để làm việc ngay, phần còn lại vào danh sách chạy hàng loạt.
+        AddBatchSources(files.Skip(1));
     }
 
     [RelayCommand]
@@ -223,7 +311,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
 
             Status = "AI đang viết lời bình…";
             var info = await probe.ProbeAsync(movie, ct);
-            var scenes = await review.GenerateScriptAsync(Path.GetFileNameWithoutExtension(movie), _transcript, SelectedStyle.Label, NumScenes, ScenePace,
+            var scenes = await review.GenerateScriptAsync(Path.GetFileNameWithoutExtension(movie), _transcript, SelectedStyle.PromptText, NumScenes, ScenePace,
                 Language?.Code ?? "vi", info.Duration.TotalSeconds, ct, ScriptAi.ProviderId, ScriptAi.Model);
             Scenes.Clear();
             foreach (var s in scenes) Scenes.Add(SceneRow.From(s));
@@ -265,6 +353,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
         var movie = RequireMovie();
         if (movie is null || !TryOptions(out var options)) return;
         if (!TryScenes(out var scenes)) return;
+        SaveUi();
         var request = new ReviewExportRequest(movie, Path.GetFileNameWithoutExtension(movie), scenes, options);
 
         var job = await RunJobAsync(ct => review.ExportAsync(request, ct), "Đang xuất video review…");
@@ -279,6 +368,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
     {
         var movie = RequireMovie();
         if (movie is null || !TryOptions(out var options)) return;
+        SaveUi();
         var job = await RunJobAsync(ct => review.StartAsync(movie, options, ct), "Đang chạy tự động…");
         if (job is null) return;
         OutputVideo = PipelineResult.Value(job.Result, "video");
@@ -286,11 +376,40 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
     }
 
     [RelayCommand]
-    private Task RunFolderAsync() => GuardAsync(async () =>
+    private void AddMovieFiles() => AddBatchSources(Dialogs.OpenFiles("Chọn nhiều video phim", MovieFilter));
+
+    [RelayCommand]
+    private void AddLinks()
     {
-        if (!TryOptions(out var options) || Dialogs.PickFolder("Chọn thư mục chứa các phim") is not { } folder) return;
-        var movies = Workflows.Localize.LocalizeService.ScanSources(folder, recursive: false).Where(f => !f.EndsWith(".mp3") && !f.EndsWith(".wav")).ToList();
-        if (movies.Count == 0) throw new InvalidOperationException("Thư mục không có video nào.");
+        var links = LinksText.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Where(SourceKinds.IsUrl).ToList();
+        if (links.Count == 0) { Dialogs.Info("Dán link", "Dán link http(s), mỗi dòng một link."); return; }
+        AddBatchSources(links);
+        LinksText = "";
+    }
+
+    [RelayCommand]
+    private void ClearBatchSources() => BatchSources.Clear();
+
+    private void AddBatchSources(IEnumerable<string> items)
+    {
+        foreach (var item in items)
+            if (!BatchSources.Contains(item)) BatchSources.Add(item);
+    }
+
+    /// <summary>Chạy tự động cả danh sách đã thêm (file lẻ, link); danh sách trống thì hỏi thư mục như trước.</summary>
+    [RelayCommand]
+    private Task RunBatchAsync() => GuardAsync(async () =>
+    {
+        if (!TryOptions(out var options)) return;
+        SaveUi();
+        List<string> movies;
+        if (BatchSources.Count > 0) movies = [.. BatchSources];
+        else
+        {
+            if (Dialogs.PickFolder("Chọn thư mục chứa các phim") is not { } folder) return;
+            movies = Workflows.Localize.LocalizeService.ScanSources(folder, recursive: false).Where(f => !f.EndsWith(".mp3") && !f.EndsWith(".wav")).ToList();
+            if (movies.Count == 0) throw new InvalidOperationException("Thư mục không có video nào.");
+        }
         if (!await Dialogs.ConfirmAsync("Chạy hàng loạt", $"Chạy tự động {movies.Count} phim với cùng thiết lập?")) return;
         options.OutputFolder = null;
         using var owner = OwnJobs();
@@ -341,12 +460,12 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
         if (Narrate && NarratorVoice is null) { Dialogs.Error("Chưa chọn giọng dẫn chuyện."); return false; }
         options = new ReviewOptions
         {
-            Mode = AutoMode.Value, TargetSeconds = TargetSeconds, Ai = UseAi, Style = SelectedStyle?.Label ?? "Kịch tính", Language = Language?.Code ?? "vi",
+            Mode = AutoMode.Value, TargetSeconds = TargetSeconds, Ai = UseAi, Style = SelectedStyle?.PromptText ?? "Kịch tính", Language = Language?.Code ?? "vi",
             ProviderId = ScriptAi.ProviderId, Model = ScriptAi.Model,
             Translate = Translate, Narration = Narrate, VoiceId = NarratorVoice?.Id ?? "", DialogVoiceId = DialogVoice?.Id, Speed = Speed, Aspect = Aspect,
             Height = Height, Fade = Fade, Captions = Captions, CaptionColor = CaptionColor, CardCaptions = CardCaptions, Volume = Volume,
             MusicPath = MusicPath.Length > 0 ? MusicPath : null, MusicVolume = MusicVolume,
-            ExportMode = EachSceneOwnFile ? ExportMode.Individual : ExportMode.Montage, SegmentSeconds = SplitEvenly ? SegmentSeconds : 0,
+            ExportMode = EachSceneOwnFile ? ExportMode.Individual : ExportMode.Montage, Thumbnail = GenerateThumbnail, SegmentSeconds = SplitEvenly ? SegmentSeconds : 0,
             SrtPath = SrtPath.Length > 0 ? SrtPath : null, OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null
         };
         return true;

@@ -59,7 +59,7 @@ public sealed partial class InstagramConnector(InstagramConnectorOptions options
             new(Capability.ReadPublishStatus, read),
             new(Capability.ScheduleNative, CapabilityStatus.NotSupported, "API không hẹn giờ; app tạo container sát giờ đăng (hết hạn 24h)."),
             new(Capability.ReconcilePost, read, "Liệt kê media gần đây (khớp caption + thời gian)."),
-            new(Capability.UpdateChannelInfo, CapabilityStatus.NotSupported, "Chưa triển khai."),
+            new(Capability.UpdateChannelInfo, CapabilityStatus.NotSupported, "API Instagram không cho sửa hồ sơ (tiểu sử, tên): sửa trong ứng dụng Instagram."),
             new(Capability.CreateChannel, CapabilityStatus.NotSupported, "Tạo tài khoản Instagram business/creator và liên kết với Page."),
             new(Capability.ReadAnalytics, scopes.Contains(MetaOAuthProvider.InstagramManageInsights) && read == CapabilityStatus.Supported
                     ? CapabilityStatus.Supported : CapabilityStatus.MissingPermission,

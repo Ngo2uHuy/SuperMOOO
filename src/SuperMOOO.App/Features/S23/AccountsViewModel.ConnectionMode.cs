@@ -48,7 +48,7 @@ public sealed partial class AccountsViewModel
     private async Task LoginWebAsync(AccountRow account, bool capture, CancellationToken ct)
     {
         var step = 0;
-        Status = "Đang mở Edge cho phiên web…";
+        Status = "Đang mở trình duyệt cho phiên web…";
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lifetime.CancelAfter(TimeSpan.FromMinutes(20));
         Status = await _webSessions.LoginAsync(account.Id, capture, message =>

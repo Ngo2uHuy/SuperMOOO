@@ -24,5 +24,11 @@ public sealed class DiskAlertNotifier(DiskMonitor monitor, IDialogService dialog
 
     private void OnLowSpace(DiskStatus disk) =>
         Application.Current?.Dispatcher.BeginInvoke(() =>
-            dialogs.Info("Ổ đĩa sắp đầy", $"Ổ {disk.Root} chỉ còn {disk.FreeBytes / (1024.0 * 1024 * 1024):0.0} GB. Dọn dung lượng ở Cài đặt > Sao lưu & lưu trữ."));
+        {
+            const string title = "Ổ đĩa sắp đầy";
+            var message = $"Ổ {disk.Root} chỉ còn {disk.FreeBytes / (1024.0 * 1024 * 1024):0.0} GB. Dọn dung lượng ở Cài đặt > Sao lưu & lưu trữ.";
+            var visible = Application.Current.Windows.OfType<Window>().Any(w => w is MainWindow && w.IsVisible && w.WindowState != WindowState.Minimized);
+            if (visible) dialogs.Info(title, message);
+            else DesktopToast.Show(title, message, false, "S16");
+        });
 }

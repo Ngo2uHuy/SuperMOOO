@@ -6,7 +6,9 @@ namespace SuperMOOO.Social.Listening;
 
 public enum TrendMode { Videos, Hashtags, HashtagVideos, Creators }
 
-public sealed record TrendQuery(string Platform, TrendMode Mode, string? Region = null, string? Topic = null, string? Keyword = null, int Limit = 50);
+/// <summary>Period null = "Đang thịnh hành" (bảng/chart hiện tại của nguồn); From/To chỉ dùng khi Period = Custom.</summary>
+public sealed record TrendQuery(string Platform, TrendMode Mode, string? Region = null, string? Topic = null, string? Keyword = null, int Limit = 50,
+    ViralPeriod? Period = null, DateOnly? From = null, DateOnly? To = null);
 
 /// <summary>EngagementRate null = tính từ (thích + bình luận) / lượt xem; TikTok Creative Center trả sẵn tỉ lệ nhưng không trả số thích.</summary>
 public sealed record TrendVideo(ContentItem Item, double? EngagementRate = null);
@@ -88,6 +90,26 @@ public static class TrendCatalog
         _ => new(false, "Nền tảng này chưa hỗ trợ xu hướng.")
     };
 
+    public static string PeriodLabel(ViralPeriod? period, DateOnly? from = null, DateOnly? to = null) =>
+        period is { } p ? ViralCatalog.Label(p, from, to) : "Đang thịnh hành";
+
+    /// <summary>Kỳ ngoài "Đang thịnh hành" chỉ có ở nguồn trả dữ liệu theo kỳ thật; nguồn chỉ có bảng hiện tại thì khoá.</summary>
+    public static TrendSupport PeriodSupport(string platform, TrendMode mode, ViralPeriod? period) => (platform, mode, period) switch
+    {
+        (_, _, null) => Support(platform, mode),
+        ("youtube", TrendMode.Videos or TrendMode.Hashtags or TrendMode.Creators, _) => new(true,
+            "YouTube Data API search.list (order=viewCount, video đăng trong kỳ, lọc chủ đề bằng videoCategoryId) + videos.list: ~101 đơn vị hạn mức mỗi lần, tối đa 50 video; "
+            + "khu vực chỉ lọc video xem được ở đó. Hashtag/kênh tổng hợp từ chính các video này. Cần API key."),
+        ("tiktok", TrendMode.Videos, ViralPeriod.Week) => new(true,
+            "TikTok Creative Center: video nổi bật đăng 7 ngày qua (có ở US/JP/VN/TH/ID; khách chỉ xem được 4 video). Không bù bằng feed tikwm vì feed không theo kỳ."),
+        ("tiktok", TrendMode.Hashtags, ViralPeriod.Week or ViralPeriod.Month) => new(true,
+            "TikTok Creative Center: hashtag nổi bật 7/30 ngày (khách chỉ xem được 3 hashtag). Không bù bằng hashtag tổng hợp từ feed vì feed không theo kỳ."),
+        ("tiktok", TrendMode.Videos or TrendMode.Hashtags, _) => new(false,
+            "TikTok Creative Center không có kỳ này: video chỉ có Tuần (7 ngày), hashtag có Tuần/Tháng (7/30 ngày); không chọn được Hôm nay hoặc khoảng ngày tuỳ ý."),
+        _ when !Support(platform, mode).Supported => Support(platform, mode),
+        _ => new(false, "Nguồn của chế độ này chỉ có bảng/kết quả hiện tại, không theo kỳ; chọn \"Đang thịnh hành\".")
+    };
+
     /// <summary>Mã khu vực áp dụng được; rỗng = nguồn không lọc theo khu vực.</summary>
     public static IReadOnlyList<string> Regions(string platform, TrendMode mode) => (platform, mode) switch
     {
@@ -139,8 +161,10 @@ public sealed partial class TrendService(YouTubeDataApiClient youtube, IYtDlpMet
 
     public async Task<TrendResult> GetAsync(TrendQuery query, bool refresh = false, CancellationToken ct = default)
     {
-        var support = TrendCatalog.Support(query.Platform, query.Mode);
+        var support = TrendCatalog.PeriodSupport(query.Platform, query.Mode, query.Period);
         if (!support.Supported) throw new NotSupportedException(support.Hint);
+        if (query.Period == ViralPeriod.Custom) ViralCatalog.Range(query.From, query.To);
+        else query = query with { From = null, To = null };
         var regions = TrendCatalog.Regions(query.Platform, query.Mode);
         var q = query with
         {
@@ -151,11 +175,11 @@ public sealed partial class TrendService(YouTubeDataApiClient youtube, IYtDlpMet
         };
         if (q.Mode == TrendMode.HashtagVideos && q.Keyword is null) throw new ArgumentException("Nhập hashtag hoặc từ khoá cần xem video.");
 
-        var key = string.Join('|', q.Platform, q.Mode, q.Region, q.Topic, q.Keyword?.ToLowerInvariant(), q.Limit);
+        var key = string.Join('|', q.Platform, q.Mode, q.Region, q.Topic, q.Keyword?.ToLowerInvariant(), q.Limit, q.Period, q.From, q.To);
         if (!refresh && _cache.TryGetValue(key, out var hit) && DateTimeOffset.UtcNow - hit.FetchedAt < CacheTtl) return hit with { FromCache = true };
 
         var action = $"trend_{q.Mode.ToString().ToLowerInvariant()}";
-        var target = string.Join(' ', new[] { q.Region, q.Topic, q.Keyword }.Where(s => s is not null));
+        var target = string.Join(' ', new[] { q.Region, q.Topic, q.Keyword, q.Period is null ? null : TrendCatalog.PeriodLabel(q.Period, q.From, q.To) }.Where(s => s is not null));
         TrendResult result;
         try
         {
@@ -172,7 +196,18 @@ public sealed partial class TrendService(YouTubeDataApiClient youtube, IYtDlpMet
         return result;
     }
 
-    private async Task<TrendResult> FetchAsync(TrendQuery q, CancellationToken ct) => (q.Platform, q.Mode) switch
+    private async Task<TrendResult> FetchAsync(TrendQuery q, CancellationToken ct) => (q.Platform, q.Mode, q.Period) switch
+    {
+        ("youtube", TrendMode.Videos, not null) => await YouTubePeriodVideosAsync(q, ct),
+        ("youtube", TrendMode.Hashtags, not null) => await YouTubePeriodHashtagsAsync(q, ct),
+        ("youtube", TrendMode.Creators, not null) => await YouTubePeriodCreatorsAsync(q, ct),
+        ("tiktok", TrendMode.Videos, ViralPeriod.Week) => await TikTokWeekVideosAsync(q, ct),
+        ("tiktok", TrendMode.Hashtags, ViralPeriod.Week or ViralPeriod.Month) => await TikTokPeriodHashtagsAsync(q, ct),
+        (_, _, not null) => throw new NotSupportedException(TrendCatalog.PeriodSupport(q.Platform, q.Mode, q.Period).Hint),
+        _ => await CurrentAsync(q, ct)
+    };
+
+    private async Task<TrendResult> CurrentAsync(TrendQuery q, CancellationToken ct) => (q.Platform, q.Mode) switch
     {
         ("youtube", TrendMode.Videos) => await YouTubeVideosAsync(q, ct),
         ("youtube", TrendMode.Hashtags) => await YouTubeHashtagsAsync(q, ct),
@@ -296,7 +331,72 @@ public sealed partial class TrendService(YouTubeDataApiClient youtube, IYtDlpMet
             source: $"Tổng hợp từ {sample.Count} video thịnh hành YouTube", note: "\"Số video\" = số video của kênh trong bảng thịnh hành.");
     }
 
+    // ---- YouTube theo kỳ (search.list) ----
+
+    private async Task<IReadOnlyList<(ContentItem Video, IReadOnlyList<string> Tags)>> YouTubePeriodSampleAsync(TrendQuery q, CancellationToken ct)
+    {
+        var (after, before) = ViralCatalog.Window(q.Period!.Value, q.From, q.To);
+        try
+        {
+            return await youtube.SearchTopViewedAsync(q.Region ?? "VN", after, 50, ct, before, q.Topic);
+        }
+        catch (ProviderException ex) when (ex.Kind == ProviderErrorKind.Forbidden && ex.Message.Contains("quota", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ProviderException("youtube", ProviderErrorKind.QuotaExceeded,
+                "Đã hết hạn mức YouTube Data API hôm nay (10.000 đơn vị/ngày; mỗi lần lấy theo kỳ tốn ~101 đơn vị). Kết quả đã lấy vẫn xem lại được trong 30 phút.");
+        }
+    }
+
+    private static string PeriodSource(TrendQuery q, int count) =>
+        $"YouTube search.list theo lượt xem · {TrendCatalog.PeriodLabel(q.Period, q.From, q.To)} · {count} video";
+
+    private async Task<TrendResult> YouTubePeriodVideosAsync(TrendQuery q, CancellationToken ct)
+    {
+        var sample = await YouTubePeriodSampleAsync(q, ct);
+        return Result(videos: [.. sample.Select(s => s.Video).Where(v => Matches(v.Title, q.Keyword)).Take(q.Limit).Select(v => new TrendVideo(v))],
+            source: PeriodSource(q, sample.Count), note: q.Limit > 50 ? "search.list trả tối đa 50 video mỗi lần lấy." : null);
+    }
+
+    private async Task<TrendResult> YouTubePeriodHashtagsAsync(TrendQuery q, CancellationToken ct)
+    {
+        var sample = await YouTubePeriodSampleAsync(q, ct);
+        var tags = CountHashtags(sample, q.Keyword, 1, t => $"https://www.youtube.com/hashtag/{Uri.EscapeDataString(t.Replace(" ", ""))}");
+        return Result(hashtags: [.. tags.Take(q.Limit)], source: PeriodSource(q, sample.Count),
+            note: "\"Số bài\" = số video (trong top lượt xem của kỳ) có hashtag/tag này; \"Lượt xem\" = tổng lượt xem các video đó.");
+    }
+
+    private async Task<TrendResult> YouTubePeriodCreatorsAsync(TrendQuery q, CancellationToken ct)
+    {
+        var sample = await YouTubePeriodSampleAsync(q, ct);
+        var creators = Aggregate("youtube", sample.Select(s => s.Video).Where(v => Matches(v.Title, q.Keyword)), q.Limit);
+        var subs = (await youtube.GetChannelsAsync([.. creators.Select(c => c.Id)], ct)).ToDictionary(c => c.Id, c => c.Subscribers);
+        return Result(creators: [.. creators.Select(c => c with { Followers = subs.TryGetValue(c.Id, out var s) ? s : null })],
+            source: PeriodSource(q, sample.Count), note: "\"Số video\" = số video của kênh trong top lượt xem của kỳ.");
+    }
+
     // ---- TikTok ----
+
+    private async Task<TrendResult> TikTokWeekVideosAsync(TrendQuery q, CancellationToken ct)
+    {
+        var country = q.Region ?? "VN";
+        if (!TikTokCreativeCenter.VideoCountries.Contains(country))
+            throw new ArgumentException($"Bảng video 7 ngày của TikTok Creative Center chỉ có ở {string.Join(", ", TikTokCreativeCenter.VideoCountries)}.");
+        var found = await creativeCenter.TopVideosAsync(country, q.Topic, q.Limit, ct);
+        var videos = found.Select(f => new TrendVideo(f.Video, f.EngagementRate)).Where(v => Matches(v.Item.Title, q.Keyword)).ToList();
+        return Result(videos: videos, source: "TikTok Creative Center · 7 ngày",
+            note: found.Count < q.Limit ? "Khách chưa đăng nhập chỉ xem được vài video; lưu cookie TikTok ở Cài đặt > Nền tảng để lấy thêm." : null);
+    }
+
+    private async Task<TrendResult> TikTokPeriodHashtagsAsync(TrendQuery q, CancellationToken ct)
+    {
+        var days = q.Period == ViralPeriod.Month ? 30 : 7;
+        var industry = long.TryParse(q.Topic, out var id) ? id : (long?)null;
+        var cc = await creativeCenter.HashtagsAsync(q.Region ?? "VN", industry, q.Limit, ct, days);
+        var tags = cc.Where(h => Matches(h.Name, q.Keyword)).Select(h => new TrendHashtag(h.Name, h.Rank, h.Posts, h.Views, Direction(h.Curve),
+            $"https://www.tiktok.com/tag/{Uri.EscapeDataString(h.Name)}")).ToList();
+        return Result(hashtags: tags, source: $"TikTok Creative Center · {days} ngày",
+            note: tags.Count < q.Limit ? "Khách chưa đăng nhập chỉ xem được vài hashtag; lưu cookie TikTok ở Cài đặt > Nền tảng để lấy thêm." : null);
+    }
 
     /// <summary>Video nổi bật: Creative Center trước (khách chỉ nhận 4), thiếu thì bù feed đề xuất tikwm cùng khu vực (feed không lọc được chủ đề).</summary>
     private async Task<(List<TrendVideo> Videos, Dictionary<string, long> Followers, string? Note)> TikTokVideosAsync(TrendQuery q, int max, CancellationToken ct)

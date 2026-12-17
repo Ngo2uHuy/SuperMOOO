@@ -1,3 +1,4 @@
+using SuperMOOO.Media.Whiteboard;
 using System.ComponentModel.DataAnnotations;
 using SuperMOOO.AI.Tts;
 using SuperMOOO.Media.Ffmpeg;
@@ -147,10 +148,12 @@ public sealed class RenderProjectOptions
     public string? MusicPath { get; set; }
     [Range(0.0, 1.0)] public double MusicVolume { get; set; } = 0.12;
     public ExportMode ExportMode { get; set; } = ExportMode.Montage;
+    /// <summary>Xuất kèm ảnh bìa .jpg cạnh video montage (tên phim + câu mở đầu).</summary>
+    public bool Thumbnail { get; set; }
 }
 
 /// <summary>Dựng RenderProject nội bộ từ các cảnh (không có editor): montage một MP4 hoặc mỗi cảnh một MP4.</summary>
-public sealed class RenderProjectStep(ProjectRenderer renderer, IOutputRegistry outputs) : PipelineStep<RenderProjectOptions>
+public sealed class RenderProjectStep(ProjectRenderer renderer, IOutputRegistry outputs, ThumbnailComposer thumbnails, IMediaProbe probe) : PipelineStep<RenderProjectOptions>
 {
     public override string Kind => "render_project";
 
@@ -176,6 +179,28 @@ public sealed class RenderProjectStep(ProjectRenderer renderer, IOutputRegistry 
 
         var result = await renderer.RenderAsync(project, target, options, c.Progress, ct);
         foreach (var f in result.Files) await outputs.RegisterOutputAsync(f, "review", ct);
-        return Io.Out([("video", result.Files[0]), ("videos", string.Join('\n', result.Files)), ("scenes", scenes.Count.ToString(CultureInfo.InvariantCulture))], [.. result.Files]);
+        var files = result.Files.ToList();
+        string? thumbnailWarning = null;
+        if (o.Thumbnail && o.ExportMode != ExportMode.Individual)
+        {
+            var cover = Path.ChangeExtension(result.Files[0], ".jpg");
+            var opening = scenes.Select(s => s.Narration.Length > 0 ? s.Narration : s.Caption).FirstOrDefault(t => t.Length > 0) ?? "";
+            var text = (ThumbnailComposer.ShortenText(Io.Name(c), 3) + " " + ThumbnailComposer.ShortenText(opening, 3)).Trim();
+            // Ảnh bìa là phần phụ: lỗi chỉ thành cảnh báo, video đã dựng xong vẫn trả về.
+            try
+            {
+                var info = await probe.ProbeAsync(result.Files[0], ct);
+                await thumbnails.CreateFromVideoAsync(result.Files[0], Math.Min(1.0, info.Duration.TotalSeconds / 4), text,
+                    info.Video?.Width ?? 1280, info.Video?.Height ?? 720, cover, ct);
+                files.Add(cover);
+            }
+            catch (Exception e) when (e is FfmpegException or MediaProbeException or IOException)
+            {
+                thumbnailWarning = $"Không tạo được ảnh bìa ({e.Message})";
+            }
+        }
+        var values = new List<(string, string)> { ("video", result.Files[0]), ("videos", string.Join('\n', result.Files)), ("scenes", scenes.Count.ToString(CultureInfo.InvariantCulture)) };
+        if (thumbnailWarning is not null) values.Add(("warnings", Io.Warnings(c, [thumbnailWarning])));
+        return Io.Out(values, [.. files]);
     }
 }

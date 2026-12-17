@@ -33,14 +33,15 @@ public sealed partial class OperationRunnerViewModel(OperationRegistry registry,
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
     };
 
+    private readonly Dictionary<string, object> _lastRequests = [];
     private CancellationTokenSource? _cts;
 
     public ObservableCollection<OperationItem> Operations { get; } = [];
     private IReadOnlyList<OperationItem> _all = [];
-    public ObservableCollection<string> Groups { get; } = [];
-    public bool HasGroups => Groups.Count > 0;
     public bool CanSelect => !IsRunning;
-    [ObservableProperty] public partial string? SelectedGroup { get; set; }
+
+    /// <summary>Request chạy gần nhất của tác vụ trong phiên này, để đổi tác vụ rồi quay lại không mất giá trị đã nhập.</summary>
+    public object? LastRequest(string key) => _lastRequests.GetValueOrDefault(key);
 
     /// <summary>Form gắn vào đây để VM lấy request đã kiểm hợp lệ.</summary>
     public RequestProvider? RequestSource { get; set; }
@@ -66,22 +67,10 @@ public sealed partial class OperationRunnerViewModel(OperationRegistry registry,
     public void Initialize(OperationGroup group, string? preselectKey = null)
     {
         _all = registry.All.Where(d => d.Group == group).Select(d => new OperationItem(d)).OrderBy(o => o.Display).ToArray();
-        Groups.Clear();
-        if (group == OperationGroup.Crawl)
-            foreach (var category in Features.S10.CrawlOperationGroups.All.Where(c => _all.Any(o => Features.S10.CrawlOperationGroups.For(o.Descriptor) == c))) Groups.Add(category);
-        OnPropertyChanged(nameof(HasGroups));
         var selected = _all.FirstOrDefault(o => o.Key == preselectKey) ?? _all.FirstOrDefault();
-        SelectedGroup = HasGroups && selected is not null ? Features.S10.CrawlOperationGroups.For(selected.Descriptor) : null;
-        FilterOperations();
-        Selected = Operations.FirstOrDefault(o => o.Key == selected?.Key) ?? Operations.FirstOrDefault();
-    }
-
-    partial void OnSelectedGroupChanged(string? value) => FilterOperations();
-    private void FilterOperations()
-    {
         Operations.Clear();
-        foreach (var item in _all.Where(o => !HasGroups || Features.S10.CrawlOperationGroups.For(o.Descriptor) == SelectedGroup)) Operations.Add(item);
-        Selected = Operations.FirstOrDefault();
+        foreach (var item in _all) Operations.Add(item);
+        Selected = Operations.FirstOrDefault(o => o.Key == selected?.Key) ?? Operations.FirstOrDefault();
     }
 
     partial void OnSelectedChanged(OperationItem? value) => OperationChanged?.Invoke(this, EventArgs.Empty);
@@ -94,6 +83,7 @@ public sealed partial class OperationRunnerViewModel(OperationRegistry registry,
         object? request = null;
         if (Selected is null || RequestSource is null || !RequestSource(out request) || request is null) return;
 
+        _lastRequests[Selected.Key] = request;
         _cts = new CancellationTokenSource();
         IsRunning = true;
         Progress = 0;
@@ -119,6 +109,7 @@ public sealed partial class OperationRunnerViewModel(OperationRegistry registry,
                                        or KeyNotFoundException or IOException or InvalidOperationException)
         {
             Status = ex is ProviderException p ? $"Lỗi ({p.Kind}): {p.Message}" : $"Lỗi: {ex.Message}";
+            dialogs.Error(Status);
         }
         finally
         {
@@ -159,14 +150,9 @@ public sealed class OperationRunnerPanel : UserControl
         picker.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding(nameof(OperationRunnerViewModel.Selected)) { Mode = BindingMode.TwoWay });
         _run.SetBinding(System.Windows.Controls.Primitives.ButtonBase.CommandProperty, new Binding(nameof(OperationRunnerViewModel.RunCommand)));
 
-        var formBody = new StackPanel { Children = { _form, _run } };
+        var formBody = new StackPanel { Children = { _form } };
 
-        var categoryPicker = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
-        categoryPicker.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(OperationRunnerViewModel.Groups)));
-        categoryPicker.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty, new Binding(nameof(OperationRunnerViewModel.SelectedGroup)) { Mode = BindingMode.TwoWay });
-        var categoryField = new Field { Header = "Nhóm tác vụ", Content = categoryPicker };
-        categoryField.SetBinding(VisibilityProperty, new Binding(nameof(OperationRunnerViewModel.HasGroups)) { Converter = new BooleanToVisibilityConverter() });
-        var pickers = new StackPanel { Children = { categoryField, new Field { Header = "Tác vụ", Content = picker } } };
+        var pickers = new StackPanel { Children = { new Field { Header = "Tác vụ", Content = picker } } };
         pickers.SetBinding(IsEnabledProperty, new Binding(nameof(OperationRunnerViewModel.CanSelect)));
         var pick = Cards.Section("Chọn tác vụ", pickers);
         var status = new JobStatusBar { Maximum = 1 };
@@ -177,7 +163,12 @@ public sealed class OperationRunnerPanel : UserControl
             Content = new StackPanel { Children = { pick, Cards.Section("Thiết lập", formBody), status } }
         };
 
-        Content = new SplitView { Primary = settings, Secondary = Cards.Section("Kết quả", grid, fill: true, gap: false), PrimaryRatio = 0.7 };
+        // Nút chạy neo ở đáy cột trái, không cuộn mất khi form dài.
+        DockPanel.SetDock(_run, Dock.Bottom);
+        _run.Margin = new Thickness(0, 8, 0, 0);
+        var primary = new DockPanel { Children = { _run, settings } };
+
+        Content = new SplitView { Primary = primary, Secondary = Cards.Section("Kết quả", grid, fill: true, gap: false), PrimaryRatio = 0.7 };
     }
 
     public OperationRunnerViewModel ViewModel { get; }
@@ -194,13 +185,13 @@ public sealed class OperationRunnerPanel : UserControl
     public void Initialize(OperationGroup group, string? preselectKey = null)
     {
         ViewModel.Initialize(group, preselectKey);
-        BindForm();
+        if (_form.Model is null) BindForm();
     }
 
     private void BindForm()
     {
         if (ViewModel.Selected is not { } item) return;
-        _form.Bind(item.Descriptor.RequestType, Activator.CreateInstance(item.Descriptor.RequestType),
+        _form.Bind(item.Descriptor.RequestType, ViewModel.LastRequest(item.Key) ?? Activator.CreateInstance(item.Descriptor.RequestType),
             Social.Crawlers.PlatformCategories.PlatformOf(item.Key));
     }
 }

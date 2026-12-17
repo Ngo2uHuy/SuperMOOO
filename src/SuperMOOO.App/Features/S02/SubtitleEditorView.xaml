@@ -6,7 +6,7 @@
              xmlns:local="clr-namespace:SuperMOOO.App.Features.S02">
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Biên tập phụ đề"
-                    Description="Bóc phụ đề từ video, sửa thời gian và lời thoại, dịch từng câu rồi áp dụng cho dự án lồng tiếng ở S01.">
+                    Description="Bóc phụ đề từ video, sửa thời gian và lời thoại, dịch từng câu rồi áp dụng cho dự án lồng tiếng ở Lồng tiếng video.">
       <ui:Button Appearance="Primary" Content="Áp dụng vào dự án lồng tiếng" Icon="{ui:SymbolIcon CheckmarkCircle24}" Command="{Binding ApplyToProjectCommand}" />
     </c:ScreenHeader>
 
@@ -19,7 +19,7 @@
         <ColumnDefinition Width="12" />
         <ColumnDefinition Width="*" />
         <ColumnDefinition Width="12" />
-        <ColumnDefinition Width="1.4*" />
+        <ColumnDefinition Width="1.9*" />
       </Grid.ColumnDefinitions>
       <c:ScreenJobsPanel x:Name="ScreenJobs" Grid.Column="4" MaxHeight="210" />
       <ui:Card Style="{StaticResource Section}" VerticalAlignment="Stretch">
@@ -53,6 +53,11 @@
       </ui:Card>
     </Grid>
 
+    <!-- Khung xem trước chỉ hiện khi có video nguồn; tua theo câu chọn và lấy mốc từ vị trí phát. -->
+    <Border DockPanel.Dock="Right" Width="420" Margin="12,0,0,0" VerticalAlignment="Top" Height="300"
+            Visibility="{Binding HasPreview, Converter={StaticResource BoolToVis}}">
+      <ContentControl x:Name="PreviewHost" Focusable="False" />
+    </Border>
     <local:SubtitleListPanel />
   </DockPanel>
 </UserControl>

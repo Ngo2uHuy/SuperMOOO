@@ -125,14 +125,14 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<Campaign>> ListAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<CampaignRow>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_campaigns ORDER BY name COLLATE NOCASE, id", cancellationToken: ct))).Select(r => r.ToCampaign()).ToList();
     }
 
     public async Task<Campaign?> GetAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<CampaignRow>(new CommandDefinition(
             $"SELECT {Columns} FROM pub_campaigns WHERE id = @id", new { id }, cancellationToken: ct));
         return row?.ToCampaign();
@@ -140,7 +140,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<CampaignRule>> ListRulesAsync(string? campaignId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<RuleRow>(new CommandDefinition("""
             SELECT id, campaign_id, position, source_id, tags_json, language, min_duration_sec, max_duration_sec, aspect, destination_ids_json
             FROM pub_campaign_rules WHERE @campaignId IS NULL OR campaign_id = @campaignId ORDER BY campaign_id, position, id
@@ -149,7 +149,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<SchedulePolicy>> ListPoliciesAsync(string? campaignId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<PolicyRow>(new CommandDefinition("""
             SELECT campaign_id, slots_json, max_per_day, min_gap_minutes, forbidden_json, jitter_minutes, late_mode, late_grace_minutes,
               late_max_catch_up, late_max_lateness_minutes, horizon_days
@@ -159,7 +159,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task SaveAsync(Campaign c, IReadOnlyList<CampaignRule> rules, SchedulePolicy p, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_campaigns(id, name, status, time_zone_id, weight, automation, content_max_age_days, post_budget,
@@ -222,7 +222,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
     public async Task<bool> SetStatusAsync(string id, CampaignStatus status, string? reason, IReadOnlyCollection<CampaignStatus> from,
         DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_campaigns SET status = @status, status_reason = @reason, status_changed_at = @now, updated_at = @now
             WHERE id = @id AND status IN @from
@@ -232,13 +232,13 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<bool> RemoveAsync(string id, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM pub_campaigns WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 
     public async Task<IReadOnlyDictionary<string, CampaignCounts>> CountsAsync(DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<(string CampaignId, int Total, int Awaiting, int Upcoming)>(new CommandDefinition("""
             SELECT campaign_id,
               COUNT(CASE WHEN status NOT IN ('Draft') THEN 1 END),
@@ -251,7 +251,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<PublicationStatus>> RecentOutcomesAsync(string campaignId, DateTimeOffset sinceUtc, int take, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<string>(new CommandDefinition("""
             SELECT status FROM pub_publications
             WHERE campaign_id = @campaignId AND updated_at > @since AND status IN ('Published', 'Failed', 'NeedsAction', 'Unknown')
@@ -261,7 +261,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<ChannelPost>> ListChannelPostsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<PostRow>(new CommandDefinition("""
             SELECT id AS publication_id, destination_id, content_item_id, campaign_id, plan_key,
               COALESCE(published_at, scheduled_at, created_at) AS at_ms, status
@@ -272,7 +272,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>> LoadDeficitsAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<(string DestinationId, string CampaignId, double Deficit)>(new CommandDefinition(
             "SELECT destination_id, campaign_id, deficit FROM pub_campaign_fair_share", cancellationToken: ct));
         return rows.GroupBy(r => r.DestinationId).ToDictionary(g => g.Key,
@@ -284,7 +284,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
         CancellationToken ct)
     {
         var nowMs = ToMs(now);
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await using var tx = await db.BeginTransactionAsync(ct);
         try
         {
@@ -318,7 +318,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<LateCandidate>> ListLateAsync(DateTimeOffset nowUtc, string? campaignId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<LateRow>(new CommandDefinition("""
             SELECT p.id AS publication_id, p.campaign_id, p.destination_id, d.connection_id, p.scheduled_at
             FROM pub_publications p JOIN pub_destinations d ON d.id = p.destination_id
@@ -333,7 +333,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<bool> MarkLateResolvedAsync(string publicationId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition(
             "UPDATE pub_publications SET late_resolved = 1 WHERE id = @publicationId AND status = 'Scheduled'",
             new { publicationId }, cancellationToken: ct)) > 0;
@@ -341,7 +341,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<bool> CancelPendingAsync(string publicationId, string reason, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         // Job đã xếp không bị hủy ở đây: handler tự bỏ qua bài không còn chờ đăng.
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET status = 'Cancelled', last_error = @reason, blocked_reason = NULL, next_check_at = NULL, updated_at = @now
@@ -352,7 +352,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<IReadOnlyList<string>> ListPendingAsync(string campaignId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<string>(new CommandDefinition("""
             SELECT id FROM pub_publications
             WHERE campaign_id = @campaignId AND status IN ('Scheduled', 'AwaitingApproval')
@@ -362,7 +362,7 @@ public sealed class CampaignRepository(IDbConnectionFactory factory) : ICampaign
 
     public async Task<bool> RescheduleAwaitingAsync(string publicationId, DateTimeOffset scheduledUtc, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("""
             UPDATE pub_publications SET scheduled_at = @scheduled, late_resolved = 0, updated_at = @now
             WHERE id = @publicationId AND status = 'AwaitingApproval'
@@ -381,7 +381,7 @@ public sealed class ContentSignatureRepository(IDbConnectionFactory factory) : I
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<ulong>>> ListAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var rows = await db.QueryAsync<(string Id, string Hashes)>(new CommandDefinition(
             "SELECT content_item_id, frame_hashes FROM pub_content_signatures", cancellationToken: ct));
         return rows.ToDictionary(r => r.Id, r => Decode(r.Hashes));
@@ -389,7 +389,7 @@ public sealed class ContentSignatureRepository(IDbConnectionFactory factory) : I
 
     public async Task<IReadOnlyList<ulong>?> GetAsync(string contentItemId, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var text = await db.QuerySingleOrDefaultAsync<string>(new CommandDefinition(
             "SELECT frame_hashes FROM pub_content_signatures WHERE content_item_id = @contentItemId", new { contentItemId }, cancellationToken: ct));
         return text is null ? null : Decode(text);
@@ -397,7 +397,7 @@ public sealed class ContentSignatureRepository(IDbConnectionFactory factory) : I
 
     public async Task SaveAsync(string contentItemId, IReadOnlyList<ulong> frameHashes, DateTimeOffset now, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("""
             INSERT INTO pub_content_signatures(content_item_id, frame_hashes, computed_at) VALUES (@contentItemId, @hashes, @now)
             ON CONFLICT(content_item_id) DO UPDATE SET frame_hashes = excluded.frame_hashes, computed_at = excluded.computed_at
@@ -406,7 +406,7 @@ public sealed class ContentSignatureRepository(IDbConnectionFactory factory) : I
 
     public async Task<(int With, int Without)> CountAsync(CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.QuerySingleAsync<(int With, int Without)>(new CommandDefinition("""
             SELECT (SELECT COUNT(*) FROM pub_content_signatures),
                    (SELECT COUNT(*) FROM pub_content_items ci WHERE NOT EXISTS (SELECT 1 FROM pub_content_signatures s WHERE s.content_item_id = ci.id))
@@ -415,7 +415,7 @@ public sealed class ContentSignatureRepository(IDbConnectionFactory factory) : I
 
     public async Task<IReadOnlyList<string>> ListMissingAsync(int limit, CancellationToken ct)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<string>(new CommandDefinition("""
             SELECT id FROM pub_content_items ci WHERE status = 'Ready'
               AND NOT EXISTS (SELECT 1 FROM pub_content_signatures s WHERE s.content_item_id = ci.id)

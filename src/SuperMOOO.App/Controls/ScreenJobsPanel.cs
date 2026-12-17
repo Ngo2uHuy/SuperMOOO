@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using SuperMOOO.Core.Jobs;
 using SuperMOOO.Workflows;
 using Wpf.Ui.Controls;
@@ -11,6 +13,13 @@ using Button = Wpf.Ui.Controls.Button;
 using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace SuperMOOO.App.Controls;
+
+/// <summary>Thu gọn khung và ẩn job xong, nhớ giữa các lần mở app (dùng chung cho mọi màn).</summary>
+public sealed class ScreenJobsUiSettings
+{
+    public bool Collapsed { get; set; }
+    public bool HideFinished { get; set; }
+}
 
 /// <summary>Một dòng job trong bảng (S15 và khung tác vụ của từng màn); thay Snapshot để cập nhật tại chỗ.</summary>
 public sealed partial class JobRow : ObservableObject
@@ -24,6 +33,7 @@ public sealed partial class JobRow : ObservableObject
 
     public string Title => Snapshot.Title;
     public string Type => Snapshot.Type;
+    public string TypeLabel => Labels.Term(Snapshot.Type);
     public JobStatus Status => Snapshot.Status;
     public string StatusLabel => Labels.Job(Snapshot.Status);
     public double ProgressPercent => Math.Round(Snapshot.Progress * 100);
@@ -48,7 +58,7 @@ public sealed partial class JobRow : ObservableObject
 
 /// <summary>Job do một màn tạo (lọc theo owner, tuỳ chọn thêm theo loại job), cập nhật trực tiếp qua WatchAsync; huỷ/thử lại ngay tại màn.</summary>
 [Service(ServiceLifetime.Transient)]
-public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService dialogs) : ObservableObject
+public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService dialogs, ISettingsStore settings) : ObservableObject
 {
     private const int Limit = 50;
 
@@ -62,11 +72,14 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
     public ObservableCollection<JobRow> Jobs { get; } = [];
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(RetryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand), nameof(RetryCommand), nameof(RetryFromStartCommand))]
     public partial JobRow? Selected { get; set; }
 
     [ObservableProperty]
     public partial bool HideFinished { get; set; }
+
+    [ObservableProperty]
+    public partial bool Collapsed { get; set; }
 
     [ObservableProperty]
     public partial string Counts { get; set; } = "";
@@ -78,12 +91,29 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
         _owner = owner;
         _typePrefix = typePrefix;
         _ownerPrefix = ownerPrefix;
+
+        var ui = settings.Get<ScreenJobsUiSettings>("ui.screenJobs");
+        _loadingUi = true;
+        Collapsed = ui.Collapsed;
+        HideFinished = ui.HideFinished;
+        _loadingUi = false;
     }
 
-    public bool Matches(JobSnapshot snapshot) =>
-        _owner is not null && snapshot.Owner == _owner
-        || _ownerPrefix is not null && snapshot.Owner?.StartsWith(_ownerPrefix, StringComparison.Ordinal) == true
-        || _typePrefix is not null && snapshot.Type.StartsWith(_typePrefix, StringComparison.Ordinal);
+    private bool _loadingUi;
+
+    private void SaveUi()
+    {
+        if (!_loadingUi) _ = settings.SetAsync("ui.screenJobs", new ScreenJobsUiSettings { Collapsed = Collapsed, HideFinished = HideFinished });
+    }
+
+    partial void OnCollapsedChanged(bool value) => SaveUi();
+
+    public bool Matches(JobSnapshot snapshot) => Matches(snapshot.Type, snapshot.Owner);
+
+    private bool Matches(string type, string? owner) =>
+        _owner is not null && owner == _owner
+        || _ownerPrefix is not null && owner?.StartsWith(_ownerPrefix, StringComparison.Ordinal) == true
+        || _typePrefix is not null && type.StartsWith(_typePrefix, StringComparison.Ordinal);
 
     public async Task LoadAsync()
     {
@@ -156,13 +186,18 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
         {
             CancelCommand.NotifyCanExecuteChanged();
             RetryCommand.NotifyCanExecuteChanged();
+            RetryFromStartCommand.NotifyCanExecuteChanged();
         }
 
         UpdateCounts();
         if (succeededNow) JobSucceeded?.Invoke(snapshot);
     }
 
-    partial void OnHideFinishedChanged(bool value) => Rebuild();
+    partial void OnHideFinishedChanged(bool value)
+    {
+        Rebuild();
+        SaveUi();
+    }
 
     [RelayCommand(CanExecute = nameof(CanCancel))]
     private async Task CancelAsync()
@@ -170,18 +205,31 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
         if (Selected is { } row) await Guard(() => queue.CancelAsync(row.Id));
     }
 
-    [RelayCommand]
-    private async Task CancelAllAsync()
-    {
-        foreach (var row in _all.Where(j => j.Status is JobStatus.Queued or JobStatus.Running or JobStatus.WaitingManualRetry).ToList())
-            await Guard(() => queue.CancelAsync(row.Id));
-    }
+    [RelayCommand(CanExecute = nameof(CanCancelAll))]
+    private Task CancelAllAsync() =>
+        JobActions.CancelActiveAsync(queue, dialogs, _all.Where(IsActive).Select(r => r.Id).ToList(), " của màn này");
 
     [RelayCommand(CanExecute = nameof(CanRetry))]
     private async Task RetryAsync()
     {
         if (Selected is { } row) await Guard(() => queue.RetryAsync(row.Id, resumeFromFailedStep: true));
     }
+
+    [RelayCommand(CanExecute = nameof(CanRetry))]
+    private async Task RetryFromStartAsync()
+    {
+        if (Selected is { } row) await Guard(() => queue.RetryAsync(row.Id, resumeFromFailedStep: false));
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRetryAll))]
+    private Task RetryAllFailedAsync() =>
+        JobActions.RetryFailedAsync(queue, dialogs, _all.Where(j => JobActions.IsFailed(j.Status)).Select(r => r.Id));
+
+    private static bool IsActive(JobRow row) => JobActions.IsActive(row.Status);
+
+    private bool CanCancelAll() => _all.Any(IsActive);
+
+    private bool CanRetryAll() => _all.Any(j => j.Status is JobStatus.Failed or JobStatus.WaitingManualRetry);
 
     private bool CanCancel() => Selected?.Status is JobStatus.Queued or JobStatus.Running or JobStatus.WaitingManualRetry;
 
@@ -201,6 +249,23 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
         }
     }
 
+    [RelayCommand]
+    private void OpenPath(string? target) => JobActions.OpenPath(target, dialogs);
+
+    [RelayCommand]
+    private void OpenUrl(string? url)
+    {
+        if (string.IsNullOrEmpty(url)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            dialogs.Error("Không mở được liên kết trên trình duyệt: " + ex.Message);
+        }
+    }
+
     private bool IsShown(JobRow row) => !HideFinished || row.Status != JobStatus.Succeeded;
 
     private void Rebuild()
@@ -214,6 +279,8 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
 
     private void UpdateCounts()
     {
+        CancelAllCommand.NotifyCanExecuteChanged();
+        RetryAllFailedCommand.NotifyCanExecuteChanged();
         int Of(params JobStatus[] statuses) => _all.Count(j => statuses.Contains(j.Status));
         Counts = _all.Count == 0 ? "" :
             $"Đang chạy {Of(JobStatus.Running)} · Chờ {Of(JobStatus.Queued)} · Lỗi {Of(JobStatus.Failed, JobStatus.WaitingManualRetry)} · Xong {Of(JobStatus.Succeeded)}";
@@ -235,7 +302,7 @@ public sealed partial class ScreenJobsViewModel(IJobQueue queue, IDialogService 
     {
         try
         {
-            await foreach (var snapshot in queue.WatchAsync(null, ct))
+            await foreach (var snapshot in queue.WatchAsync(null, Matches, ct))
                 if (Matches(snapshot)) await PostAsync(() => Apply(snapshot), ct);
         }
         catch (OperationCanceledException)
@@ -278,6 +345,10 @@ public sealed class ScreenJobsPanel : UserControl
 
         var hide = new CheckBox { Content = "Ẩn đã xong", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
         hide.SetBinding(ToggleButton.IsCheckedProperty, new Binding(nameof(ScreenJobsViewModel.HideFinished)));
+        var collapse = Tool(SymbolRegular.ChevronUp24, "Thu gọn / mở rộng khung tác vụ", null);
+        collapse.Command = null;
+        collapse.Click += (_, _) => { if (ViewModel is { } vm) vm.Collapsed = !vm.Collapsed; };
+        _collapse = collapse;
         var tools = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -287,7 +358,10 @@ public sealed class ScreenJobsPanel : UserControl
                 Tool(SymbolRegular.Dismiss24, "Huỷ tác vụ đang chọn", nameof(ScreenJobsViewModel.CancelCommand)),
                 Tool(SymbolRegular.DismissCircle24, "Huỷ tất cả tác vụ đang chạy/chờ của màn này", nameof(ScreenJobsViewModel.CancelAllCommand)),
                 Tool(SymbolRegular.ArrowRepeatAll24, "Thử lại tác vụ đang chọn từ bước lỗi", nameof(ScreenJobsViewModel.RetryCommand)),
-                Tool(SymbolRegular.TaskListLtr24, "Xem mọi tác vụ ở màn Tác vụ (S15)", null)
+                Tool(SymbolRegular.ArrowCounterclockwise24, "Chạy lại tác vụ đang chọn từ đầu", nameof(ScreenJobsViewModel.RetryFromStartCommand)),
+                Tool(SymbolRegular.ArrowSync24, "Thử lại tất cả tác vụ lỗi của màn này", nameof(ScreenJobsViewModel.RetryAllFailedCommand)),
+                Tool(SymbolRegular.TaskListLtr24, "Xem mọi tác vụ ở màn Tác vụ (S15)", null),
+                collapse
             }
         };
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -307,7 +381,7 @@ public sealed class ScreenJobsPanel : UserControl
             MinHeight = 110,
             Columns =
             {
-                new DataGridTextColumn { Header = "Tác vụ", Binding = new Binding(nameof(JobRow.Title)), Width = new DataGridLength(2, DataGridLengthUnitType.Star) },
+                TitleColumn(),
                 new DataGridTextColumn { Header = "Trạng thái", Binding = new Binding(nameof(JobRow.StatusLabel)), Width = 110 },
                 new DataGridTextColumn { Header = "Giai đoạn", Binding = new Binding(nameof(JobRow.Stage)), Width = 130 },
                 ProgressColumn(),
@@ -338,13 +412,52 @@ public sealed class ScreenJobsPanel : UserControl
             Add("Sao chép thông báo / lỗi", row.Summary);
             Add("Sao chép toàn bộ thông tin", $"{row.Title} ({row.Type}) · {row.StatusLabel}\n"
                 + $"Mã tác vụ: {row.Id}\nGiai đoạn: {row.Stage}\nTiến độ: {row.ProgressPercent}%\n{row.Summary}");
+
+            if (row.Status == JobStatus.Succeeded && ScreenJobsViewModel.OutputOf(row.Snapshot) is { } output && System.IO.File.Exists(output))
+            {
+                menu.Items.Add(new Separator());
+                menu.Items.Add(new System.Windows.Controls.MenuItem { Header = "Mở file kết quả", Command = vm.OpenPathCommand, CommandParameter = output });
+                menu.Items.Add(new System.Windows.Controls.MenuItem
+                {
+                    Header = "Mở thư mục chứa", Command = vm.OpenPathCommand, CommandParameter = "/select,\"" + output + "\""
+                });
+            }
+
+            var extractedUrl = ExtractUrl(row.Summary) ?? ExtractUrl(row.Title);
+            if (!string.IsNullOrEmpty(extractedUrl))
+            {
+                menu.Items.Add(new Separator());
+                menu.Items.Add(new System.Windows.Controls.MenuItem
+                {
+                    Header = "Sao chép liên kết nguồn",
+                    Command = vm.CopyTextCommand,
+                    CommandParameter = extractedUrl
+                });
+                menu.Items.Add(new System.Windows.Controls.MenuItem
+                {
+                    Header = "Mở liên kết nguồn trên trình duyệt",
+                    Command = vm.OpenUrlCommand,
+                    CommandParameter = extractedUrl
+                });
+            }
         };
 
-        var empty = new EmptyState { Icon = SymbolRegular.TaskListLtr24, Text = "Chưa có tác vụ nào của màn này.", IsHitTestVisible = false };
-        empty.SetBinding(VisibilityProperty, new Binding("Jobs.Count") { Converter = new EmptyToVisibilityConverter() });
+        // Chưa có tác vụ thì thu khung còn một dòng tiêu đề: lưới rỗng chiếm ~200 px làm nội dung chính của màn bị ép thấp.
+        var emptyHint = new TextBlock { Text = "Chưa có tác vụ nào.", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        emptyHint.SetResourceReference(StyleProperty, "Hint");
+        emptyHint.TextWrapping = TextWrapping.NoWrap;
+        emptyHint.TextTrimming = TextTrimming.CharacterEllipsis;
+        emptyHint.SetBinding(VisibilityProperty, new Binding("Jobs.Count") { Converter = new EmptyToVisibilityConverter() });
+        head.Children.Remove(counts);
+        DockPanel.SetDock(counts, Dock.Left);
+        head.Children.Add(new DockPanel { Children = { counts, emptyHint } });
+        grid.SetBinding(VisibilityProperty, new Binding("Jobs.Count") { Converter = new EmptyToVisibilityConverter { Invert = true } });
+        grid.Margin = new Thickness(0, 8, 0, 0);
+        head.Margin = new Thickness(0);
 
         DockPanel.SetDock(head, Dock.Top);
-        Content = Cards.Section(null, new DockPanel { Children = { head, new Grid { Children = { grid, empty } } } }, fill: true, gap: false);
+        _body = new Border { Child = grid };
+        Content = Cards.Section(null, new DockPanel { Children = { head, _body } }, fill: true, gap: false);
 
         Loaded += async (_, _) =>
         {
@@ -353,13 +466,25 @@ public sealed class ScreenJobsPanel : UserControl
         Unloaded += (_, _) => ViewModel?.Stop();
     }
 
+    private readonly Border _body;
+    private readonly Button _collapse;
+
     public ScreenJobsViewModel? ViewModel { get; private set; }
+
+    private void ApplyCollapsed()
+    {
+        var collapsed = ViewModel?.Collapsed == true;
+        _body.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        _collapse.Icon = new SymbolIcon(collapsed ? SymbolRegular.ChevronDown24 : SymbolRegular.ChevronUp24);
+    }
 
     /// <summary>Gắn VM và owner của màn (vd. <c>JobOwner.Screen("S01")</c>); gọi một lần trong constructor của view.</summary>
     public void Attach(ScreenJobsViewModel viewModel, string owner, string? typePrefix = null, string? ownerPrefix = null)
     {
         viewModel.Initialize(owner, typePrefix, ownerPrefix);
         DataContext = ViewModel = viewModel;
+        viewModel.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ScreenJobsViewModel.Collapsed)) ApplyCollapsed(); };
+        ApplyCollapsed();
     }
 
     private static Button Tool(SymbolRegular icon, string tip, string? command)
@@ -414,5 +539,25 @@ public sealed class ScreenJobsPanel : UserControl
             Header = "Thông báo / lỗi", Binding = new Binding(nameof(JobRow.Summary)), ElementStyle = style,
             Width = new DataGridLength(3, DataGridLengthUnitType.Star)
         };
+    }
+
+    private static DataGridTextColumn TitleColumn()
+    {
+        var style = new Style(typeof(TextBlock));
+        style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
+        style.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(JobRow.Title))));
+        return new DataGridTextColumn
+        {
+            Header = "Tác vụ", Binding = new Binding(nameof(JobRow.Title)), ElementStyle = style,
+            // Cột hẹp (khung tác vụ đặt trong cột phải) vẫn phải đọc được tên tác vụ; thiếu chỗ thì lưới cuộn ngang.
+            Width = new DataGridLength(2, DataGridLengthUnitType.Star), MinWidth = 140
+        };
+    }
+
+    private static string? ExtractUrl(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var match = Regex.Match(text, @"https?://[^\s\|\]\)\>]+");
+        return match.Success ? match.Value : null;
     }
 }

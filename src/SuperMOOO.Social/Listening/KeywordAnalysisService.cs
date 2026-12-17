@@ -11,6 +11,9 @@ public sealed record KeywordAnalysisResult(KeywordFilter Filter, IReadOnlyList<K
     IReadOnlyList<KeywordQueryRow> Rising, DateTimeOffset FetchedAt, bool FromCache = false);
 public sealed record KeywordFilterOption(string Value, string Label);
 
+/// <summary>Một mục "tìm kiếm thịnh hành" của Google Trends; Traffic là mức ước lượng nguồn công bố (vd "200+"), không quy đổi thành số.</summary>
+public sealed record TrendingSearch(string Query, string? Traffic, DateTimeOffset? StartedAt, string Url, string? NewsTitle, string? NewsUrl);
+
 public static class KeywordAnalysisCatalog
 {
     public static IReadOnlyList<KeywordFilterOption> Periods { get; } =
@@ -56,6 +59,7 @@ public static class KeywordAnalysisCatalog
 public sealed class KeywordAnalysisService(CrawlHttp http)
 {
     private readonly ConcurrentDictionary<KeywordFilter, KeywordAnalysisResult> _cache = new();
+    private readonly ConcurrentDictionary<string, (DateTimeOffset At, IReadOnlyList<TrendingSearch> Items)> _trending = new();
     private const string Base = "https://trends.google.com/trends/api/";
 
     public async Task<KeywordAnalysisResult> GetAsync(KeywordFilter filter, bool refresh, CancellationToken ct)
@@ -98,6 +102,42 @@ public sealed class KeywordAnalysisService(CrawlHttp http)
         if (_cache.Count >= 64) _cache.Clear();
         _cache[filter] = result;
         return result;
+    }
+
+    /// <summary>
+    /// Tìm kiếm thịnh hành 24 giờ qua theo khu vực (RSS "Daily Search Trends" của Google Trends): đo tìm kiếm Google nói chung, không riêng YouTube.
+    /// Nguồn không có bảng tuần/tháng qua RSS. Giữ 30 phút.
+    /// </summary>
+    public async Task<IReadOnlyList<TrendingSearch>> TrendingSearchesAsync(string region, bool refresh, CancellationToken ct)
+    {
+        region = region.ToUpperInvariant();
+        if (!TrendCatalog.RegionNames.ContainsKey(region)) throw new ArgumentException("Khu vực không hợp lệ.");
+        if (!refresh && _trending.TryGetValue(region, out var hit) && DateTimeOffset.UtcNow - hit.At < TimeSpan.FromMinutes(30)) return hit.Items;
+
+        var body = await http.GetStringAsync("google", $"https://trends.google.com/trending/rss?geo={region}",
+            new Dictionary<string, string> { ["Accept"] = "application/rss+xml, application/xml" }, ct: ct);
+        System.Xml.Linq.XDocument doc;
+        try
+        {
+            doc = System.Xml.Linq.XDocument.Parse(body);
+        }
+        catch (System.Xml.XmlException)
+        {
+            throw new ProviderException("google", ProviderErrorKind.BadResponse, "Google Trends trả RSS không đọc được; thử lại sau.");
+        }
+
+        System.Xml.Linq.XNamespace ht = "https://trends.google.com/trending/rss";
+        var items = doc.Descendants("item").Select(i =>
+        {
+            var query = ((string?)i.Element("title"))?.Trim() ?? "";
+            var news = i.Elements(ht + "news_item").FirstOrDefault();
+            return new TrendingSearch(query, ((string?)i.Element(ht + "approx_traffic"))?.Trim(),
+                DateTimeOffset.TryParse((string?)i.Element("pubDate"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var at) ? at : null,
+                "https://trends.google.com/trends/explore?" + JsonX.Query(new Dictionary<string, string?> { ["q"] = query, ["geo"] = region, ["date"] = "now 1-d" }),
+                ((string?)news?.Element(ht + "news_item_title"))?.Trim(), ((string?)news?.Element(ht + "news_item_url"))?.Trim());
+        }).Where(t => t.Query.Length > 0).ToList();
+        _trending[region] = (DateTimeOffset.UtcNow, items);
+        return items;
     }
 
     private async Task<JsonNode> ReadAsync(string endpoint, Dictionary<string, string?> parameters, CancellationToken ct)

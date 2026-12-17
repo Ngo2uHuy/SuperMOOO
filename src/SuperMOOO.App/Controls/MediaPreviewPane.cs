@@ -13,21 +13,29 @@ namespace SuperMOOO.App.Controls;
 [Service(ServiceLifetime.Transient)]
 public sealed class MediaPreviewPane : UserControl, IDisposable
 {
+    // Nhớ mức âm lượng trong phiên để mọi khung xem (kể cả cửa sổ phóng to) dùng chung.
+    private static double s_volume = 80;
+
     private readonly LibVlcHost _host;
     private readonly VideoView _view = new();
     private readonly Grid _stage = new();
     private readonly EmptyState _empty = new() { Icon = SymbolRegular.Video24, Text = "Chưa có video để xem trước. Kết quả sẽ hiện ở đây khi chạy xong." };
     private readonly Button _toggle = new() { Icon = new SymbolIcon(SymbolRegular.Play24), ToolTip = "Phát", IsEnabled = false };
-    private readonly Slider _seek = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, IsEnabled = false, ToolTip = "Vị trí phát" };
-    private readonly Slider _volume = new() { Minimum = 0, Maximum = 100, Value = 80, Width = 96, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Âm lượng" };
+    // IsMoveToPointEnabled: bấm vào thanh thì nhảy thẳng tới điểm đó (mặc định WPF chỉ nhích từng bước).
+    private readonly Slider _seek = new() { Minimum = 0, Maximum = 1, IsMoveToPointEnabled = true, Margin = new Thickness(12, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center, IsEnabled = false, ToolTip = "Vị trí phát" };
+    private readonly Slider _volume = new() { Minimum = 0, Maximum = 100, Value = 80, IsMoveToPointEnabled = true, Width = 96, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Âm lượng" };
     private readonly TextBlock _time = new() { Text = "00:00 / 00:00", MinWidth = 96, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
     private readonly Button _expand = new() { Icon = new SymbolIcon(SymbolRegular.FullScreenMaximize24), ToolTip = "Phóng to (Esc để đóng)", IsEnabled = false };
+    private readonly Grid _holder = new();
+    private readonly Border _frame;
+    private double _aspect;
     private MediaPlayer? _player;
     private bool _updatingSeek;
-    private Action<MediaPreviewPane>? _reopen;
+    private Action<MediaPreviewPane, bool>? _reopen;
     private long _startAt;
     private long _resumeAt;
     private float _resumePosition;
+    private Task _releasing = Task.CompletedTask;
 
     public MediaPreviewPane(LibVlcHost host)
     {
@@ -59,20 +67,29 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         DockPanel.SetDock(transport, Dock.Bottom);
 
         _stage.Children.Add(_empty);
-        var stage = Rounded(_stage, "SolidBackgroundFillColorTertiaryBrush");
-        stage.ClipToBounds = true;
-        Content = new DockPanel { Children = { transport, stage } };
+        _frame = Rounded(_stage, "SolidBackgroundFillColorTertiaryBrush");
+        _frame.ClipToBounds = true;
+        _holder.Children.Add(_frame);
+        _holder.SizeChanged += (_, _) => FitFrame();
+        Content = new DockPanel { Children = { transport, _holder } };
 
         _toggle.Click += (_, _) => TogglePlay();
         _expand.Click += (_, _) => Expand();
         _seek.ValueChanged += (_, e) =>
         {
-            if (!_updatingSeek && _player is { IsSeekable: true }) _player.Position = (float)e.NewValue;
+            if (_updatingSeek || _player is null) return;
+            if (HasEnded) Reopen((long)(e.NewValue * _player.Length), false, (float)e.NewValue);
+            else if (_player.IsSeekable) _player.Position = (float)e.NewValue;
         };
+        _volume.Value = s_volume;
         _volume.ValueChanged += (_, e) =>
         {
+            s_volume = e.NewValue;
             if (_player is not null) _player.Volume = (int)e.NewValue;
         };
+        Focusable = true;
+        MouseDown += (_, _) => Focus();
+        PreviewKeyDown += OnKeyDown;
         Unloaded += (_, _) => Release();
         Loaded += (_, _) => Restore();
     }
@@ -83,16 +100,44 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         if (_player is not { Media: not null } player) return;
         _resumeAt = Math.Max(0, player.Time);
         _resumePosition = Math.Max(0, player.Position);
-        player.Stop();
-        player.Media = null;
+        // Stop() chờ LibVLC dừng luồng phát, có thể chặn UI lâu; Restore chờ xong rồi mới nạp lại.
+        _releasing = Task.Run(() =>
+        {
+            player.Stop();
+            player.Media = null;
+        });
+    }
+
+    private void OnKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (_player?.Media is null || e.OriginalSource is System.Windows.Controls.Primitives.ButtonBase or Slider) return;
+        switch (e.Key)
+        {
+            case System.Windows.Input.Key.Space:
+                TogglePlay();
+                break;
+            case System.Windows.Input.Key.Left or System.Windows.Input.Key.Right:
+                Seek(Math.Max(0, _player.Time + (e.Key == System.Windows.Input.Key.Left ? -5000 : 5000)) / 1000d);
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
     }
 
     /// <summary>Quay lại màn: nạp lại media đã nhả (chưa phát), mốc cũ áp khi bấm phát hoặc khi được tua.</summary>
     private void Restore()
     {
+        if (!_releasing.IsCompleted)
+        {
+            _releasing.ContinueWith(_ => Restore(), TaskScheduler.FromCurrentSynchronizationContext());
+            return;
+        }
+
         if (_reopen is null || _player?.Media is not null) return;
         var at = _resumeAt;
-        _reopen(this);
+        _reopen(this, false);
         _startAt = at;
         _updatingSeek = true;
         _seek.Value = _resumePosition;
@@ -111,7 +156,8 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
     {
         if (!double.IsFinite(seconds) || _player is null) return;
         var ms = (long)(Math.Max(0, seconds) * 1000);
-        if (_player.IsSeekable) _player.Time = ms;
+        if (HasEnded) Reopen(ms, false, _player.Length > 0 ? (float)Math.Min(1, (double)ms / _player.Length) : 0);
+        else if (_player.IsSeekable) _player.Time = ms;
         else _startAt = ms;
     }
     public void Pause()
@@ -127,6 +173,29 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         _seek.Value = 0;
         _toggle.IsEnabled = _seek.IsEnabled = _expand.IsEnabled = false;
         _time.Text = "00:00 / 00:00";
+        _aspect = 0;
+        FitFrame();
+    }
+
+    /// <summary>Khung xem co giãn theo tỉ lệ video (dọc/ngang), lớn nhất vừa vùng hiển thị; chưa biết kích thước thì phủ kín.</summary>
+    private void FitFrame()
+    {
+        if (_aspect <= 0 || _holder.ActualWidth <= 0 || _holder.ActualHeight <= 0)
+        {
+            _frame.Width = _frame.Height = double.NaN;
+            return;
+        }
+        var width = Math.Min(_holder.ActualWidth, _holder.ActualHeight * _aspect);
+        _frame.Width = width;
+        _frame.Height = width / _aspect;
+    }
+
+    private void ReadVideoSize()
+    {
+        uint width = 0, height = 0;
+        if (_player?.Size(0, ref width, ref height) != true || width == 0 || height == 0) return;
+        _aspect = (double)width / height;
+        FitFrame();
     }
 
     /// <summary>Câu hướng dẫn khi chưa có media.</summary>
@@ -142,7 +211,7 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         EnsurePlayer();
         var type = Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? FromType.FromLocation : FromType.FromPath;
         using var media = new LibVLCSharp.Shared.Media(_host.Instance, pathOrUrl, type);
-        _reopen = pane => pane.Open(pathOrUrl);
+        _reopen = (pane, play) => pane.Open(pathOrUrl, play);
         Load(media, autoPlay);
     }
 
@@ -154,7 +223,7 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         if (headers.TryGetValue("User-Agent", out var agent)) media.AddOption(":http-user-agent=" + agent);
         if (headers.TryGetValue("Referer", out var referrer)) media.AddOption(":http-referrer=" + referrer);
         if (audioUrl is not null) media.AddSlave(MediaSlaveType.Audio, 4, audioUrl);
-        _reopen = pane => pane.OpenStream(videoUrl, audioUrl, headers);
+        _reopen = (pane, play) => pane.OpenStream(videoUrl, audioUrl, headers, play);
         Load(media, autoPlay);
     }
 
@@ -163,8 +232,12 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         var player = Interlocked.Exchange(ref _player, null);
         if (player is null) return;
         _view.MediaPlayer = null;
-        player.Stop();
-        player.Dispose();
+        // Stop/Dispose chờ LibVLC dừng luồng phát nên không chạy trên UI thread.
+        _ = Task.Run(() =>
+        {
+            player.Stop();
+            player.Dispose();
+        });
     }
 
     private static Border Rounded(UIElement child, string background)
@@ -178,17 +251,33 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
 
     private void Load(LibVLCSharp.Shared.Media media, bool autoPlay)
     {
+        // LibVLC không vẽ hình khi chưa phát: không tự phát thì mở ở trạng thái dừng tại khung đầu để khung xem luôn có hình.
+        if (!autoPlay) media.AddOption(":start-paused");
         _player!.Media = media;
         _seek.Value = 0;
         _toggle.IsEnabled = _seek.IsEnabled = _expand.IsEnabled = true;
-        if (autoPlay) _player.Play();
+        _player.Play();
     }
 
-    private void TogglePlay()
+    public void TogglePlay()
     {
         if (_player?.Media is null) return;
-        if (_player.IsPlaying) _player.Pause();
+        if (HasEnded) Reopen(0, true, 0);
+        else if (_player.IsPlaying) _player.Pause();
         else _player.Play();
+    }
+
+    // Phát hết video LibVLC ở trạng thái Ended: Play() và tua đều bị bỏ qua (media lại có start-paused), nên nạp lại media rồi tua tới mốc.
+    private bool HasEnded => _player?.State is VLCState.Ended or VLCState.Error;
+
+    private void Reopen(long at, bool play, float position)
+    {
+        if (_reopen is null) return;
+        _reopen(this, play);
+        _startAt = at;
+        _updatingSeek = true;
+        _seek.Value = position;
+        _updatingSeek = false;
     }
 
     /// <summary>
@@ -214,9 +303,8 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
         DialogKeys.CloseOnEscape(window);
         window.Loaded += (_, _) =>
         {
-            _reopen(pane);
+            _reopen(pane, true);
             pane._startAt = resume;
-            pane._player?.Play();
         };
         window.Closed += (_, _) =>
         {
@@ -248,10 +336,17 @@ public sealed class MediaPreviewPane : UserControl, IDisposable
             if (_startAt > 0 && _player is not null) _player.Time = _startAt;
             _startAt = 0;
         });
-        _player.Paused += (_, _) => Dispatcher.BeginInvoke(() => ShowPlaying(false));
+        _player.Paused += (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            ShowPlaying(false);
+            // Mở ở trạng thái dừng (start-paused) có thể không qua Playing: tua tới mốc tiếp nối ở đây để hiện đúng khung.
+            if (_startAt > 0 && _player is { IsSeekable: true }) _player.Time = _startAt;
+            _startAt = 0;
+        });
         _player.Stopped += (_, _) => Dispatcher.BeginInvoke(() => ShowPlaying(false));
         _player.EndReached += (_, _) => Dispatcher.BeginInvoke(() => ShowPlaying(false));
         _player.PositionChanged += (_, e) => Dispatcher.BeginInvoke(() => ShowPosition(e.Position));
+        _player.Vout += (_, _) => Dispatcher.BeginInvoke(ReadVideoSize);
     }
 
     private void ShowPosition(float position)

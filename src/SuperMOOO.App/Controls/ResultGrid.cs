@@ -40,14 +40,16 @@ public sealed class ResultGrid : UserControl
             ClearButtonEnabled = true, Margin = new Thickness(0, 0, 8, 8)
         };
         filter.SetBinding(System.Windows.Controls.TextBox.TextProperty,
-            new Binding(nameof(ResultGridViewModel.FilterText)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+            new Binding(nameof(ResultGridViewModel.FilterText)) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged, Delay = 250 });
 
         var bar = new WrapPanel();
         bar.Children.Add(filter);
-        bar.Children.Add(Tool("Xuất bảng", SymbolRegular.ArrowExportLtr24, nameof(ResultGridViewModel.ExportTableCommand), "Xuất các dòng đang hiện ra Excel (.xlsx) hoặc CSV"));
+        bar.Children.Add(Tool("Xuất Excel/CSV", SymbolRegular.ArrowExportLtr24, nameof(ResultGridViewModel.ExportTableCommand), "Xuất các dòng đang hiện ra Excel (.xlsx) hoặc CSV"));
         bar.Children.Add(Tool("Lưu JSON", SymbolRegular.Save24, nameof(ResultGridViewModel.SaveResultCommand), "Lưu kết quả đang hiện ra file JSON"));
-        bar.Children.Add(Tool("Dùng dòng đã chọn", SymbolRegular.ArrowEnterLeft24, nameof(ResultGridViewModel.UseSelectedCommand), "Nạp các dòng đã chọn vào form"));
-        bar.Children.Add(Tool("Đưa vào tải", SymbolRegular.ArrowDownload24, nameof(ResultGridViewModel.SendToDownloadCommand), "Xếp mỗi dòng có liên kết thành một job tải (S09)"));
+        var use = Tool("Dùng dòng đã chọn", SymbolRegular.ArrowEnterLeft24, nameof(ResultGridViewModel.UseSelectedCommand), "Nạp các dòng đã chọn vào form");
+        use.SetBinding(VisibilityProperty, new Binding(nameof(ResultGridViewModel.CanUseRows)) { Converter = new BooleanToVisibilityConverter() });
+        bar.Children.Add(use);
+        bar.Children.Add(Tool("Đưa vào tải", SymbolRegular.ArrowDownload24, nameof(ResultGridViewModel.SendToDownloadCommand), "Xếp mỗi dòng có liên kết thành một tác vụ tải (S09)"));
 
         var status = new TextBlock { Margin = new Thickness(0, 8, 0, 0) };
         status.SetResourceReference(StyleProperty, "Hint");

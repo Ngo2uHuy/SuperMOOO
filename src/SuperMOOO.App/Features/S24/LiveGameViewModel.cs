@@ -27,6 +27,7 @@ public sealed partial class LiveGameViewModel : ObservableObject
     private readonly ConcurrentQueue<string> _pending = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _attached;
+    private bool _idleShown;
     private string _lastConnection = "";
 
     public LiveGameViewModel(LiveGameSessionService session, LiveGameEngine engine, ISettingsStore settings,
@@ -144,6 +145,7 @@ public sealed partial class LiveGameViewModel : ObservableObject
     private async Task StopAsync()
     {
         if (!CanStop) return;
+        if (!_session.Simulated && !await _dialogs.ConfirmAsync("Dừng phiên live", "Phiên đang kết nối TikTok thật. Dừng phiên và lưu thống kê?")) return;
         Busy = true;
         try { await _session.StopAsync(); Refresh(); await RefreshWeeklyAsync(); _dialogs.Info("Live tương tác", "Đã dừng phiên và lưu thống kê."); }
         catch (Exception e) { _dialogs.Error(e.Message); }
@@ -211,7 +213,7 @@ public sealed partial class LiveGameViewModel : ObservableObject
             var rules = await SaveRulesCoreAsync();
             var rule = rules[Rules.IndexOf(editor)];
             _session.TestRule(rule, editor.Gift?.Coins ?? _catalog.Find(rule.GiftId)?.Coins ?? 1);
-            _dialogs.Info("Bắn thử", $"Đã gửi sự kiện thử cho luật \"{(rule.Label.Length > 0 ? rule.Label : rule.Trigger)}\". Sự kiện thử không tính vào sổ công đức và thống kê.");
+            _dialogs.Info("Thử luật", $"Đã gửi sự kiện thử cho luật \"{(rule.Label.Length > 0 ? rule.Label : rule.Trigger)}\". Sự kiện thử không tính vào sổ công đức và thống kê.");
         }
         catch (Exception e) { _dialogs.Error(e.Message); }
         finally { Busy = false; }
@@ -278,12 +280,16 @@ public sealed partial class LiveGameViewModel : ObservableObject
     private void Refresh()
     {
         Running = _session.IsRunning;
+        // Rảnh (không phiên, không sự kiện chờ) thì chỉ cập nhật một lần rồi bỏ qua các nhịp 1 s sau.
+        var idle = !Running && _pending.IsEmpty;
+        if (idle && _idleShown) return;
+        _idleShown = idle;
         Url = Running ? _session.Url : "";
         var state = _engine.Snapshot();
         Status = state.Status;
         Notice = state.Notice;
         Stats = $"{state.ViewerCount:N0} người xem · {state.Viewers.Count:N0} nhân vật · {state.Incense:N0} nén hương · {state.Prayers:N0} lời niệm · {state.Likes:N0} tim";
-        Top.Clear(); foreach (var donor in state.Top) Top.Add(donor);
+        Top.Sync(state.Top, d => d.UserId, d => d);
         while (_pending.TryDequeue(out var message)) { Events.Insert(0, message); if (Events.Count > 100) Events.RemoveAt(100); }
     }
 

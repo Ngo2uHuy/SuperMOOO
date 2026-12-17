@@ -11,7 +11,8 @@
                     Description="Biến đổi video (khung hình, hiệu ứng, logo, giọng đọc, phụ đề) rồi xuất một file hoặc cả danh sách.">
       <StackPanel Orientation="Horizontal">
         <ui:Button Content="Chỉnh trong Timeline" Command="{Binding EditTimelineCommand}" ToolTip="Chuyển nguồn và thành phần sang màn dựng Timeline" />
-      <ui:Button Appearance="Primary" Content="Xuất video" Icon="{ui:SymbolIcon VideoClip24}" Command="{Binding ExportCommand}" />
+        <ui:Button Content="Xuất hàng loạt" Icon="{ui:SymbolIcon VideoClipMultiple24}" Command="{Binding ExportBatchCommand}" ToolTip="Xuất mọi video nguồn với cùng thiết lập" />
+        <ui:Button Appearance="Primary" Content="Xuất video" Icon="{ui:SymbolIcon VideoClip24}" Command="{Binding ExportCommand}" />
       </StackPanel>
     </c:ScreenHeader>
 
@@ -24,7 +25,7 @@
               <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <TextBlock Style="{StaticResource CardTitle}" Text="Video nguồn" Margin="0" VerticalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                  <ui:Button Content="Thêm file" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddFileCommand}" />
+                  <ui:Button Content="Thêm file…" Icon="{ui:SymbolIcon Add24}" Command="{Binding AddFileCommand}" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="Thêm cả thư mục video" Command="{Binding AddFolderCommand}" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Subtract24}" ToolTip="Bỏ video đang chọn khỏi danh sách" Command="{Binding RemoveSourceCommand}" />
                   <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon MusicNote224}" ToolTip="Tách audio của video đang chọn" Command="{Binding ExtractAudioCommand}" />
@@ -56,7 +57,7 @@
                         </DataTemplate>
                       </ListBox.ItemTemplate>
                     </ListBox>
-                    <c:EmptyState Icon="ArrowDownload24" Text="Chưa có video đã tải. Tải ở S09 hoặc đưa vào tải từ S10/S11."
+                    <c:EmptyState Icon="ArrowDownload24" Text="Chưa có video đã tải. Tải ở màn Tải &amp; quét video hoặc đưa vào tải từ màn Theo dõi &amp; lắng nghe MXH."
                                   Visibility="{Binding Downloaded.Count, Converter={StaticResource EmptyToVis}}" IsHitTestVisible="False" />
                   </Grid>
                 </DockPanel>
@@ -74,15 +75,15 @@
             </DockPanel>
           </ui:Card>
           <TabControl>
-            <TabItem Header="Preset &amp; hình">
+            <TabItem Header="Mẫu &amp; hình">
               <ContentControl HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel Margin="0,12,16,0">
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
-                      <TextBlock Style="{StaticResource CardTitle}" Text="Preset" />
+                      <TextBlock Style="{StaticResource CardTitle}" Text="Mẫu" />
                       <DockPanel>
-                        <ui:Button DockPanel.Dock="Right" Content="Áp preset" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyPresetCommand}" Margin="8,0,0,0"
-                                   ToolTip="Thay toàn bộ thiết lập bằng preset đang chọn" />
+                        <ui:Button DockPanel.Dock="Right" Content="Áp dụng mẫu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyPresetCommand}" Margin="8,0,0,0"
+                                   ToolTip="Thay toàn bộ thiết lập bằng mẫu đang chọn" />
                         <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" DisplayMemberPath="Name" />
                       </DockPanel>
                     </StackPanel>
@@ -327,7 +328,7 @@
                       </Grid>
                       <ui:TextBox Text="{Binding ScriptText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" Height="96"
                                   VerticalContentAlignment="Top" PlaceholderText="Nhập kịch bản cần đọc…" />
-                      <ui:Button Content="Tạo giọng &amp; tự khớp phụ đề" Icon="{ui:SymbolIcon MicSparkle24}" Command="{Binding GenerateVoiceoverCommand}" Margin="0,12,0,0" />
+                      <ui:Button Content="Tạo giọng &amp; khớp phụ đề" Icon="{ui:SymbolIcon MicSparkle24}" Command="{Binding GenerateVoiceoverCommand}" Margin="0,12,0,0" />
                     </StackPanel>
                   </ui:Card>
                 </StackPanel>
@@ -345,7 +346,7 @@
                       <ComboBox ItemsSource="{x:Static local:ReupStudioViewModel.TimeBases}" SelectedItem="{Binding Settings.SubtitleTimeBase}" Width="110" />
                     </WrapPanel>
                     <DockPanel Margin="0,0,0,12">
-                      <ui:Button DockPanel.Dock="Right" Content="Áp kiểu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyStylePresetCommand}" Margin="8,0,0,0" />
+                      <ui:Button DockPanel.Dock="Right" Content="Áp dụng mẫu" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding ApplyStylePresetCommand}" Margin="8,0,0,0" />
                       <ComboBox ItemsSource="{Binding StylePresets}" SelectedItem="{Binding SelectedStylePreset}" DisplayMemberPath="Name" />
                     </DockPanel>
                     <Grid>
@@ -434,7 +435,7 @@
                         <c:Field Grid.Row="1" Header="Bộ mã hoá">
                           <ComboBox ItemsSource="{Binding Encoders}" SelectedItem="{Binding Settings.Encoder}" />
                         </c:Field>
-                        <c:Field Grid.Row="1" Grid.Column="2" Header="Preset mã hoá">
+                        <c:Field Grid.Row="1" Grid.Column="2" Header="Mẫu mã hoá">
                           <ComboBox ItemsSource="{Binding EncodePresets}" SelectedItem="{Binding Settings.EncodePreset}" />
                         </c:Field>
                         <c:Field Grid.Row="1" Grid.Column="4" Header="Khi giọng dài hơn video">
@@ -449,24 +450,23 @@
             </TabItem>
           </TabControl>
           <c:JobStatusBar Margin="0,12,16,0" />
-          <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,16,0" />
           </StackPanel>
         </ScrollViewer>
       </c:SplitView.Primary>
 
       <c:SplitView.Secondary>
         <DockPanel>
+          <c:ScreenJobsPanel x:Name="ScreenJobs" DockPanel.Dock="Bottom" Margin="0,12,0,0" />
           <ui:Card DockPanel.Dock="Bottom" Style="{StaticResource Section}" Margin="0,12,0,0">
             <StackPanel>
               <DockPanel>
                 <TextBlock DockPanel.Dock="Left" Text="Mốc xem trước" VerticalAlignment="Center" Margin="0,0,12,0" />
                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding ScrubSeconds, StringFormat={}{0:0} s}" />
-                <Slider Minimum="0" Maximum="600" Value="{Binding ScrubSeconds}" VerticalAlignment="Center" />
+                <Slider Minimum="0" Maximum="{Binding ScrubMax}" Value="{Binding ScrubSeconds}" VerticalAlignment="Center" />
               </DockPanel>
               <WrapPanel Margin="0,12,0,0">
                 <ui:Button Content="Xem đoạn 6 s" Icon="{ui:SymbolIcon Play24}" Command="{Binding PreviewClipCommand}" Margin="0,0,8,8" />
                 <ui:Button Content="Chụp khung" Icon="{ui:SymbolIcon Camera24}" Command="{Binding PreviewFrameCommand}" Margin="0,0,8,8" />
-                <ui:Button Content="Xuất hàng loạt" Icon="{ui:SymbolIcon VideoClipMultiple24}" Command="{Binding ExportBatchCommand}" Margin="0,0,8,8" />
                 <ui:Button Content="Mở kết quả" Icon="{ui:SymbolIcon Open24}" Command="{Binding OpenOutputCommand}" Margin="0,0,8,8" />
                 <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Mở thư mục kết quả" Command="{Binding OpenOutputFolderCommand}" Margin="0,0,0,8" />
               </WrapPanel>

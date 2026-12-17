@@ -16,5 +16,9 @@ public interface IToolLocator { string Resolve(ToolKind tool); bool TryResolve(T
 
 public interface IProcessRunner { Task<ProcessResult> RunAsync(ProcessSpec spec, IProgress<string>? lines, CancellationToken ct); } // ArgumentList, Job Object, huỷ = kill cây
 public interface IMediaProbe { Task<MediaInfo> ProbeAsync(string path, CancellationToken ct); }  // ffprobe JSON; lỗi → MediaProbeException
-public interface INotifier { Task SendAsync(string message, CancellationToken ct); }               // Telegram
+public interface INotifier
+{
+    Task SendAsync(string message, CancellationToken ct);
+    Task SendMediaAsync(string message, string mediaPath, CancellationToken ct = default) => SendAsync(message, ct);
+}
 public interface ICapabilityReporter { string Area { get; } Task<CapabilityReport> ReportAsync(CancellationToken ct); }

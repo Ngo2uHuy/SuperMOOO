@@ -26,7 +26,7 @@ public sealed class YouTubeConnectorOptions
 }
 
 /// <summary>YouTube Data API v3 qua HttpClient (không dùng Google client library).</summary>
-public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : ISocialConnector
+public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : ISocialConnector, IPostPublishConnector, IChannelInfoConnector
 {
     public const string Api = "https://www.googleapis.com/youtube/v3";
     public const string UploadApi = "https://www.googleapis.com/upload/youtube/v3";
@@ -53,6 +53,7 @@ public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : 
         var upload = Need(GoogleOAuthProvider.UploadScope);
         var read = Need(GoogleOAuthProvider.ReadonlyScope);
         var analytics = Need(GoogleOAuthProvider.AnalyticsScope);
+        var manage = scopes.Contains(GoogleOAuthProvider.ManageScope) ? CapabilityStatus.Supported : Need(GoogleOAuthProvider.ForceSslScope);
         return
         [
             new(Capability.UploadVideo, upload, "Project chưa qua audit của YouTube: video upload qua API bị khóa ở chế độ riêng tư."),
@@ -60,7 +61,9 @@ public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : 
             new(Capability.ReadPublishStatus, read),
             new(Capability.ScheduleNative, upload, "status.publishAt: upload sớm ở chế độ riêng tư, YouTube tự công khai đúng giờ."),
             new(Capability.ReconcilePost, read),
-            new(Capability.UpdateChannelInfo, CapabilityStatus.NotSupported, "Chưa triển khai."),
+            new(Capability.UpdateChannelInfo, manage, manage == CapabilityStatus.Supported
+                ? $"Sửa mô tả và từ khoá kênh ({ChannelUpdateCost} units quota mỗi lần lưu). Tên kênh chỉ đổi được trong YouTube Studio."
+                : $"Cần quyền youtube.force-ssl: {ForceSslHint}."),
             new(Capability.CreateChannel, CapabilityStatus.NotSupported, "API YouTube không có tạo kênh: tạo kênh trên YouTube rồi kết nối."),
             new(Capability.ReadAnalytics, analytics, analytics == CapabilityStatus.Supported
                 ? "View/like/comment/subscriber (Data API) và watch time/chia sẻ (YouTube Analytics)."
@@ -101,6 +104,9 @@ public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : 
         }
         if (v.PublishAtUtc is not null && v.Privacy != PublishPrivacy.Public)
             issues.Add(new("NATIVE_SCHEDULE_PRIVACY", "Hẹn giờ bằng YouTube chỉ dùng khi chế độ hiển thị đích là Công khai."));
+        // YouTube từ chối localizations khi snippet không có defaultLanguage.
+        if (v.Localizations is { Count: > 0 } && string.IsNullOrWhiteSpace(v.DefaultLanguage))
+            issues.Add(new("LOCALIZATION_NO_DEFAULT_LANGUAGE", "Có bản dịch tiêu đề/mô tả thì phải chọn ngôn ngữ mặc định của video."));
         return issues;
     }
 
@@ -293,6 +299,186 @@ public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : 
 
     public string RemoteUrl(string remoteId) => "https://www.youtube.com/watch?v=" + remoteId;
 
+    // Chi phí quota theo tài liệu YouTube Data API v3.
+    private const int ThumbnailCost = 50;
+    private const int CaptionCost = 400;
+    private const int CommentCost = 50;
+    private const string ForceSslHint = "bật \"Xin quyền phụ đề và bình luận YouTube\" trong Cài đặt → Đăng bài rồi kết nối lại tài khoản";
+
+    public async Task<IReadOnlyList<string>> AfterPublishAsync(ConnectorSession session, string remoteId, PostPublishExtras extras,
+        string? grantedScopes, Func<int, CancellationToken, Task> consumeQuota, CancellationToken ct)
+    {
+        var notes = new List<string>();
+        var forceSsl = (grantedScopes ?? "").Split([' ', ','], StringSplitOptions.RemoveEmptyEntries).Contains(GoogleOAuthProvider.ForceSslScope);
+        var id = Uri.EscapeDataString(remoteId);
+
+        if (extras.ThumbnailPath is { } thumb)
+            await StepAsync(notes, "Thumbnail", async () =>
+            {
+                await consumeQuota(ThumbnailCost, ct);
+                var bytes = await File.ReadAllBytesAsync(thumb, ct);
+                var mime = Path.GetExtension(thumb).Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
+                await PostAsync(session, $"{UploadApi}/thumbnails/set?videoId={id}&uploadType=media", () =>
+                {
+                    var content = new ByteArrayContent(bytes);
+                    content.Headers.ContentType = new MediaTypeHeaderValue(mime);
+                    return content;
+                }, ct);
+            }, e => e.HttpStatus == 403
+                ? "Thumbnail: kênh chưa được bật thumbnail tuỳ chỉnh (xác minh số điện thoại trong YouTube Studio) hoặc thiếu quyền; đặt tay trong YouTube Studio."
+                : null);
+
+        if (extras.Subtitles.Count > 0 && !forceSsl)
+            notes.Add($"Phụ đề ({string.Join(", ", extras.Subtitles.Keys)}): chưa có quyền youtube.force-ssl, chưa đăng. Muốn tự đăng thì {ForceSslHint}; hoặc tải lên tay trong YouTube Studio.");
+        else
+            foreach (var (lang, path) in extras.Subtitles)
+                await StepAsync(notes, $"Phụ đề {lang}", async () =>
+                {
+                    await consumeQuota(CaptionCost, ct);
+                    var bytes = await File.ReadAllBytesAsync(path, ct);
+                    var meta = new JsonObject
+                    {
+                        ["snippet"] = new JsonObject { ["videoId"] = remoteId, ["language"] = lang, ["name"] = "", ["isDraft"] = false }
+                    }.ToJsonString();
+                    await PostAsync(session, $"{UploadApi}/captions?uploadType=multipart&part=snippet", () =>
+                    {
+                        var multipart = new MultipartContent("related")
+                        {
+                            new StringContent(meta, Encoding.UTF8, "application/json"),
+                            new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("application/octet-stream") } }
+                        };
+                        return multipart;
+                    }, ct);
+                }, e => e.Reason is "insufficientPermissions" || e.HttpStatus == 403 ? $"Phụ đề {lang}: YouTube từ chối ({e.Message}). Nếu thiếu quyền thì {ForceSslHint}." : null);
+
+        if (!string.IsNullOrWhiteSpace(extras.FirstComment))
+        {
+            if (!forceSsl)
+                notes.Add($"Bình luận đầu: chưa có quyền youtube.force-ssl, chưa đăng. Muốn tự đăng thì {ForceSslHint}; hoặc đăng tay rồi ghim.");
+            else if (await StepAsync(notes, "Bình luận đầu", async () =>
+                     {
+                         await consumeQuota(CommentCost, ct);
+                         var body = new JsonObject
+                         {
+                             ["snippet"] = new JsonObject
+                             {
+                                 ["channelId"] = extras.ChannelId,
+                                 ["videoId"] = remoteId,
+                                 ["topLevelComment"] = new JsonObject { ["snippet"] = new JsonObject { ["textOriginal"] = extras.FirstComment.Trim() } }
+                             }
+                         }.ToJsonString();
+                         await PostAsync(session, $"{Api}/commentThreads?part=snippet", () => new StringContent(body, Encoding.UTF8, "application/json"), ct);
+                     }, e => e.HttpStatus == 403
+                         ? $"Bình luận đầu: YouTube từ chối ({e.Message}). Video riêng tư/đang chờ giờ công khai hoặc tắt bình luận thì đăng tay sau khi công khai."
+                         : null))
+                notes.Add("Đã đăng bình luận đầu. API không ghim được: vào YouTube Studio → Bình luận để ghim tay.");
+        }
+        return notes;
+    }
+
+    /// <summary>Một việc sau đăng: lỗi (trừ huỷ) thành ghi chú, không làm hỏng các việc còn lại.</summary>
+    private static async Task<bool> StepAsync(List<string> notes, string name, Func<Task> run, Func<ConnectorException, string?> explain)
+    {
+        try
+        {
+            await run();
+            return true;
+        }
+        catch (ConnectorException e)
+        {
+            notes.Add(explain(e) ?? $"{name}: {e.Message}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            notes.Add($"{name}: không đọc được file ({e.Message}).");
+        }
+        catch (Exception e) when (e is NetworkRequestBlockedException or AccountRouteUnavailableException)
+        {
+            notes.Add($"{name}: {e.Message}");
+        }
+        return false;
+    }
+
+    private async Task PostAsync(ConnectorSession session, string url, Func<HttpContent> content, CancellationToken ct)
+    {
+        using var response = await SendAuthorizedAsync(session, token =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content() };
+            request.Headers.Authorization = ConnectorHttp.Bearer(token);
+            return request;
+        }, options.ApiTimeout, ct);
+        if (!response.IsSuccessStatusCode) throw await MapErrorAsync(response, ct);
+    }
+
+    // --- Thông tin kênh (brandingSettings) ---
+
+    private const int ChannelListCost = 1;
+    private const int ChannelUpdateCost = 50;
+    public const int MaxChannelDescriptionChars = 1000;
+    public const int MaxChannelKeywordsChars = 500;
+
+    public string? ValidateChannelInfo(ChannelInfo info)
+    {
+        if (info.Description.Length > MaxChannelDescriptionChars) return $"Mô tả kênh tối đa {MaxChannelDescriptionChars} ký tự.";
+        var keywords = info.Keywords ?? [];
+        // Từ khoá chứa nháy kép làm YouTube cắt cụt cả danh sách.
+        if (keywords.Any(k => k.Contains('"'))) return "Từ khoá kênh không được chứa dấu nháy kép.";
+        if (JoinKeywords(keywords).Length > MaxChannelKeywordsChars) return $"Từ khoá kênh tối đa {MaxChannelKeywordsChars} ký tự (tính cả dấu cách và nháy quanh cụm nhiều từ).";
+        return null;
+    }
+
+    public async Task<ChannelInfo> GetChannelInfoAsync(ConnectorSession session, string remoteId, Func<int, CancellationToken, Task> consumeQuota,
+        CancellationToken ct)
+    {
+        var channel = (await ReadBrandingAsync(session, remoteId, consumeQuota, ct))["channel"];
+        return new ChannelInfo(ConnectorHttp.Str(channel?["description"]) ?? "", SplitKeywords(ConnectorHttp.Str(channel?["keywords"])));
+    }
+
+    public async Task UpdateChannelInfoAsync(ConnectorSession session, string remoteId, ChannelInfo info, Func<int, CancellationToken, Task> consumeQuota,
+        CancellationToken ct)
+    {
+        if (ValidateChannelInfo(info) is { } error) throw new ConnectorException(ConnectorErrorKind.Validation, error);
+        // channels.update ghi đè cả part: đọc brandingSettings hiện có rồi chỉ đổi mô tả/từ khoá, giữ nguyên các trường khác (trailer, quốc gia, ngôn ngữ…).
+        var branding = await ReadBrandingAsync(session, remoteId, consumeQuota, ct);
+        if (branding["channel"] is not JsonObject channel) branding["channel"] = channel = new JsonObject();
+        channel["description"] = info.Description;
+        if (info.Keywords is not null) channel["keywords"] = JoinKeywords(info.Keywords);
+        var body = new JsonObject { ["id"] = remoteId, ["brandingSettings"] = branding }.ToJsonString();
+
+        await consumeQuota(ChannelUpdateCost, ct);
+        using var response = await SendAuthorizedAsync(session, token =>
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, $"{Api}/channels?part=brandingSettings")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            request.Headers.Authorization = ConnectorHttp.Bearer(token);
+            return request;
+        }, options.ApiTimeout, ct);
+        if (!response.IsSuccessStatusCode) throw await MapErrorAsync(response, ct);
+    }
+
+    private async Task<JsonObject> ReadBrandingAsync(ConnectorSession session, string remoteId, Func<int, CancellationToken, Task> consumeQuota,
+        CancellationToken ct)
+    {
+        await consumeQuota(ChannelListCost, ct);
+        var json = await GetJsonAsync(session, $"{Api}/channels?part=brandingSettings&id={Uri.EscapeDataString(remoteId)}", ct);
+        var item = json?["items"]?.AsArray().FirstOrDefault()
+                   ?? throw new ConnectorException(ConnectorErrorKind.NotFound, "Không tìm thấy kênh YouTube (có thể đã bị xoá hoặc không thuộc tài khoản này).");
+        return item["brandingSettings"] is JsonObject branding ? branding.DeepClone().AsObject() : new JsonObject();
+    }
+
+    [GeneratedRegex("\"([^\"]*)\"|(\\S+)")]
+    private static partial Regex KeywordPattern();
+
+    /// <summary>keywords của kênh là chuỗi cách nhau bằng dấu cách; cụm nhiều từ nằm trong nháy kép.</summary>
+    public static List<string> SplitKeywords(string? keywords) =>
+        string.IsNullOrWhiteSpace(keywords) ? [] :
+        [.. KeywordPattern().Matches(keywords).Select(m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).Trim()).Where(k => k.Length > 0)];
+
+    public static string JoinKeywords(IEnumerable<string> keywords) =>
+        string.Join(' ', keywords.Select(k => k.Trim()).Where(k => k.Length > 0).Select(k => k.Any(char.IsWhiteSpace) ? $"\"{k}\"" : k));
+
     // --- HTTP ---
 
     private abstract record SessionProbe
@@ -311,21 +497,33 @@ public sealed partial class YouTubeConnector(YouTubeConnectorOptions options) : 
             ["containsSyntheticMedia"] = v.ContainsSyntheticMedia
         };
         if (v.PublishAtUtc is { } at) status["publishAt"] = at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'.000Z'", CultureInfo.InvariantCulture);
-        var body = new JsonObject
+        var snippet = new JsonObject
         {
-            ["snippet"] = new JsonObject
-            {
-                ["title"] = v.Title.Trim(),
-                ["description"] = v.Description,
-                ["tags"] = new JsonArray(v.Tags.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
-                ["categoryId"] = options.CategoryId
-            },
-            ["status"] = status
-        }.ToJsonString();
+            ["title"] = v.Title.Trim(),
+            ["description"] = v.Description,
+            ["tags"] = new JsonArray(v.Tags.Select(t => (JsonNode)JsonValue.Create(t)!).ToArray()),
+            ["categoryId"] = options.CategoryId
+        };
+        if (!string.IsNullOrWhiteSpace(v.DefaultLanguage))
+        {
+            snippet["defaultLanguage"] = v.DefaultLanguage.Trim();
+            snippet["defaultAudioLanguage"] = v.DefaultLanguage.Trim();
+        }
+        var json = new JsonObject { ["snippet"] = snippet, ["status"] = status };
+        var localized = v.Localizations?.Where(l => !string.Equals(l.Key, v.DefaultLanguage?.Trim(), StringComparison.OrdinalIgnoreCase)).ToList() ?? [];
+        if (localized.Count > 0 && snippet.ContainsKey("defaultLanguage"))
+        {
+            var map = new JsonObject();
+            foreach (var (lang, text) in localized)
+                map[lang] = new JsonObject { ["title"] = text.Title.Trim(), ["description"] = text.Description ?? "" };
+            json["localizations"] = map;
+        }
+        var body = json.ToJsonString();
+        var parts = json.ContainsKey("localizations") ? "snippet,status,localizations" : "snippet,status";
 
         using var response = await SendAuthorizedAsync(session, token =>
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, $"{UploadApi}/videos?uploadType=resumable&part=snippet,status")
+            var request = new HttpRequestMessage(HttpMethod.Post, $"{UploadApi}/videos?uploadType=resumable&part={parts}")
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };

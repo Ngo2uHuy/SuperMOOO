@@ -18,7 +18,7 @@ try {
     $tools = Join-Path $root 'tools'
     foreach ($required in 'ffmpeg.exe', 'ffprobe.exe', 'yt-dlp.exe', 'native_tts\audiocpp_server.exe',
             'native_tts\audiocpp_cli.exe', 'native_tts\sea_g2p_rs.dll', 'native_tts\sea_g2p.bin',
-            'audiocpp_v0.9.2_cpu\audiocpp_server.exe', 'audiocpp_v0.9.2_vulkan\audiocpp_server.exe', 'llama_cpp\llama-server.exe') {
+            'audiocpp_v0.9.4_cpu\audiocpp_server.exe', 'audiocpp_v0.9.4_vulkan\audiocpp_server.exe', 'llama_cpp\llama-server.exe') {
         if (-not (Test-Path (Join-Path $tools $required))) { throw "Thiếu công cụ bắt buộc: tools\$required" }
     }
     dotnet publish $project -c $Configuration -r win-x64 --self-contained true --artifacts-path (Join-Path $root 'artifacts\build') -o $publish
@@ -37,8 +37,8 @@ try {
         if ($LASTEXITCODE -ge 8) { throw 'Chép native_tts thất bại.' }
     }
 
-    # Runtime audio.cpp v0.9.2: bản AVX cho Supertonic/Qwen3-TTS/CosyVoice3/Irodori/Chatterbox/Breeze, bản Vulkan cho OmniVoice trên iGPU; model .gguf tải riêng.
-    foreach ($name in 'audiocpp_v0.9.2_cpu', 'audiocpp_v0.9.2_vulkan') {
+    # Runtime audio.cpp v0.9.4: bản AVX cho Supertonic/Qwen3-TTS/CosyVoice3/Irodori/Chatterbox/Breeze, bản Vulkan cho OmniVoice trên iGPU; model .gguf tải riêng.
+    foreach ($name in 'audiocpp_v0.9.4_cpu', 'audiocpp_v0.9.4_vulkan') {
         $runtime = Join-Path $tools $name
         if (Test-Path $runtime) {
             robocopy $runtime (Join-Path $packedTools $name) /E /XF *.gguf *.zip | Out-Null

@@ -31,7 +31,7 @@ public sealed class MediaFileRepository(IDbConnectionFactory factory) : IOutputR
     /// <summary>Thêm hoặc cập nhật theo path; trả về id.</summary>
     public async Task<long> UpsertAsync(MediaFileRecord file, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO media_file(path, kind, operation, source_url, size_bytes, mime, duration_ms, sha256, job_id, created_at)
             VALUES (@Path, @Kind, @Operation, @SourceUrl, @SizeBytes, @Mime, @DurationMs, @Sha256, @JobId, @now)
@@ -54,7 +54,7 @@ public sealed class MediaFileRepository(IDbConnectionFactory factory) : IOutputR
 
     public async Task<MediaFileRecord?> GetByPathAsync(string path, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM media_file WHERE path = @path", new { path }, cancellationToken: ct));
         return row is null ? null : ToRecord(row);
@@ -64,7 +64,7 @@ public sealed class MediaFileRepository(IDbConnectionFactory factory) : IOutputR
     public async Task<IReadOnlyList<MediaFileRecord>> QueryAsync(IReadOnlyList<string>? kinds = null, string? text = null,
         int limit = 200, int offset = 0, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var like = string.IsNullOrWhiteSpace(text) ? null : "%" + text.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
         // json_each để truyền danh sách kind dưới dạng một tham số, giữ SQL parameterized.
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
@@ -78,7 +78,7 @@ public sealed class MediaFileRepository(IDbConnectionFactory factory) : IOutputR
 
     public async Task<MediaFileRecord?> GetAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM media_file WHERE id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : ToRecord(row);
@@ -86,13 +86,13 @@ public sealed class MediaFileRepository(IDbConnectionFactory factory) : IOutputR
 
     public async Task<bool> DeleteAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteAsync(new CommandDefinition("DELETE FROM media_file WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
     }
 
     public async Task<IReadOnlyList<MediaFileRecord>> ListAsync(string? kind = null, int limit = 200, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM media_file WHERE @kind IS NULL OR kind = @kind
             ORDER BY created_at DESC, id DESC LIMIT @limit

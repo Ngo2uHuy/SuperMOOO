@@ -86,38 +86,48 @@ public sealed partial class MusicStudioService(IJobQueue jobs, LlmProviderRegist
         MusicProjectStore.Validate(project);
         if (project.Tracks.Count == 0) throw new InvalidOperationException("Thêm bài nhạc trước khi tạo.");
         var assets = Path.Combine(MusicProjectStore.Assets(path, project), "audio");
-        for (var i = 0; i < project.Tracks.Count; i++)
+        var total = project.Tracks.Count;
+        var finished = 0;
+        var saveLock = new SemaphoreSlim(1, 1);
+        // Chạy song song tối đa bằng số job lane Cloud mặc định; mỗi bài chỉ ghi vào track của nó, lưu dự án tuần tự qua saveLock.
+        using var slots = new SemaphoreSlim(2);
+        await Task.WhenAll(project.Tracks.Select(async (track, i) =>
         {
-            ct.ThrowIfCancellationRequested();
-            var track = project.Tracks[i];
-            if (track.ProviderId == "import")
+            await slots.WaitAsync(ct);
+            try
             {
-                if (!File.Exists(track.AudioPath)) throw new FileNotFoundException($"Không tìm thấy nhạc đã nhập: {track.Title}", track.AudioPath);
-                continue;
+                ct.ThrowIfCancellationRequested();
+                if (track.ProviderId == "import")
+                {
+                    if (!File.Exists(track.AudioPath)) throw new FileNotFoundException($"Không tìm thấy nhạc đã nhập: {track.Title}", track.AudioPath);
+                    return;
+                }
+                var sourceHash = string.IsNullOrWhiteSpace(track.SourceAudioPath) ? null : await MusicProjectStore.FileHashAsync(track.SourceAudioPath, ct);
+                var request = new MusicRequest(track.ProviderId, track.Prompt, track.Lyrics, checked((int)Math.Round(track.RequestedDurationSeconds)),
+                    track.Instrumental, track.SourceAudioPath, track.Strength, track.Seed, track.Model);
+                var key = MusicProjectStore.Hash(new { request, sourceHash });
+                if (track.GenerationKey != key || !File.Exists(track.AudioPath))
+                {
+                    var result = await music.GenerateAsync(request, new InlineProgress<string>(message =>
+                        progress?.Report(new ProgressInfo((double)Volatile.Read(ref finished) / total, $"Bài {i + 1}/{total}: {message}"))), ct);
+                    var info = await probe.ProbeAsync(result.Path, ct);
+                    if (info.Audio is null || info.Duration.TotalSeconds <= 0) throw new InvalidDataException("Provider không trả file nhạc hợp lệ.");
+                    track.AudioPath = await MusicProjectStore.CopyAssetAsync(result.Path, assets, ct);
+                    track.DurationSeconds = info.Duration.TotalSeconds;
+                    track.Model = result.Model;
+                    track.ProviderTaskId = result.RemoteId;
+                    track.GenerationKey = MusicProjectStore.Hash(new { request = request with { Model = result.Model }, sourceHash });
+                    track.LicenseNote = "Quyền thương mại phụ thuộc gói tài khoản và điều khoản provider tại thời điểm tạo; kiểm tra trước khi đăng.";
+                    track.ManifestPath = Path.Combine(MusicProjectStore.Assets(path, project), track.Id + ".json");
+                    await MusicProjectStore.WriteJsonAsync(track.ManifestPath, track, ct);
+                    await saveLock.WaitAsync(ct);
+                    try { await SaveAsync(project, path, ct); }
+                    finally { saveLock.Release(); }
+                }
+                progress?.Report(new ProgressInfo((double)Interlocked.Increment(ref finished) / total, $"Đã tạo nhạc {finished}/{total}"));
             }
-            var sourceHash = string.IsNullOrWhiteSpace(track.SourceAudioPath) ? null : await MusicProjectStore.FileHashAsync(track.SourceAudioPath, ct);
-            var request = new MusicRequest(track.ProviderId, track.Prompt, track.Lyrics, checked((int)Math.Round(track.RequestedDurationSeconds)),
-                track.Instrumental, track.SourceAudioPath, track.Strength, track.Seed, track.Model);
-            var key = MusicProjectStore.Hash(new { request, sourceHash });
-            if (track.GenerationKey != key || !File.Exists(track.AudioPath))
-            {
-                var index = i;
-                var result = await music.GenerateAsync(request, new InlineProgress<string>(message =>
-                    progress?.Report(new ProgressInfo((double)index / project.Tracks.Count, $"Bài {index + 1}/{project.Tracks.Count}: {message}"))), ct);
-                var info = await probe.ProbeAsync(result.Path, ct);
-                if (info.Audio is null || info.Duration.TotalSeconds <= 0) throw new InvalidDataException("Provider không trả file nhạc hợp lệ.");
-                track.AudioPath = await MusicProjectStore.CopyAssetAsync(result.Path, assets, ct);
-                track.DurationSeconds = info.Duration.TotalSeconds;
-                track.Model = result.Model;
-                track.ProviderTaskId = result.RemoteId;
-                track.GenerationKey = MusicProjectStore.Hash(new { request = request with { Model = result.Model }, sourceHash });
-                track.LicenseNote = "Quyền thương mại phụ thuộc gói tài khoản và điều khoản provider tại thời điểm tạo; kiểm tra trước khi đăng.";
-                track.ManifestPath = Path.Combine(MusicProjectStore.Assets(path, project), track.Id + ".json");
-                await MusicProjectStore.WriteJsonAsync(track.ManifestPath, track, ct);
-                await SaveAsync(project, path, ct);
-            }
-            progress?.Report(new ProgressInfo((double)(i + 1) / project.Tracks.Count, $"Đã tạo nhạc {i + 1}/{project.Tracks.Count}"));
-        }
+            finally { slots.Release(); }
+        }));
     }
 
     public async Task GenerateImagesAsync(MusicProject project, string path, string? provider = null, IProgress<ProgressInfo>? progress = null, CancellationToken ct = default)

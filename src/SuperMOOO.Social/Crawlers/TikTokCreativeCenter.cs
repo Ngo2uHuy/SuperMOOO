@@ -43,14 +43,14 @@ public sealed class TikTokCreativeCenter(CrawlHttp http, PlatformCredentials cre
         return headers;
     }
 
-    /// <summary>Hashtag nổi bật 7 ngày; industryId = ngành (vd 25000000000 Games), null = tất cả.</summary>
-    public async Task<List<CreativeCenterHashtag>> HashtagsAsync(string country, long? industryId, int max, CancellationToken ct)
+    /// <summary>Hashtag nổi bật trong days ngày (trang có kỳ 7/30/120); industryId = ngành (vd 25000000000 Games), null = tất cả.</summary>
+    public async Task<List<CreativeCenterHashtag>> HashtagsAsync(string country, long? industryId, int max, CancellationToken ct, int days = 7)
     {
         var headers = await HeadersAsync(ct);
         var result = new List<CreativeCenterHashtag>();
         for (var page = 1; result.Count < max && page <= 10; page++)
         {
-            var body = new JsonObject { ["timeRange"] = 7, ["countryCode"] = country, ["page"] = page, ["limit"] = Math.Min(50, max) };
+            var body = new JsonObject { ["timeRange"] = days, ["countryCode"] = country, ["page"] = page, ["limit"] = Math.Min(50, max) };
             if (industryId is { } industry) body["industryID"] = industry;
             var reply = await http.SendAsync(Platform, HttpMethod.Post, "https://ads.tiktok.com/CreativeOne/KnowledgeAPI/GetHashtagList", headers,
                 new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), ct: ct);

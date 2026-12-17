@@ -50,16 +50,30 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
 
     public event EventHandler<string>? ResultReady;
 
+    private bool _loading;
+
     public async Task LoadAsync()
     {
+        _loading = true;
         Language ??= Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
-        await GuardAsync(async () =>
-        {
-            foreach (var v in await voices.ListAsync(Language.Code)) Voices.Add(v);
-            HostVoice ??= Voices.FirstOrDefault(v => v.Gender == "male") ?? Voices.FirstOrDefault();
-            GuestVoice ??= Voices.FirstOrDefault(v => v.Gender == "female") ?? Voices.FirstOrDefault();
-        });
+        _loading = false;
+        await ReloadVoicesAsync();
     }
+
+    partial void OnLanguageChanged(LanguageChoice? value)
+    {
+        if (!_loading) _ = ReloadVoicesAsync();
+    }
+
+    /// <summary>Nạp giọng theo ngôn ngữ; giữ giọng đang chọn nếu ngôn ngữ mới vẫn có, không thì lấy mặc định theo giới tính.</summary>
+    private Task ReloadVoicesAsync() => GuardAsync(async () =>
+    {
+        var (host, guest) = (HostVoice?.Id, GuestVoice?.Id);
+        var list = await voices.ListAsync(Language?.Code ?? "vi");
+        Voices.Sync(list, v => v.Id, v => v);
+        HostVoice = Voices.FirstOrDefault(v => v.Id == host) ?? Voices.FirstOrDefault(v => v.Gender == "male") ?? Voices.FirstOrDefault();
+        GuestVoice = Voices.FirstOrDefault(v => v.Id == guest) ?? Voices.FirstOrDefault(v => v.Gender == "female") ?? Voices.FirstOrDefault();
+    });
 
     [RelayCommand]
     private void LoadDemo()
@@ -134,16 +148,7 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
     {
         if (HostVoice is null || GuestVoice is null) { Dialogs.Error("Chọn giọng cho cả MC và khách mời."); return; }
         TalkshowProject project;
-        try
-        {
-            project = new TalkshowProject
-            {
-                Title = Title, Topic = Topic, Prompt = Prompt, Language = Language?.Code ?? "vi", Turns = [.. TalkshowScript.Parse(ScriptText)],
-                Host = new VoiceSetting { VoiceId = HostVoice.Id, Speed = HostSpeed }, Guest = new VoiceSetting { VoiceId = GuestVoice.Id, Speed = GuestSpeed },
-                Stage = StagePath, Scenery = SceneryPath, Music = MusicPath, MusicVolume = MusicVolume, Height = Height, Captions = Captions,
-                ScreenKey = ScreenKey, OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null
-            };
-        }
+        try { project = BuildProject(Title, TalkshowScript.Parse(ScriptText)); }
         catch (FormatException ex)
         {
             Dialogs.Error(ex.Message);
@@ -154,6 +159,39 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
         if (job is null) return;
         if (PipelineResult.Value(job.Result, "video") is { } video) ShowResult(video);
     }
+
+    /// <summary>Mỗi file .txt (MC:/KHÁCH:) là một talkshow, dùng chung giọng, sân khấu và thiết lập đang chọn; tên chương trình lấy từ tên file.</summary>
+    [RelayCommand]
+    private Task StartBatchAsync() => GuardAsync(async () =>
+    {
+        if (HostVoice is null || GuestVoice is null) { Dialogs.Error("Chọn giọng cho cả MC và khách mời."); return; }
+        var files = Dialogs.OpenFiles("Chọn các file kịch bản talkshow (.txt, mỗi file một video)", "Kịch bản|*.txt|Tất cả|*.*");
+        if (files.Length == 0) return;
+        var projects = new List<TalkshowProject>();
+        foreach (var file in files)
+        {
+            try { projects.Add(BuildProject(Path.GetFileNameWithoutExtension(file), TalkshowScript.Parse(await File.ReadAllTextAsync(file)))); }
+            catch (Exception ex) when (ex is FormatException or IOException)
+            {
+                Dialogs.Error($"{Path.GetFileName(file)}: {ex.Message}");
+                return;
+            }
+        }
+
+        if (!await Dialogs.ConfirmAsync("Dựng hàng loạt", $"Dựng {projects.Count} talkshow với cùng giọng và thiết lập?")) return;
+        using var owner = OwnJobs();
+        foreach (var project in projects) await talkshow.StartAsync(project);
+        Status = $"Đã đưa {projects.Count} talkshow vào hàng đợi (theo dõi ở khung Tác vụ của màn này).";
+        Dialogs.Info("Đã đưa vào hàng đợi", Status);
+    });
+
+    private TalkshowProject BuildProject(string title, IReadOnlyList<TalkshowTurn> turns) => new()
+    {
+        Title = title, Topic = Topic, Prompt = Prompt, Language = Language?.Code ?? "vi", Turns = [.. turns],
+        Host = new VoiceSetting { VoiceId = HostVoice!.Id, Speed = HostSpeed }, Guest = new VoiceSetting { VoiceId = GuestVoice!.Id, Speed = GuestSpeed },
+        Stage = StagePath, Scenery = SceneryPath, Music = MusicPath, MusicVolume = MusicVolume, Height = Height, Captions = Captions,
+        ScreenKey = ScreenKey, OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null
+    };
 
     /// <summary>Kết quả của lần dựng vừa xong hoặc của job đã xong được chọn ở khung tác vụ.</summary>
     public void ShowResult(string video)

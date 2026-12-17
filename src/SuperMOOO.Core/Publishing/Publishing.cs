@@ -71,6 +71,16 @@ public sealed class Publication
     public string Origin { get; set; } = PublicationOrigins.Manual;
     /// <summary>Định danh phía nguồn tạo (vd id workflow S07/S08, id chiến dịch).</summary>
     public string? OriginRef { get; set; }
+    /// <summary>BCP-47 ngôn ngữ của tiêu đề/mô tả/tiếng (YouTube defaultLanguage); null = lấy ngôn ngữ của nội dung.</summary>
+    public string? DefaultLanguage { get; set; }
+    /// <summary>JSON {"en": {"title", "description"}}: bản dịch tiêu đề/mô tả (YouTube localizations).</summary>
+    public string? LocalizationsJson { get; set; }
+    /// <summary>Ảnh thumbnail tuỳ chỉnh (jpg/png ≤ 2 MB), đặt sau khi video xử lý xong.</summary>
+    public string? ThumbnailPath { get; set; }
+    /// <summary>JSON {"en": "đường dẫn .srt/.vtt"}: phụ đề đăng kèm sau khi video xử lý xong.</summary>
+    public string? SubtitlesJson { get; set; }
+    /// <summary>Bình luận đầu tiên đăng sau khi video lên (API không ghim được, phải ghim tay).</summary>
+    public string? FirstComment { get; set; }
     public DateTimeOffset CreatedUtc { get; init; }
     public DateTimeOffset UpdatedUtc { get; set; }
 
@@ -133,16 +143,17 @@ public static class PublicationRules
         [PublicationStatus.Validating] = [PublicationStatus.Scheduled, PublicationStatus.AwaitingApproval, PublicationStatus.Draft,
             PublicationStatus.Failed, PublicationStatus.Cancelled],
         [PublicationStatus.AwaitingApproval] = [PublicationStatus.Scheduled, PublicationStatus.Draft, PublicationStatus.Cancelled],
+        // → AwaitingUser: tài khoản phiên web, bài chờ người dùng tự đăng (không upload qua API).
         [PublicationStatus.Scheduled] = [PublicationStatus.Uploading, PublicationStatus.RetryScheduled, PublicationStatus.NeedsAction,
-            PublicationStatus.Failed, PublicationStatus.Cancelled],
+            PublicationStatus.Failed, PublicationStatus.Cancelled, PublicationStatus.AwaitingUser],
         [PublicationStatus.Uploading] = [PublicationStatus.Processing, PublicationStatus.RetryScheduled, PublicationStatus.NeedsAction,
             PublicationStatus.Unknown, PublicationStatus.Failed, PublicationStatus.Cancelled],
         [PublicationStatus.Processing] = [PublicationStatus.Published, PublicationStatus.AwaitingUser, PublicationStatus.NeedsAction,
             PublicationStatus.Unknown, PublicationStatus.Failed],
         [PublicationStatus.AwaitingUser] = [PublicationStatus.Published, PublicationStatus.Processing, PublicationStatus.NeedsAction,
-            PublicationStatus.Unknown, PublicationStatus.Failed],
-        [PublicationStatus.RetryScheduled] = [PublicationStatus.Uploading, PublicationStatus.Processing, PublicationStatus.NeedsAction,
             PublicationStatus.Unknown, PublicationStatus.Failed, PublicationStatus.Cancelled],
+        [PublicationStatus.RetryScheduled] = [PublicationStatus.Uploading, PublicationStatus.Processing, PublicationStatus.NeedsAction,
+            PublicationStatus.Unknown, PublicationStatus.Failed, PublicationStatus.Cancelled, PublicationStatus.AwaitingUser],
         [PublicationStatus.NeedsAction] = [PublicationStatus.Scheduled, PublicationStatus.RetryScheduled, PublicationStatus.Processing,
             PublicationStatus.Cancelled],
         [PublicationStatus.Unknown] = [PublicationStatus.Processing, PublicationStatus.RetryScheduled, PublicationStatus.Cancelled],
@@ -160,6 +171,9 @@ public static class PublicationRules
 
     /// <summary>Video có thể đã/đang nằm trên nền tảng: hủy local không còn ý nghĩa "chưa đăng".</summary>
     public static bool MayExistRemotely(Publication p) => p.RemoteId is not null || p.FinalChunkSentUtc is not null;
+
+    /// <summary>Bài chờ người dùng tự đăng (phiên web): AwaitingUser nhưng chưa có remote id, khác bài TikTok đã vào hộp thư.</summary>
+    public static bool IsManualPost(Publication p) => p.Status == PublicationStatus.AwaitingUser && p.RemoteId is null;
 
     /// <summary>Chỉ đổi giờ được khi chưa bắt đầu upload (chưa có session/remote): từ Uploading trở đi thì không.</summary>
     public static bool CanReschedule(Publication p) =>

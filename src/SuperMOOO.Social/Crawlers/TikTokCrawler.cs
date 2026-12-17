@@ -329,7 +329,9 @@ public sealed partial class TikTokCrawler(CrawlHttp http, IYtDlpMetadata ytdlp, 
             if (id is null) continue;
             var uid = JsonX.Str(v, "author", "unique_id") ?? JsonX.Str(v, "author", "uniqueId") ?? defaultUser;
             var duration = JsonX.Long(v, "duration");
-            items.Add(new ContentItem("tiktok", "video", id, JsonX.Str(v, "title") ?? JsonX.Str(v, "desc") ?? $"TikTok video {id}", uid,
+            var isPhoto = (v["images"] is JsonArray imgs && imgs.Count > 0) || v["image_post_info"] is not null;
+            var kind = isPhoto ? "photo" : "video";
+            items.Add(new ContentItem("tiktok", kind, id, JsonX.Str(v, "title") ?? JsonX.Str(v, "desc") ?? $"TikTok video {id}", uid,
                 JsonX.Str(v, "author", "nickname") ?? uid, uid is null ? $"https://www.tiktok.com/video/{id}" : $"https://www.tiktok.com/@{uid}/video/{id}",
                 JsonX.Str(v, "cover") ?? JsonX.Str(v, "origin_cover"), JsonX.Str(v, "title"), JsonX.FromUnixSeconds(JsonX.Long(v, "create_time")),
                 duration is > 0 ? TimeSpan.FromSeconds(duration.Value) : null, JsonX.Long(v, "play_count"), JsonX.Long(v, "digg_count"),

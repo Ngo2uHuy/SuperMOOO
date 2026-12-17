@@ -20,6 +20,24 @@ namespace SuperMOOO.App.Features.S07;
 
 public sealed record AutoModeChoice(string Key, string Label);
 
+/// <summary>Lựa chọn lần trước của S07 (khoá ui.s07), nạp lại khi mở app.</summary>
+public sealed class AutoWorkflowUiSettings
+{
+    public bool RemovedNoticeClosed { get; set; }
+    public string Mode { get; set; } = "";
+    public string SourceLanguage { get; set; } = "auto";
+    public string TargetLanguage { get; set; } = "vi";
+    public string? VoiceId { get; set; }
+    public bool Translate { get; set; }
+    public bool Captions { get; set; } = true;
+    public double Speed { get; set; } = 1.0;
+    public double Volume { get; set; } = 0.15;
+    public string Aspect { get; set; } = "16:9";
+    public int Resolution { get; set; } = 720;
+    public string Fit { get; set; } = "contain";
+    public string OutputFolder { get; set; } = "";
+}
+
 public sealed record AutoJobRow(JobSnapshot Snapshot)
 {
     public string Id => Snapshot.Id;
@@ -41,7 +59,7 @@ public sealed record DeliveryRow(Publication Post, string Account)
     public string Error => Post.LastError ?? "";
 }
 
-/// <summary>S07: một form cho 8 chế độ Auto A→Z; theo dõi các tác vụ đã xếp và duyệt/huỷ bài đăng của từng tác vụ.</summary>
+/// <summary>S07: một form cho 8 chế độ Tự động A→Z; theo dõi các tác vụ đã xếp và duyệt/huỷ bài đăng của từng tác vụ.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, DeliveryService delivery, VoiceCatalogService voices, ShellService shell,
     OAuthConnectService oauth, PublicationService publications, IDialogService dialogs,
@@ -120,17 +138,71 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
     public bool UsesVideoOutput => Mode.Key is not (AutoModes.Subtitles or AutoModes.Voice or AutoModes.Audio);
     public bool CanDeliver => UsesVideoOutput;
 
+    private bool _restoring;
+    private int _voiceVersion;
+
+    [ObservableProperty] public partial bool ShowRemovedNotice { get; set; } = true;
+
+    partial void OnShowRemovedNoticeChanged(bool value)
+    {
+        if (!_restoring && !value) SaveSettings();
+    }
+
+    partial void OnTargetLanguageChanged(LanguageChoice? value)
+    {
+        if (!_restoring) _ = Guard(ReloadVoicesAsync);
+    }
+
+    private void Restore()
+    {
+        var s = settings.Get<AutoWorkflowUiSettings>("ui.s07");
+        ShowRemovedNotice = !s.RemovedNoticeClosed;
+        Mode = Modes.FirstOrDefault(m => m.Key == s.Mode) ?? Mode;
+        SourceLanguage = SourceLanguages.FirstOrDefault(l => l.Code == s.SourceLanguage) ?? SourceLanguages[0];
+        TargetLanguage = Languages.FirstOrDefault(l => l.Code == s.TargetLanguage) ?? Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
+        _savedVoiceId = s.VoiceId;
+        Translate = s.Translate;
+        Captions = s.Captions;
+        Speed = s.Speed is >= 0.5 and <= 2 ? s.Speed : Speed;
+        Volume = s.Volume is >= 0 and <= 2 ? s.Volume : Volume;
+        if (Aspects.Contains(s.Aspect)) Aspect = s.Aspect;
+        if (Resolutions.Contains(s.Resolution)) Resolution = s.Resolution;
+        if (Fits.Contains(s.Fit)) Fit = s.Fit;
+        if (!string.IsNullOrWhiteSpace(s.OutputFolder) && Directory.Exists(s.OutputFolder)) OutputFolder = s.OutputFolder;
+    }
+
+    private string? _savedVoiceId;
+
+    private void SaveSettings() => _ = settings.SetAsync("ui.s07", new AutoWorkflowUiSettings
+    {
+        RemovedNoticeClosed = !ShowRemovedNotice, Mode = Mode.Key, SourceLanguage = SourceLanguage?.Code ?? "auto", TargetLanguage = TargetLanguage?.Code ?? "vi",
+        VoiceId = SelectedVoice?.Id, Translate = Translate, Captions = Captions, Speed = Speed, Volume = Volume, Aspect = Aspect, Resolution = Resolution,
+        Fit = Fit, OutputFolder = OutputFolder
+    });
+
+    private async Task ReloadVoicesAsync()
+    {
+        var version = ++_voiceVersion;
+        var list = await voices.ListAsync(TargetLanguage?.Code ?? "vi");
+        if (version != _voiceVersion) return;
+        var keep = SelectedVoice?.Id ?? _savedVoiceId;
+        _savedVoiceId = null;
+        Voices.Sync(list, v => v.Id, v => v.DisplayName);
+        // §8 #5: mặc định giọng local (VieNeu), không tự chọn giọng cloud tính phí.
+        SelectedVoice = Voices.FirstOrDefault(v => v.Id == keep)
+            ?? Voices.FirstOrDefault(v => v.ProviderId == VoiceIds.VieNeu)
+            ?? Voices.FirstOrDefault(v => v.ProviderId == VoiceIds.OmniVoice)
+            ?? Voices.FirstOrDefault();
+    }
+
     public async Task LoadAsync()
     {
-        SourceLanguage ??= SourceLanguages[0];
-        TargetLanguage ??= Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
+        _restoring = true;
+        try { Restore(); }
+        finally { _restoring = false; }
         try
         {
-            foreach (var v in await voices.ListAsync(TargetLanguage.Code)) Voices.Add(v);
-            // §8 #5: mặc định giọng local (VieNeu), không tự chọn giọng cloud tính phí.
-            SelectedVoice ??= Voices.FirstOrDefault(v => v.ProviderId == VoiceIds.VieNeu)
-                ?? Voices.FirstOrDefault(v => v.ProviderId == VoiceIds.OmniVoice)
-                ?? Voices.FirstOrDefault();
+            await ReloadVoicesAsync();
             await ReloadAccountsAsync();
             await RefreshAsync();
         }
@@ -159,6 +231,11 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
 
     private bool _syncing;
 
+    /// <summary>Nhịp làm mới định kỳ của view: bỏ qua khi mọi tác vụ đã kết thúc và mọi bài đăng đã ở trạng thái cuối (Published/Failed/Cancelled).</summary>
+    public Task TickAsync() =>
+        Jobs.Any(j => j.Snapshot.Status is JobStatus.Queued or JobStatus.Running)
+        || Deliveries.Any(d => d.Post.Status is not (PublicationStatus.Published or PublicationStatus.Failed or PublicationStatus.Cancelled)) ? RefreshAsync() : Task.CompletedTask;
+
     partial void OnSelectedJobChanged(AutoJobRow? value)
     {
         if (!_syncing) _ = RefreshDeliveriesAsync();
@@ -183,8 +260,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
     [RelayCommand]
     private void AddFiles()
     {
-        if (Dialogs.OpenFile(IsTextMode ? "Chọn kịch bản" : "Chọn video/audio", IsTextMode ? "Kịch bản|*.txt;*.docx|Tất cả|*.*" : "Media|*.mp4;*.mkv;*.mov;*.webm;*.avi;*.wav;*.mp3;*.m4a;*.flac;*.ogg|Tất cả|*.*") is { } file)
-            AppendSource(file);
+        AddSources(Dialogs.OpenFiles(IsTextMode ? "Chọn kịch bản" : "Chọn video/audio", IsTextMode ? "Kịch bản|*.txt;*.docx|Tất cả|*.*" : "Media|*.mp4;*.mkv;*.mov;*.webm;*.avi;*.wav;*.mp3;*.m4a;*.flac;*.ogg|Tất cả|*.*"));
     }
 
     [RelayCommand]
@@ -244,6 +320,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
         try
         {
             var request = BuildRequest();
+            SaveSettings();
             using var owner = JobOwner.Begin(JobOwner.Screen("S07"));
             var jobs = await auto.StartAsync(request);
             Status = $"Đã đưa {jobs.Count} tác vụ vào hàng đợi.";
@@ -318,7 +395,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
     private async Task Guard(Func<Task> work)
     {
         try { await work(); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException or NotSupportedException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException or NotSupportedException or ProviderException)
         {
             Status = "Lỗi: " + ex.Message;
             dialogs.Error(ex.Message);

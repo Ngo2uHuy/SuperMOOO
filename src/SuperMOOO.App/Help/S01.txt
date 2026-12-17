@@ -5,15 +5,17 @@ Nhận diện lời thoại, dịch rồi lồng tiếng lại video, kèm phụ
 
 Các bước:
 1. Nguồn: kéo thả video hoặc thư mục vào màn, hoặc bấm "Chọn file video…" / "Chọn thư mục video…". Bật "Quét 2 lớp" để tìm cả trong thư mục con.
+   Chạy hàng loạt: bấm "Thêm nhiều file vào danh sách" hoặc mở "Dán danh sách link" (mỗi dòng một link http/https) rồi "Thêm link vào danh sách"; danh sách gồm file, thư mục đã quét và link.
 2. Chọn chế độ "Lồng tiếng video" hoặc "Chỉ phụ đề (ASR, dịch, hardsub)".
-3. Tab "1. Nhận diện": chọn ngôn ngữ nguồn và "Model ASR". Bật "Dùng phụ đề đã chỉnh ở S02" để bỏ qua ASR.
+3. Tab "1. Nhận diện": chọn ngôn ngữ nguồn và "Model ASR". Bật "Dùng phụ đề đã sửa ở Biên tập phụ đề" để bỏ qua ASR.
 4. Tab "2. Dịch": chọn ngôn ngữ đích, điền "Ngữ cảnh"; bấm "Dịch câu mẫu" để thử.
 5. Tab "3. Giọng": chọn giọng, nghe thử với câu mẫu. Bật "Tự ép tốc độ" cho câu dịch dài.
 6. Tab "4. Hình & tiếng": kiểu phụ đề, tiếng gốc/nhạc nền, làm mờ phụ đề cũ, logo, canvas, PiP, outro.
-7. Bấm "Chạy video đang chọn", hoặc "Chạy hàng loạt" để đưa cả danh sách vào hàng đợi.
+7. Bấm "Chạy video đang chọn", hoặc "Chạy hàng loạt…" (cạnh nút chính ở đầu màn) để đưa cả danh sách vào hàng đợi, mỗi nguồn một tác vụ.
 
 Mẹo:
-- "Bóc phụ đề gốc" chỉ chạy ASR rồi mở S02 để bạn sửa trước.
+- Thả thư mục vào ô Nguồn là quét ngay các video trong đó. Lựa chọn lần chạy trước (ngôn ngữ, giọng, tốc độ, kiểu phụ đề, khổ hình…) được nhớ cho lần mở sau; bật/tắt và âm lượng nhạc nền lưu ngay khi đổi.
+- "Bóc phụ đề gốc" chỉ chạy ASR rồi mở Biên tập phụ đề để bạn sửa trước.
 - Kéo thanh "Khung xem trước" để xem một khung hình; "Chụp khung / làm ảnh bìa" lưu ảnh.
 - Vùng nhập dạng x,y,w,h theo %, ví dụ 0,80,100,20.
 - "Làm mờ phụ đề cũ" → "Tự tìm vùng phụ đề gốc": AI worker xem ~48 khung, tìm dải chữ lặp lại (bỏ logo cố định) rồi điền ô Vùng. Độ tin cậy thấp thì kiểm tra lại trên khung xem trước.

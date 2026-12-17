@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -34,7 +34,7 @@ public sealed class DynamicOperationForm : UserControl
         var platformField = Model.Fields.FirstOrDefault(f => f.Meta.Name == "Platform");
         foreach (var field in Model.Fields)
         {
-            var row = BuildRow(field);
+            var row = BuildRow(field, ReferenceEquals(field, Model.BatchField));
             _panel.Children.Add(row);
             if (field.Meta.Kind != FieldKind.Category || FindPicker(row) is not { } chips) continue;
             if (platformField is null) chips.SetPlatform(platform);
@@ -52,6 +52,18 @@ public sealed class DynamicOperationForm : UserControl
             _panel.Children.Add(new TextBlock { Text = "Tác vụ này không cần thiết lập thêm.", Style = (Style)FindResource("Hint") });
     }
 
+    /// <summary>Như TryGetRequest nhưng tách tệp nguồn nhiều file thành nhiều request (chạy hàng loạt).</summary>
+    public bool TryGetRequests(out IReadOnlyList<object> requests)
+    {
+        requests = [];
+        if (Model is null) return false;
+
+        var ok = Model.TryBuildAll(out requests);
+        _general.Text = Model.GeneralError;
+        _general.Visibility = Model.GeneralError is null ? Visibility.Collapsed : Visibility.Visible;
+        return ok;
+    }
+
     public bool TryGetRequest(out object? request)
     {
         request = null;
@@ -63,13 +75,15 @@ public sealed class DynamicOperationForm : UserControl
         return ok;
     }
 
-    private static FrameworkElement BuildRow(FormFieldViewModel field)
+    private static FrameworkElement BuildRow(FormFieldViewModel field, bool batch = false)
     {
+        const string batchHint = "Chọn hoặc kéo-thả nhiều file để chạy hàng loạt cùng thiết lập (song song).";
+        var help = batch ? string.IsNullOrWhiteSpace(field.Help) ? batchHint : field.Help + " " + batchHint : field.Help;
         var row = new Field
         {
             Header = field.Meta.Kind == FieldKind.Bool ? null : field.Meta.Required ? field.Label + " *" : field.Label,
-            Hint = string.IsNullOrWhiteSpace(field.Help) ? null : field.Help,
-            Content = BuildInput(field),
+            Hint = string.IsNullOrWhiteSpace(help) ? null : help,
+            Content = BuildInput(field, batch),
             Margin = new Thickness(0)
         };
 
@@ -83,7 +97,7 @@ public sealed class DynamicOperationForm : UserControl
     private static CategoryPicker? FindPicker(FrameworkElement row) =>
         row is StackPanel { Children: [Field { Content: CategoryPicker chips }, ..] } ? chips : null;
 
-    private static FrameworkElement BuildInput(FormFieldViewModel field)
+    private static FrameworkElement BuildInput(FormFieldViewModel field, bool batch = false)
     {
         if (field.Meta.Name is "Country" or "CountryCode" || field.Meta.Name == "Platform" && field.Meta.Kind != FieldKind.Choice)
         {
@@ -116,15 +130,17 @@ public sealed class DynamicOperationForm : UserControl
                 return secret;
             case FieldKind.File or FieldKind.Folder:
                 var path = BuildTextBox(field, multiline: false);
+                FileDrop.SetMultiple(path, batch);
                 FileDrop.SetIsEnabled(path, true);
-                path.PlaceholderText = field.Meta.Kind == FieldKind.Folder ? "Chọn hoặc kéo-thả thư mục vào đây" : "Chọn hoặc kéo-thả file vào đây";
+                path.PlaceholderText = field.Meta.Kind == FieldKind.Folder ? "Chọn hoặc kéo-thả thư mục vào đây"
+                    : batch ? "Chọn hoặc kéo-thả một hay nhiều file vào đây" : "Chọn hoặc kéo-thả file vào đây";
                 var browse = new Button
                 {
                     Icon = new SymbolIcon(field.Meta.Kind == FieldKind.Folder ? SymbolRegular.FolderOpen24 : SymbolRegular.DocumentSearch24),
-                    ToolTip = field.Meta.Kind == FieldKind.Folder ? "Chọn thư mục…" : "Chọn file…"
+                    ToolTip = field.Meta.Kind == FieldKind.Folder ? "Chọn thư mục…" : batch ? "Chọn một hay nhiều file…" : "Chọn file…"
                 };
                 browse.SetResourceReference(StyleProperty, "IconButton");
-                browse.Click += (_, _) => Browse(field);
+                browse.Click += (_, _) => Browse(field, batch);
                 var grid = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
                 grid.Children.Add(path);
                 Grid.SetColumn(browse, 1);
@@ -153,7 +169,7 @@ public sealed class DynamicOperationForm : UserControl
         return box;
     }
 
-    private static void Browse(FormFieldViewModel field)
+    private static void Browse(FormFieldViewModel field, bool multiple = false)
     {
         if (field.Meta.Kind == FieldKind.Folder)
         {
@@ -162,8 +178,8 @@ public sealed class DynamicOperationForm : UserControl
             return;
         }
 
-        var file = new OpenFileDialog { Title = field.Label };
-        if (file.ShowDialog() == true) field.Text = file.FileName;
+        var file = new OpenFileDialog { Title = field.Label, Multiselect = multiple };
+        if (file.ShowDialog() == true) field.Text = string.Join(FormModel.PathSeparator, file.FileNames);
     }
 
     private static Binding TwoWay(FormFieldViewModel field, string path) =>

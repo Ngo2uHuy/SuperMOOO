@@ -7,9 +7,7 @@
              xmlns:s11="clr-namespace:SuperMOOO.App.Features.S11">
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Đăng bài &amp; lịch đăng"
-                    Description="Soạn bài cho nhiều kênh, hẹn giờ, theo dõi và xử lý bài lỗi. Kết nối tài khoản ở màn Tài khoản &amp; kênh.">
-      <c:ScreenHeader.Style><Style TargetType="c:ScreenHeader"><Style.Triggers><DataTrigger Binding="{Binding SelectedTab}" Value="1"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></c:ScreenHeader.Style>
-    </c:ScreenHeader>
+                    Description="Soạn bài cho nhiều kênh, hẹn giờ, theo dõi và xử lý bài lỗi. Kết nối tài khoản ở màn Tài khoản &amp; kênh." />
 
     <Grid>
         <TabControl Margin="0" SelectedIndex="{Binding SelectedTab}">
@@ -50,9 +48,9 @@
                       <ui:Button Content="Thử lại" Icon="{ui:SymbolIcon ArrowRepeatAll24}" Command="{Binding RetryCommand}" Margin="0,0,8,0" />
                       <ui:Button Content="Huỷ bài" Icon="{ui:SymbolIcon Dismiss24}" Command="{Binding CancelCommand}" Margin="0,0,16,0" />
                       <ui:TextBox PlaceholderText="URL video đã đăng (đối soát)" Text="{Binding RemoteUrl, UpdateSourceTrigger=PropertyChanged}" Width="240" Margin="0,0,8,0" />
-                      <ui:Button Content="Đã đăng" Command="{Binding MarkPublishedCommand}" Margin="0,0,8,0" />
+                      <ui:Button Content="Đánh dấu đã đăng" Command="{Binding MarkPublishedCommand}" Margin="0,0,8,0" />
                       <ui:Button Content="Đăng lại" Command="{Binding RepostCommand}" Margin="0,0,8,0" />
-                      <ui:Button Content="Bỏ bài" Command="{Binding DropUnknownCommand}" />
+                      <ui:Button Content="Bỏ qua bài" Command="{Binding DropUnknownCommand}" />
                     </WrapPanel>
                     <Grid>
                       <DataGrid ItemsSource="{Binding Problems}" SelectedItem="{Binding SelectedProblem}" AutoGenerateColumns="False" IsReadOnly="True"
@@ -119,9 +117,9 @@
                 <ui:Button Content="Thử lại" Icon="{ui:SymbolIcon ArrowRepeatAll24}" Command="{Binding RetryCommand}" Margin="0,0,8,0" />
                 <ui:Button Content="Huỷ bài" Icon="{ui:SymbolIcon Dismiss24}" Command="{Binding CancelCommand}" Margin="0,0,16,0" />
                 <ui:TextBox PlaceholderText="URL video đã đăng (đối soát)" Text="{Binding RemoteUrl, UpdateSourceTrigger=PropertyChanged}" Width="220" Margin="0,0,8,0" />
-                <ui:Button Content="Đã đăng" Command="{Binding MarkPublishedCommand}" Margin="0,0,8,0" />
+                <ui:Button Content="Đánh dấu đã đăng" Command="{Binding MarkPublishedCommand}" Margin="0,0,8,0" />
                 <ui:Button Content="Đăng lại" Command="{Binding RepostCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="Bỏ bài" Command="{Binding DropUnknownCommand}" />
+                <ui:Button Content="Bỏ qua bài" Command="{Binding DropUnknownCommand}" />
               </WrapPanel>
               <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                 <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding NextPageCommand}" />
@@ -169,7 +167,7 @@
                 <ComboBox ItemsSource="{Binding SourceChoices}" SelectedItem="{Binding SourceFilter}" DisplayMemberPath="Label" Width="170" Margin="0,0,8,0" ToolTip="Lọc theo nguồn nội dung" />
                 <ui:Button Content="Đồng bộ ngay" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding SyncNowCommand}" Margin="0,0,8,0" />
                 <ui:Button Content="Làm mới" Icon="{ui:SymbolIcon ArrowClockwise24}" Command="{Binding RefreshCommand}" Margin="0,0,8,0" />
-                <ui:Button Content="Xuất CSV" Icon="{ui:SymbolIcon ArrowDownload24}" Command="{Binding ExportCsvCommand}" />
+                <ui:Button Content="Xuất CSV…" Icon="{ui:SymbolIcon ArrowDownload24}" Command="{Binding ExportCsvCommand}" />
               </WrapPanel>
               <TextBlock DockPanel.Dock="Top" Text="{Binding Budget}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
               <TabControl>
@@ -212,7 +210,29 @@
                   </DataGrid>
                 </TabItem>
 
-                <TabItem Header="Top bài">
+                <TabItem Header="Theo quốc gia">
+                  <DockPanel Margin="0,8,0,0">
+                    <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                      <ComboBox ItemsSource="{Binding CountryChannels}" SelectedItem="{Binding CountryChannel}" DisplayMemberPath="Label" Width="220" Margin="0,0,8,0" ToolTip="Kênh YouTube" />
+                      <DatePicker SelectedDate="{Binding CountryFrom}" Width="140" Margin="0,0,8,0" ToolTip="Từ ngày" />
+                      <DatePicker SelectedDate="{Binding CountryTo}" Width="140" Margin="0,0,8,0" ToolTip="Đến ngày" />
+                      <ui:Button Content="Xem theo quốc gia" Icon="{ui:SymbolIcon Globe24}" Command="{Binding LoadCountriesCommand}" />
+                    </WrapPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="{Binding CountryNote}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <DataGrid ItemsSource="{Binding Countries}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False"
+                              HeadersVisibility="Column" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" EnableRowVirtualization="True">
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="Quốc gia" Binding="{Binding Country}" Width="2*" />
+                        <DataGridTextColumn Header="Lượt xem" Binding="{Binding Views}" Width="*" />
+                        <DataGridTextColumn Header="Phút xem" Binding="{Binding Minutes}" Width="*" />
+                        <DataGridTextColumn Header="Doanh thu (USD)" Binding="{Binding Revenue}" Width="*" />
+                        <DataGridTextColumn Header="RPM (USD)" Binding="{Binding Rpm}" Width="*" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </DockPanel>
+                </TabItem>
+
+                <TabItem Header="Bài nổi bật">
                   <DockPanel Margin="0,8,0,0">
                     <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                       <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding NextPageCommand}" />
@@ -269,7 +289,7 @@
               </TabControl>
             </DockPanel>
           </TabItem>
-          <TabItem Header="Hàng đợi upload"><c:ScreenJobsPanel x:Name="ScreenJobs" /></TabItem>
+          <TabItem Header="Hàng đợi tải lên"><c:ScreenJobsPanel x:Name="ScreenJobs" /></TabItem>
         </TabControl>
     </Grid>
   </DockPanel>

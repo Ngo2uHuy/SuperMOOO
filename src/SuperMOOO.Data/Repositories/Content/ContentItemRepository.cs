@@ -34,7 +34,7 @@ public sealed class ContentItemRepository(IDbConnectionFactory factory)
     /// <summary>Thêm hoặc cập nhật theo (platform, kind, external_id); trường null không ghi đè giá trị cũ. Trả về id.</summary>
     public async Task<long> UpsertAsync(ContentItem item, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         return await db.ExecuteScalarAsync<long>(new CommandDefinition("""
             INSERT INTO content_item(platform, kind, external_id, title, author_id, author_name, url, thumbnail_url, content,
                 published_at, duration_ms, view_count, like_count, comment_count, language, category, first_seen_at, last_seen_at)
@@ -60,7 +60,7 @@ public sealed class ContentItemRepository(IDbConnectionFactory factory)
 
     public async Task<ContentItem?> GetAsync(long id, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         var row = await db.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(
             $"SELECT {Columns} FROM content_item WHERE id = @id", new { id }, cancellationToken: ct));
         return row is null ? null : ToItem(row);
@@ -68,7 +68,7 @@ public sealed class ContentItemRepository(IDbConnectionFactory factory)
 
     public async Task SetInLibraryAsync(long id, bool inLibrary, CancellationToken ct = default)
     {
-        await using var db = factory.Open();
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
         await db.ExecuteAsync(new CommandDefinition("UPDATE content_item SET in_library = @flag WHERE id = @id",
             new { id, flag = inLibrary ? 1 : 0 }, cancellationToken: ct));
     }

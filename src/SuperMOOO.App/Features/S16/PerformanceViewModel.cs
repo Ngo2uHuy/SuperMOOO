@@ -55,8 +55,8 @@ public sealed partial class PerformanceViewModel : ObservableObject
         var state = !_resources.Plan.Automatic ? "chế độ thủ công, không tự giảm tải"
             : load.Pressure switch
             {
-                ResourcePressure.Critical => "thiếu RAM: hoãn job media bổ sung, tắt server AI local đang rảnh",
-                ResourcePressure.High => "máy bận: hoãn job media bổ sung, giảm luồng FFmpeg khởi động mới",
+                ResourcePressure.Critical => "thiếu RAM: hoãn thêm tác vụ media, tắt server AI local đang rảnh",
+                ResourcePressure.High => "máy bận: hoãn thêm tác vụ media, giảm luồng FFmpeg khởi động mới",
                 _ => "bình thường"
             };
         if (load.ChildrenBelowNormal) state += " · tiến trình nền ưu tiên thấp";
