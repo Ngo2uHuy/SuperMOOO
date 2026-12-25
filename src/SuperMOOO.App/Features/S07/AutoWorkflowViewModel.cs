@@ -14,6 +14,7 @@ using SuperMOOO.Publishing.Publications;
 using SuperMOOO.Publishing.Scheduling;
 using SuperMOOO.Workflows;
 using SuperMOOO.Workflows.Auto;
+using SuperMOOO.Workflows.Creator;
 using SuperMOOO.Workflows.Delivery;
 
 namespace SuperMOOO.App.Features.S07;
@@ -34,6 +35,7 @@ public sealed class AutoWorkflowUiSettings
     public double Volume { get; set; } = 0.15;
     public string Aspect { get; set; } = "16:9";
     public int Resolution { get; set; } = 720;
+    public ExportSettings? Export { get; set; }
     public string Fit { get; set; } = "contain";
     public string OutputFolder { get; set; } = "";
 }
@@ -63,12 +65,13 @@ public sealed record DeliveryRow(Publication Post, string Account)
 [Service(ServiceLifetime.Transient)]
 public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, DeliveryService delivery, VoiceCatalogService voices, ShellService shell,
     OAuthConnectService oauth, PublicationService publications, IDialogService dialogs,
-    LlmProviderRegistry llm, ISettingsStore settings) : ObservableObject
+    LlmProviderRegistry llm, ISettingsStore settings, ChannelLessonsService lessons) : ObservableObject
 {
     public LlmPickerModel ScriptAi { get; } = new(llm, settings, dialogs);
     public static IReadOnlyList<AutoModeChoice> Modes { get; } = [.. AutoModes.All.Select(m => new AutoModeChoice(m.Key, m.Label))];
     public static IReadOnlyList<string> Aspects { get; } = ["original", "16:9", "9:16", "1:1", "4:5", "3:4"];
     public static IReadOnlyList<int> Resolutions { get; } = [360, 720, 1080];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public static IReadOnlyList<string> Fits { get; } = ["contain", "cover"];
     public static IReadOnlyList<string> Operations { get; } = ["trim_silence", "denoise", "vad"];
     public static IReadOnlyList<string> DeliveryModesList { get; } = [DeliveryModes.Review, DeliveryModes.Automatic];
@@ -117,6 +120,10 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
     [ObservableProperty] public partial int DelayMinutes { get; set; }
     [ObservableProperty] public partial int SpacingMinutes { get; set; } = 10;
     [ObservableProperty] public partial int DailyLimit { get; set; } = 20;
+
+    /// <summary>Đưa bài học đã duyệt (S11 → Bài học từ kênh) của kênh đích vào prompt AI viết lời bình; không đăng thì dùng mọi kênh.</summary>
+    [ObservableProperty] public partial bool ApplyLessons { get; set; } = true;
+    [ObservableProperty] public partial string LessonsInfo { get; set; } = "";
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CancelJobCommand), nameof(RetryJobCommand), nameof(OpenOutputCommand))]
@@ -168,6 +175,9 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
         if (Aspects.Contains(s.Aspect)) Aspect = s.Aspect;
         if (Resolutions.Contains(s.Resolution)) Resolution = s.Resolution;
         if (Fits.Contains(s.Fit)) Fit = s.Fit;
+        // Bản cũ chỉ có tỉ lệ + độ phân giải + cách lấp: đổi sang preset tương ứng (contain = viền đen như trước).
+        ExportPicker.Load(s.Export ?? ExportTargets.Match(Aspect, Resolution, Fit == "cover" ? ExportFits.Crop : ExportFits.Pad, null)
+            ?? ExportTargets.FromLegacyAspect(Aspect));
         if (!string.IsNullOrWhiteSpace(s.OutputFolder) && Directory.Exists(s.OutputFolder)) OutputFolder = s.OutputFolder;
     }
 
@@ -177,7 +187,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
     {
         RemovedNoticeClosed = !ShowRemovedNotice, Mode = Mode.Key, SourceLanguage = SourceLanguage?.Code ?? "auto", TargetLanguage = TargetLanguage?.Code ?? "vi",
         VoiceId = SelectedVoice?.Id, Translate = Translate, Captions = Captions, Speed = Speed, Volume = Volume, Aspect = Aspect, Resolution = Resolution,
-        Fit = Fit, OutputFolder = OutputFolder
+        Fit = Fit, OutputFolder = OutputFolder, Export = ExportPicker.Settings
     });
 
     private async Task ReloadVoicesAsync()
@@ -204,6 +214,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
         {
             await ReloadVoicesAsync();
             await ReloadAccountsAsync();
+            await RefreshLessonsAsync();
             await RefreshAsync();
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ProviderException)
@@ -213,6 +224,36 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
     }
 
     private Task ReloadAccountsAsync() => Destinations.LoadAsync();
+
+    partial void OnApplyLessonsChanged(bool value) => _ = RefreshLessonsAsync();
+
+    partial void OnDeliverEnabledChanged(bool value) => _ = RefreshLessonsAsync();
+
+    [RelayCommand]
+    private Task RefreshLessonsAsync() => LessonsAsync();
+
+    /// <summary>Bài học đã duyệt của kênh đích (đang bật đăng và có chọn kênh), không thì của mọi kênh; cập nhật dòng thông báo.</summary>
+    private async Task<ChannelLessonPrompt> LessonsAsync()
+    {
+        if (!ApplyLessons)
+        {
+            LessonsInfo = "Không áp dụng bài học từ kênh.";
+            return ChannelLessonPrompt.Empty;
+        }
+        var targets = DeliverEnabled && CanDeliver && Destinations.SelectedIds is { Count: > 0 } ids ? ids : null;
+        try
+        {
+            var p = await lessons.PromptAsync(targets);
+            LessonsInfo = p.Count > 0 ? $"Đang áp dụng {p.Count} bài học của kênh {p.Channels}."
+                : (targets is null ? "Chưa có bài học đã duyệt" : "Kênh đích chưa có bài học đã duyệt") + " (Phân tích và Duyệt ở S11 → Bài học từ kênh).";
+            return p;
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            LessonsInfo = "Không đọc được bài học từ kênh: " + ex.Message;
+            return ChannelLessonPrompt.Empty;
+        }
+    }
 
     /// <summary>Gọi định kỳ khi màn đang hiện: cập nhật danh sách tác vụ và bài đăng của tác vụ đang chọn.</summary>
     public async Task RefreshAsync()
@@ -320,6 +361,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
         try
         {
             var request = BuildRequest();
+            if (IsReviewMode && UseAi && (await LessonsAsync()).Instruction is { Length: > 0 } applied) request.Lessons = applied;
             SaveSettings();
             using var owner = JobOwner.Begin(JobOwner.Screen("S07"));
             var jobs = await auto.StartAsync(request);
@@ -342,7 +384,7 @@ public sealed partial class AutoWorkflowViewModel(AutoWorkflowService auto, Deli
         Text = ScriptText, SrtPath = Empty(SrtPath), SourceLanguage = SourceLanguage?.Code ?? "auto", TargetLanguage = TargetLanguage?.Code ?? "vi",
         Translate = Translate, Ai = UseAi, Narration = Narration, TargetSeconds = TargetSeconds, Style = Style,
         ProviderId = IsReviewMode ? ScriptAi.ProviderId : null, Model = IsReviewMode ? ScriptAi.Model : null,
-        VoiceId = SelectedVoice?.Id ?? "", Speed = Speed, Aspect = Aspect, Resolution = Resolution, Fit = Fit, Volume = Volume, MusicPath = Empty(MusicPath),
+        VoiceId = SelectedVoice?.Id ?? "", Speed = Speed, Aspect = Aspect, Resolution = Resolution, Fit = Fit, Export = ExportPicker.Export, Volume = Volume, MusicPath = Empty(MusicPath),
         MusicVolume = MusicVolume, Captions = Captions, Slide = Empty(SlidePath), BackgroundVideo = Empty(BackgroundVideo), Operation = Operation,
         OutputFolder = Empty(OutputFolder),
         Delivery = DeliverEnabled && CanDeliver ? new DeliveryOptions

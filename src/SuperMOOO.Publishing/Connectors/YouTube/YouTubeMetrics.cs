@@ -6,8 +6,10 @@ namespace SuperMOOO.Publishing.Connectors.YouTube;
 
 /// <summary>
 /// Thống kê YouTube: videos.list part=statistics (1 unit/lần gọi, tối đa 50 id; đủ với youtube.readonly) và YouTube Analytics API
-/// reports.query (watch time, chia sẻ; cần scope yt-analytics.readonly, người dùng bật trong Cài đặt rồi kết nối lại).
+/// reports.query (watch time, chia sẻ, % xem trung bình, người đăng ký mới; cần scope yt-analytics.readonly, người dùng bật trong Cài đặt rồi kết nối lại).
 /// https://developers.google.com/youtube/v3/docs/videos/list · https://developers.google.com/youtube/analytics/reference/reports/query
+/// Lượt hiển thị thumbnail và CTR không có trong reports.query: chỉ có ở Reporting API (báo cáo hàng loạt channel_reach_basic_a1,
+/// video_thumbnail_impressions / video_thumbnail_impressions_ctr) nên chưa đọc.
 /// </summary>
 public sealed partial class YouTubeConnector : IMetricsConnector
 {
@@ -16,7 +18,8 @@ public sealed partial class YouTubeConnector : IMetricsConnector
     private const string VideosSource = "youtube/v3/videos?part=statistics";
     private const string ChannelsSource = "youtube/v3/channels?part=statistics";
     private const string AnalyticsSource = "youtubeanalytics/v2/reports";
-    private static readonly string[] AnalyticsKeys = [MetricKeys.WatchTimeMinutes, MetricKeys.AvgViewDurationSec, MetricKeys.Shares];
+    private static readonly string[] AnalyticsKeys =
+        [MetricKeys.WatchTimeMinutes, MetricKeys.AvgViewDurationSec, MetricKeys.Shares, MetricKeys.AvgViewPercentage, MetricKeys.SubscribersGained];
     /// <summary>Số liệu Analytics có độ trễ vài ngày: bài mới chưa có hàng nào là bình thường.</summary>
     private static readonly TimeSpan AnalyticsGrace = TimeSpan.FromDays(3);
 
@@ -90,7 +93,7 @@ public sealed partial class YouTubeConnector : IMetricsConnector
         var end = nowUtc.UtcDateTime.Date;
         if (end < start) end = start;
         var url = AnalyticsApi + "?" + ConnectorHttp.Query(
-            ("ids", "channel==MINE"), ("metrics", "estimatedMinutesWatched,averageViewDuration,shares"),
+            ("ids", "channel==MINE"), ("metrics", "estimatedMinutesWatched,averageViewDuration,shares,averageViewPercentage,subscribersGained"),
             ("startDate", start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ("endDate", end.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             ("filters", "video==" + post.RemoteId));
@@ -123,7 +126,9 @@ public sealed partial class YouTubeConnector : IMetricsConnector
         [
             At("estimatedMinutesWatched", MetricKeys.WatchTimeMinutes),
             At("averageViewDuration", MetricKeys.AvgViewDurationSec),
-            At("shares", MetricKeys.Shares)
+            At("shares", MetricKeys.Shares),
+            At("averageViewPercentage", MetricKeys.AvgViewPercentage),
+            At("subscribersGained", MetricKeys.SubscribersGained)
         ];
     }
 

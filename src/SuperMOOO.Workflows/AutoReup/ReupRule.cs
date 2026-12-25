@@ -103,6 +103,8 @@ public sealed partial class ReupRuleConfig
     /// <summary>Bật xử lý video bằng hồ sơ hiệu ứng reup (cùng mô hình với S06).</summary>
     public bool Transform { get; set; }
     public string ReupPreset { get; set; } = "evasion_medium";
+    /// <summary>Preset "Xuất cho" áp lên mẫu Reup (khung, cạnh ngắn, bitrate theo nền tảng) và truyền cho xử lý AI; null = theo mẫu như cũ.</summary>
+    public ExportSettings? Export { get; set; }
     /// <summary>Thư mục lưu thành phẩm riêng; để trống thì lưu thư mục AutoReup mặc định của app.</summary>
     public string? OutputFolder { get; set; }
     /// <summary>Mẫu tên video thành phẩm: {date} {author} {title} {id} {preset}.</summary>

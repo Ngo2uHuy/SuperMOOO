@@ -246,10 +246,17 @@ public sealed class WhiteboardRenderStep(WhiteboardRenderer renderer, Whiteboard
     }
 }
 
-public sealed class WhiteboardFinalizeOptions;
+public sealed class WhiteboardFinalizeOptions
+{
+    /// <summary>Preset "Xuất cho": có thì encode lại bản nối theo preset thay vì -c copy (cảnh vẫn dựng 1080p).</summary>
+    public ExportSettings? Export { get; set; }
+    public int Fps { get; set; } = 30;
+    public string Encoder { get; set; } = "auto";
+}
 
 /// <summary>Nối clip cảnh (-c copy), tạo thumbnail, SEO.txt, subtitles.srt, meta.json vào thư mục của video và đăng ký kết quả "whiteboard".</summary>
-public sealed class WhiteboardFinalizeStep(FfmpegRunner ffmpeg, WhiteboardThumbnail thumbnails, IOutputRegistry outputs) : PipelineStep<WhiteboardFinalizeOptions>
+public sealed class WhiteboardFinalizeStep(FfmpegRunner ffmpeg, WhiteboardThumbnail thumbnails, IOutputRegistry outputs, EncoderDetector encoders, IMediaProbe probe)
+    : PipelineStep<WhiteboardFinalizeOptions>
 {
     public override string Kind => "whiteboard_finalize";
 
@@ -258,7 +265,7 @@ public sealed class WhiteboardFinalizeStep(FfmpegRunner ffmpeg, WhiteboardThumbn
         var script = await WhiteboardFiles.ReadScriptAsync(c, ct);
         var clips = await WhiteboardFiles.Read<List<SceneClip>>(Io.State(c, "clipsFile"), ct);
         var images = await WhiteboardFiles.Read<List<string>>(Io.State(c, "imagesFile"), ct);
-        var (aspect, _, _) = WhiteboardFiles.Frame(c);
+        var (aspect, fw, fh) = WhiteboardFiles.Frame(c);
         var name = Io.Name(c);
         var folder = Path.Combine(Io.OutputDir(c), name);
         Directory.CreateDirectory(folder);
@@ -271,7 +278,16 @@ public sealed class WhiteboardFinalizeStep(FfmpegRunner ffmpeg, WhiteboardThumbn
         var manifest = Io.Work(c, "concat.txt");
         await File.WriteAllTextAsync(manifest, string.Join('\n', clips.Select(p => "file '" + p.Path.Replace('\\', '/').Replace("'", "'\\''") + "'")), ct);
         var seconds = clips.Sum(p => p.Duration);
-        await ffmpeg.RunAsync(new FfmpegJob(["-f", "concat", "-safe", "0", "-i", manifest, "-c", "copy", "-movflags", "+faststart"], joined,
+        string[] encode = ["-c", "copy"];
+        // Preset Chuẩn trùng khung/fps cảnh (1080p, fps giữ nguyên) thì nối -c copy như cũ: encode lại chỉ mất chất lượng và thời gian.
+        if (ExportPlan.Resolve(o.Export, (fw, fh), o.Fps) is { } plan
+            && !(plan.Quality == ExportQualities.Standard && (plan.Width, plan.Height) == (fw, fh) && plan.KeepFps && plan.Fps == o.Fps))
+        {
+            var encoder = await encoders.SelectAsync(o.Encoder, ct);
+            encode = ["-filter_complex", plan.FitGraph("0:v", "fit", (fw, fh)) + $";[fit]format={encoder.PixFmt}[v]", "-map", "[v]", "-map", "0:a?",
+                .. plan.VideoArgs(encoder, "faster"), .. plan.AudioArgs()];
+        }
+        await ffmpeg.RunAsync(new FfmpegJob(["-f", "concat", "-safe", "0", "-i", manifest, .. encode, "-movflags", "+faststart"], joined,
             TimeSpan.FromSeconds(seconds), Label: "Nối các cảnh"), c.Progress, ct);
 
         var thumb = Path.Combine(folder, "thumbnail.png");
@@ -308,9 +324,14 @@ public sealed class WhiteboardFinalizeStep(FfmpegRunner ffmpeg, WhiteboardThumbn
         if (srt is not null) meta["files"]!["srt"] = "subtitles.srt";
         await File.WriteAllTextAsync(Path.Combine(folder, "meta.json"), meta.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), new UTF8Encoding(false), ct);
 
+        // Bản sao tài sản từng cảnh cho S18 "Sửa cảnh"; lỗi ghi (đầy đĩa…) không làm hỏng video đã xuất.
+        try { await RepairStore.SnapshotAsync(c, folder, script, images, await WhiteboardFiles.Read<List<SceneAudio>>(Io.State(c, "audioFile"), ct), clips, ct); }
+        catch (IOException) { }
+
         if (!introOutro) await outputs.RegisterOutputAsync(final, "whiteboard", ct);
         var values = new List<(string, string)> { ("video", joined), ("finalPath", final), ("outputKind", "whiteboard"), ("thumbnail", thumb), ("seoFile", seo) };
         if (srt is not null) values.Add(("subtitleFile", srt));
+        if (!introOutro) values.AddRange(await Io.ExportWarningsAsync(c, probe, o.Export, final, null, ct));
         var files = new List<string>();
         if (!introOutro) files.Add(final);
         files.AddRange([thumb, seo]);

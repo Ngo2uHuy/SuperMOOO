@@ -1,6 +1,7 @@
 namespace SuperMOOO.Core.Models;
 
-public enum TimelineTrack { Video, Voiceover, Music, Subtitle }
+/// <summary>Overlay: video có alpha (đồ hoạ động) phủ lên hình, vị trí độc lập như audio; giá trị số giữ ổn định vì dự án lưu enum dạng số.</summary>
+public enum TimelineTrack { Video, Voiceover, Music, Subtitle, Overlay }
 
 public sealed record TimelineClip(Guid Id, TimelineTrack Track, string Path, double Start, double In, double Out,
     double SourceDuration, string Text = "", double Volume = 1, bool Muted = false)
@@ -13,7 +14,7 @@ public sealed record TimelineClip(Guid Id, TimelineTrack Track, string Path, dou
 
 /// <summary>Video nối liên tiếp (ripple); audio và phụ đề có vị trí độc lập trên thời gian đầu ra.</summary>
 public sealed record TimelineProject(int Version, string Name, IReadOnlyList<TimelineClip> Clips,
-    string Aspect = "16:9", int Height = 720, int Fps = 30)
+    string Aspect = "16:9", int Height = 720, int Fps = 30, ExportSettings? Export = null)
 {
     public static TimelineProject Empty => new(1, "Dự án mới", []);
     public double Duration => Clips.Where(c => c.Track == TimelineTrack.Video).Sum(c => c.Duration);
@@ -42,7 +43,7 @@ public static class TimelineEditing
         if (project.Clips is null || project.Clips.Count > 500) throw new ArgumentException("Timeline tối đa 500 thành phần.");
         if (project.Clips.Any(c => c is null)) throw new ArgumentException("Dữ liệu clip không hợp lệ.");
         if (project.Clips.Select(c => c.Id).Distinct().Count() != project.Clips.Count) throw new ArgumentException("Clip bị trùng mã.");
-        if (project.Aspect is not ("16:9" or "9:16" or "1:1" or "Original") || project.Height is < 144 or > 2160 || project.Fps is < 1 or > 60)
+        if (project.Aspect is not ("16:9" or "9:16" or "1:1" or "4:5" or "Original") || project.Height is < 144 or > 2160 || project.Fps is < 1 or > 60)
             throw new ArgumentException("Thông số khung hình không hợp lệ.");
         double videoStart = 0;
         foreach (var c in project.Clips)

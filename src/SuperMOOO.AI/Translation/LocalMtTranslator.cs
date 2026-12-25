@@ -39,7 +39,7 @@ public sealed class LocalMtTranslator : ITranslator, IAsyncDisposable
     public bool RequiresKey => false;
 
     public string ModelPath => Path.Combine(_paths.Models, "translate", "Hy-MT2", "Hy-MT2-1.8B-Q4_K_M.gguf");
-    private string ServerExe => Path.Combine(_paths.ToolsDir, "llama_cpp", "llama-server.exe");
+    private string ServerExe => _paths.Tool("llama_cpp", "llama-server.exe");
 
     public bool IsAvailable => File.Exists(ServerExe) && File.Exists(ModelPath);
 

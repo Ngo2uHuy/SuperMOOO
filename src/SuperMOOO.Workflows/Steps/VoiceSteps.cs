@@ -12,7 +12,8 @@ using F = SuperMOOO.Media.Ffmpeg.Fmt;
 namespace SuperMOOO.Workflows.Steps;
 
 /// <summary>Một câu đã tổng hợp. Start/End có khi bám phụ đề (lồng tiếng); null khi đọc kịch bản liên tục.</summary>
-public sealed record TtsItem(int Index, double? Start, double? End, string Text, string Path, double Seconds, double PendingTempo = 1, bool EndsParagraph = false);
+public sealed record TtsItem(int Index, double? Start, double? End, string Text, string Path, double Seconds, double PendingTempo = 1, bool EndsParagraph = false,
+    double? PauseAfter = null);
 
 public static class TtsIndex
 {
@@ -69,7 +70,7 @@ public sealed class TtsStep(TtsService tts, IEnumerable<ITtsProvider> providers,
         var sentences = await SentencesAsync(c, ct);
         if (sentences.Count == 0) throw new InvalidOperationException("Không có câu nào để tạo giọng đọc.");
         // Báo rõ ngay từ đầu thay vì để server TTS trả lỗi khó hiểu giữa chừng (vd. tắt "Dịch phụ đề" mà bản dịch cũ là tiếng Hàn).
-        if (o.Language is { Length: > 0 } lang && sentences.FindIndex(s => !SuperMOOO.AI.Catalog.LanguageCatalog.ScriptMatches(s.Text, lang)) is var bad and >= 0)
+        if (o.Language is { Length: > 0 } lang && sentences.FindIndex(s => !SuperMOOO.AI.Catalog.LanguageCatalog.ScriptMatches(SpeechTags.Strip(s.Text), lang)) is var bad and >= 0)
             throw new InvalidOperationException($"Câu {bad + 1}/{sentences.Count} không phải {SuperMOOO.AI.Catalog.LanguageCatalog.TextLanguage(lang)} " +
                 $"(\"{sentences[bad].Text[..Math.Min(40, sentences[bad].Text.Length)]}\"). Bật \"Dịch phụ đề\" hoặc sửa bản dịch ở S02 cho đúng ngôn ngữ đích.");
 
@@ -83,11 +84,11 @@ public sealed class TtsStep(TtsService tts, IEnumerable<ITtsProvider> providers,
         for (var i = 0; i < sentences.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var (start, end, text, paragraphEnd) = sentences[i];
+            var (start, end, text, paragraphEnd, pause) = sentences[i];
             try
             {
                 var (path, seconds, pending) = await SynthesizeAsync(Path.Combine(dir, $"seg_{i + 1:0000}.wav"), text, o, supportsRate, start is not null && end is not null, ct);
-                items.Add(new TtsItem(i + 1, start, end, text, path, seconds, pending, paragraphEnd));
+                items.Add(new TtsItem(i + 1, start, end, text, path, seconds, pending, paragraphEnd, pause));
             }
             catch (Exception e) when (e is not OperationCanceledException && o.SkipFailed)
             {
@@ -134,13 +135,13 @@ public sealed class TtsStep(TtsService tts, IEnumerable<ITtsProvider> providers,
         }
     }
 
-    private static async Task<List<(double? Start, double? End, string Text, bool EndsParagraph)>> SentencesAsync(StepContext c, CancellationToken ct)
+    private static async Task<List<(double? Start, double? End, string Text, bool EndsParagraph, double? PauseAfter)>> SentencesAsync(StepContext c, CancellationToken ct)
     {
         if (Io.StateOrNull(c, "segmentsFile") is { } file)
             return (await SubtitleEntries.ReadAsync(file, ct)).Where(e => e.Display.Trim().Length > 0)
-                .Select(e => ((double?)e.Start, (double?)e.End, e.Display.Trim(), false)).ToList();
+                .Select(e => ((double?)e.Start, (double?)e.End, e.Display.Trim(), false, (double?)null)).ToList();
         var script = Io.StateOrNull(c, "script") ?? Io.Str(c, "script") ?? throw new InvalidOperationException("Thiếu phụ đề hoặc kịch bản để tạo giọng đọc.");
-        return SubtitleTimingGenerator.SplitSpeech(script).Select(s => ((double?)null, (double?)null, s.Text, s.EndsParagraph)).ToList();
+        return SubtitleTimingGenerator.SplitSpeech(script).Select(s => ((double?)null, (double?)null, s.Text, s.EndsParagraph, s.PauseAfter)).ToList();
     }
 }
 
@@ -264,7 +265,7 @@ public sealed class AssembleDubStep(DubTrackAssembler assembler, IOutputRegistry
                 var i = items[n];
                 segments.Add(new DubSegment(i.Path, TimeSpan.FromSeconds(cursor)));
                 // Khối đọc liền một lượt nhưng phụ đề vẫn chia dòng ngắn; thời lượng phần có tiếng chia theo số ký tự.
-                var lines = SubtitleTimingGenerator.Split(i.Text);
+                var lines = SubtitleTimingGenerator.Split(SpeechTags.Strip(i.Text));
                 var chars = Math.Max(1, lines.Sum(l => l.Length));
                 var (lead, tail) = edges[n];
                 var spoken = Math.Max(0.1, i.Seconds - lead.TotalSeconds - tail.TotalSeconds);
@@ -279,7 +280,7 @@ public sealed class AssembleDubStep(DubTrackAssembler assembler, IOutputRegistry
                 cursor += i.Seconds;
                 if (n + 1 < items.Count)
                 {
-                    var target = (i.EndsParagraph ? o.ParagraphGapMs : o.GapMs) / 1000.0;
+                    var target = i.PauseAfter ?? (i.EndsParagraph ? o.ParagraphGapMs : o.GapMs) / 1000.0;
                     cursor += Math.Max(0, target - tail.TotalSeconds - edges[n + 1].Lead.TotalSeconds);
                 }
             }

@@ -155,8 +155,10 @@ public abstract partial class JobViewModelBase(JobTracker tracker, IDialogServic
             case JobStatus.Succeeded:
                 Progress = 100;
                 Status = "Xong.";
-                dialogs.Info("Hoàn tất", "Tác vụ đã xong; kết quả nằm ở khung Kết quả của màn này.");
-                foreach (var w in PipelineResultWarnings(done)) Log.Add("Cảnh báo: " + w);
+                var warnings = PipelineResultWarnings(done).ToList();
+                dialogs.Info("Hoàn tất", warnings.Count == 0 ? "Tác vụ đã xong; kết quả nằm ở khung Kết quả của màn này."
+                    : "Tác vụ đã xong, có cảnh báo: " + string.Join(" ", warnings));
+                foreach (var w in warnings) Log.Add("Cảnh báo: " + w);
                 return done;
             case JobStatus.Cancelled:
                 Status = "Đã huỷ.";

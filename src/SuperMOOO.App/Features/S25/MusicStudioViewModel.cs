@@ -35,6 +35,7 @@ public sealed partial class MusicStudioViewModel : JobViewModelBase
         ImageProvider = images.Selected.Id;
         AceStepUrl = settings.Get<MusicSettings>("ai.music").AceStepUrl;
         Destinations = new(oauth);
+        ExportPicker.Changed += (_, _) => Project.Render.Export = ExportPicker.Export;
         PropertyChanged += (_, e) => { if (e.PropertyName is nameof(IsRunning) or nameof(Busy)) OnPropertyChanged(nameof(CanEdit)); };
     }
 
@@ -46,6 +47,7 @@ public sealed partial class MusicStudioViewModel : JobViewModelBase
     public static IReadOnlyList<MusicChoice> Providers { get; } = MusicService.Providers.Select(p => new MusicChoice(p.Id, p.Name))
         .Append(new("import", "Nhạc đã nhập (giữ file gốc)")).ToList();
     public static IReadOnlyList<int> Heights { get; } = [720, 1080];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public static IReadOnlyList<MusicChoice> DeliveryModesList { get; } = [new("review", "Chờ duyệt"), new("automatic", "Tự động đăng đúng giờ")];
     public static IReadOnlyList<MusicChoice> Privacies { get; } = [new("private", "Riêng tư"), new("unlisted", "Không công khai"), new("public", "Công khai")];
     public IReadOnlyList<MusicChoice> ImageProviders { get; }
@@ -91,6 +93,7 @@ public sealed partial class MusicStudioViewModel : JobViewModelBase
     private void Display(MusicProject project, string? selectedId = null)
     {
         Project = project;
+        ExportPicker.Load(project.Render.Export);
         Tracks.Clear();
         foreach (var track in project.Tracks) Tracks.Add(track);
         Selected = Tracks.FirstOrDefault(t => t.Id == selectedId) ?? Tracks.FirstOrDefault();

@@ -21,6 +21,14 @@ public partial class PathsToolsSection : UserControl
         if (dialog.ShowDialog() == true) ViewModel.OutputRoot = dialog.FolderName;
     }
 
+    private void OnBrowseWorkspace(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Chọn thư mục làm việc (không dấu, không khoảng trắng)" };
+        if (dialog.ShowDialog() != true) return;
+        ViewModel.WorkspaceTarget = dialog.FolderName;
+        ViewModel.PrepareWorkspaceCommand.Execute(null);
+    }
+
     private void OnBrowseTool(object sender, RoutedEventArgs e)
     {
         var row = (ToolRow)((FrameworkElement)sender).Tag;

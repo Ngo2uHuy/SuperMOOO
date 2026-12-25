@@ -9,6 +9,9 @@ public static class ConnectionModes
     /// <summary>Remote id của đích đại diện tài khoản phiên web (đồng bộ kênh cần API nên không có danh sách kênh thật).</summary>
     public const string WebDestinationRemoteId = "web-session";
 
+    /// <summary>Tên đích phiên web: ghi rõ cần đăng tay để S14/S22 nhìn là biết.</summary>
+    public static string WebDestinationTitle(SocialConnection connection) => $"{connection.DisplayName} · phiên web (đăng tay)";
+
     public static bool SupportsWebSession(SocialPlatform platform) =>
         platform is SocialPlatform.YouTube or SocialPlatform.Facebook or SocialPlatform.TikTok;
 

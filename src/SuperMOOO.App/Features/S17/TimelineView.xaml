@@ -38,6 +38,8 @@
       <ui:Button Content="Nhạc nền" Icon="{ui:SymbolIcon MusicNote224}" Command="{Binding AddMediaCommand}" CommandParameter="Music" HorizontalAlignment="Stretch" Margin="0,0,4,4"/>
       <ui:Button Content="Phụ đề" Icon="{ui:SymbolIcon ClosedCaption24}" Command="{Binding AddSubtitleCommand}" HorizontalAlignment="Stretch" Margin="4,0,0,4"/>
       <ui:Button Content="Nhập SRT…" Icon="{ui:SymbolIcon DocumentArrowLeft24}" Command="{Binding ImportSubtitlesCommand}" HorizontalAlignment="Stretch" Margin="0,0,4,0"/>
+      <ui:Button x:Name="MotionButton" Content="Đồ hoạ động" Icon="{ui:SymbolIcon Sparkle24}" HorizontalAlignment="Stretch" Margin="4,0,0,0"
+                 ToolTip="Thư viện tiêu đề, tên-chức danh, biểu đồ, chuyển cảnh… (HyperFrames) để chèn vào timeline"/>
      </UniformGrid>
      <TextBlock DockPanel.Dock="Top" Text="Có thể kéo thả file vào màn này." FontSize="12" Opacity="0.7" Margin="0,0,0,8"/>
      <ListBox ItemsSource="{Binding Clips}" SelectedItem="{Binding SelectedClip}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -74,7 +76,7 @@
          <c:Field Header="Nội dung phụ đề" Visibility="{Binding IsSubtitle, Converter={StaticResource BoolToVis}}">
           <TextBox Text="{Binding ClipText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60"/>
          </c:Field>
-         <c:Field Header="{Binding VolumeLabel}" Visibility="{Binding IsMedia, Converter={StaticResource BoolToVis}}">
+         <c:Field Header="{Binding VolumeLabel}" Visibility="{Binding HasVolume, Converter={StaticResource BoolToVis}}">
           <Slider Value="{Binding ClipVolume}" Minimum="0" Maximum="2" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
          </c:Field>
          <CheckBox Content="{Binding MuteLabel}" IsChecked="{Binding ClipMuted}" Margin="0,0,0,8"/>
@@ -89,8 +91,11 @@
       <Expander Header="Thiết lập dự án" Margin="0,12,0,0">
        <StackPanel>
         <c:Field Header="Tên dự án"><TextBox Text="{Binding ProjectName}"/></c:Field>
-        <c:Field Header="Tỉ lệ"><ComboBox ItemsSource="{Binding Aspects}" SelectedItem="{Binding Aspect}"/></c:Field>
-        <c:Field Header="Độ phân giải"><ComboBox ItemsSource="{Binding Heights}" SelectedItem="{Binding Height}"/></c:Field>
+        <c:ExportTargetPicker DataContext="{Binding ExportPicker}"/>
+        <StackPanel Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}">
+         <c:Field Header="Tỉ lệ (tuỳ chỉnh)"><ComboBox ItemsSource="{Binding Aspects}" SelectedItem="{Binding Aspect}"/></c:Field>
+         <c:Field Header="Độ phân giải (tuỳ chỉnh)"><ComboBox ItemsSource="{Binding Heights}" SelectedItem="{Binding Height}"/></c:Field>
+        </StackPanel>
         <ui:Button Content="Áp dụng dự án" Command="{Binding ApplyProjectCommand}"/>
        </StackPanel>
       </Expander>

@@ -16,11 +16,42 @@
         <ui:Card Style="{StaticResource Section}">
           <StackPanel>
             <TextBlock Style="{StaticResource CardTitle}" Text="Thư mục" />
-            <c:Field Header="Thư mục dữ liệu" Hint="Cố định; đổi qua Paths:DataRoot trong appsettings.json.">
+            <c:Field Header="Thư mục làm việc" Hint="{Binding CurrentWorkspace}">
+              <DockPanel>
+                <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Chọn thư mục làm việc…" Click="OnBrowseWorkspace" />
+                <ui:Button DockPanel.Dock="Right" Content="Xem dữ liệu sẽ chuyển" Command="{Binding PrepareWorkspaceCommand}" Margin="0,0,8,0" />
+                <ui:TextBox Text="{Binding WorkspaceTarget, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ví dụ D:\SuperData" c:FileDrop.IsEnabled="True" Margin="0,0,8,0" />
+              </DockPanel>
+            </c:Field>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,-6,0,8" TextWrapping="Wrap"
+                       Text="{Binding LayoutHint}" />
+            <ItemsControl ItemsSource="{Binding Groups}" Visibility="{Binding HasGroups, Converter={StaticResource BoolToVis}}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,0,0,6">
+                    <CheckBox IsChecked="{Binding IsSelected}">
+                      <TextBlock>
+                        <Run Text="{Binding Label, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding Size, Mode=OneWay}" />
+                      </TextBlock>
+                    </CheckBox>
+                    <TextBlock Style="{StaticResource Hint}" Text="{Binding Route}" Margin="28,0,0,0" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <CheckBox Content="Giữ bản cũ sau khi chép (tốn gấp đôi dung lượng)" IsChecked="{Binding KeepSource}" Margin="0,4,0,4"
+                      Visibility="{Binding HasGroups, Converter={StaticResource BoolToVis}}" />
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding RelocationInfo}" TextWrapping="Wrap" Margin="0,0,0,8" />
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <ui:Button Appearance="Primary" Content="Hẹn chuyển sang thư mục này" Icon="{ui:SymbolIcon FolderArrowRight24}" Command="{Binding ScheduleRelocationCommand}" />
+              <ui:Button Content="Huỷ hẹn" Command="{Binding CancelRelocationCommand}" Margin="8,0,0,0" Visibility="{Binding HasPending, Converter={StaticResource BoolToVis}}" />
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Text="{Binding PendingText}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <c:Field Header="Thư mục dữ liệu" Hint="Đổi bằng Thư mục làm việc ở trên (hoặc Paths:DataRoot trong appsettings.json).">
               <ui:TextBox Text="{Binding DataRoot, Mode=OneWay}" IsReadOnly="True" />
             </c:Field>
-            <c:Field Header="Thư mục xuất mặc định" Margin="0">
-              <DockPanel>
+            <c:Field Header="Thư mục xuất mặc định" Hint="{Binding OutputHint}" Margin="0">
+              <DockPanel IsEnabled="{Binding OutputEditable}">
                 <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Chọn thư mục xuất…" Click="OnBrowseOutput" />
                 <ui:TextBox Text="{Binding OutputRoot, UpdateSourceTrigger=PropertyChanged}" c:FileDrop.IsEnabled="True" />
               </DockPanel>

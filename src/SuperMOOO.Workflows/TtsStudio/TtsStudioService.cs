@@ -14,8 +14,15 @@ public sealed record AudioProcessRequest(string Source, bool Denoise = false, st
 
 /// <summary>S05: tạo giọng (đơn lẻ/hàng loạt kịch bản) và xử lý audio qua pipeline `voice`/`audio`; nghe thử và danh sách giọng gọi thẳng dịch vụ AI.</summary>
 [Service]
-public sealed class TtsStudioService(IJobQueue jobs, ProjectIndex projects, VoiceCatalogService voices, TtsService tts)
+public sealed class TtsStudioService(IJobQueue jobs, ProjectIndex projects, VoiceCatalogService voices, TtsService tts, VoiceToneService tones)
 {
+    public VoiceTone GetTone(string voiceId) => tones.Get(voiceId);
+
+    public Task SaveToneAsync(string voiceId, VoiceTone tone, CancellationToken ct = default) => tones.SaveAsync(voiceId, tone, ct);
+
+    public Task<TtsResult> PreviewToneAsync(string voiceId, string? language, VoiceTone tone, CancellationToken ct = default) =>
+        tts.PreviewAsync(voiceId, language, tone, ct);
+
     public Task<IReadOnlyList<VoiceInfo>> ListVoicesAsync(string? language = null, string? providerId = null, CancellationToken ct = default) =>
         voices.ListAsync(language, providerId, ct);
 

@@ -12,8 +12,8 @@ public sealed class TimelineControl : FrameworkElement
     private const double Header = 110;
     private const double Ruler = 32;
     private const double Row = 48;
-    private static readonly string[] Labels = ["Video", "Tiếng gốc", "Voiceover", "Nhạc nền", "Phụ đề"];
-    private static readonly Brush[] Colors = [Brushes.SteelBlue, Brushes.Teal, Brushes.DarkCyan, Brushes.DarkGoldenrod, Brushes.SlateBlue];
+    private static readonly string[] Labels = ["Video", "Tiếng gốc", "Voiceover", "Nhạc nền", "Phụ đề", "Đồ hoạ"];
+    private static readonly Brush[] Colors = [Brushes.SteelBlue, Brushes.Teal, Brushes.DarkCyan, Brushes.DarkGoldenrod, Brushes.SlateBlue, Brushes.MediumVioletRed];
     private TimelineViewModel? _vm;
     private readonly List<(TimelineClip Clip, Rect Rect)> _hits = [];
     private TimelineClip? _drag;
@@ -94,7 +94,7 @@ public sealed class TimelineControl : FrameworkElement
         }
         foreach (var clip in vm.Clips)
         {
-            var row = clip.Track switch { TimelineTrack.Video => 0, TimelineTrack.Voiceover => 2, TimelineTrack.Music => 3, _ => 4 };
+            var row = clip.Track switch { TimelineTrack.Video => 0, TimelineTrack.Voiceover => 2, TimelineTrack.Music => 3, TimelineTrack.Overlay => 5, _ => 4 };
             DrawClip(clip, row, false);
             if (clip.Track == TimelineTrack.Video) DrawClip(clip, 1, true);
         }

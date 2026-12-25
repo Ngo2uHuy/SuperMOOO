@@ -11,7 +11,8 @@ using SuperMOOO.Publishing.Publications;
 
 namespace SuperMOOO.App.Features.S14;
 
-public sealed record ContentOption(string Id, string Title, string Info, string? Thumbnail = null, bool IsImage = false)
+/// <param name="Width">Kích thước/thời lượng video theo kho (0/null = chưa rõ): để cảnh báo video không hợp nền tảng khi soạn.</param>
+public sealed record ContentOption(string Id, string Title, string Info, string? Thumbnail = null, bool IsImage = false, int Width = 0, int Height = 0, double? Seconds = null)
 {
     public string Kind => IsImage ? "ẢNH" : "VIDEO";
 }
@@ -27,11 +28,16 @@ public sealed partial class TargetViewModel(DestinationDto destination) : Observ
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Blocked), nameof(CanSelect))]
     public partial bool IsPaused { get; set; }
+    /// <summary>Tài khoản phiên web không cần API: bài đến hạn chuyển sang "Đăng có hỗ trợ" (người dùng tự đăng rồi dán link).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Blocked), nameof(CanSelect))]
+    public partial bool IsWebSession { get; set; }
     public bool CanSelect => string.IsNullOrEmpty(Blocked);
     public string Id => Destination.Id;
     public string Initial => string.IsNullOrWhiteSpace(Destination.ConnectionName) ? "?" : Destination.ConnectionName[..1].ToUpperInvariant();
     public string Display => $"{Labels.Term(Destination.Platform)} · {Destination.Title} ({Destination.ConnectionName})";
     public string? Blocked => IsPaused ? "Tài khoản đang tạm dừng tại Tài khoản & kênh."
+        : IsWebSession ? null
         : Destination.ConnectionApiStatus != nameof(ApiStatus.Connected)
         ? "Tài khoản chưa kết nối API hoặc cần kết nối lại." : Destination.AutoPublishBlockedReason;
     public bool IsTikTok => Destination.Platform == nameof(SocialPlatform.TikTok);
@@ -195,11 +201,15 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
             var (items, _) = await contents.QueryAsync(string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(), null, 1, 100, default);
             IReadOnlyList<DestinationDto> destinations = [];
             var paused = new HashSet<string>();
+            var web = new HashSet<string>();
             if (!searchOnly)
             {
                 destinations = await oauth.ListDestinationsAsync(new ListDestinationsRequest(null), default);
                 foreach (var id in destinations.Select(d => d.ConnectionId).Distinct())
+                {
                     if (await publishSettings.GetAsync("account.paused:" + id, default) == "true") paused.Add(id);
+                    if (await publishSettings.GetAsync(ConnectionModes.KeyPrefix + id, default) == ConnectionModes.WebSession) web.Add(id);
+                }
             }
             // Video được chọn từ S21 ("Soạn bài"): đưa lên đầu danh sách dù không nằm trong trang tìm kiếm hiện tại.
             var handed = !searchOnly && handoff.Take() is { } handedId && await contents.GetAsync(handedId, default) is { } handedDetail
@@ -209,13 +219,14 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
             {
                 var keep = handed?.Id ?? SelectedContent?.Id;
                 Contents.Sync([.. items.Select(i => new ContentOption(i.Item.Id, i.Item.Title, Info(i.Item), i.ThumbnailPath,
-                    SuperMOOO.Publishing.Library.MediaFiles.IsImage(i.Item.OriginalPath ?? "")))], c => c.Id, c => c);
+                    SuperMOOO.Publishing.Library.MediaFiles.IsImage(i.Item.OriginalPath ?? ""), i.Item.Width ?? 0, i.Item.Height ?? 0, i.Item.DurationMs / 1000.0))], c => c.Id, c => c);
                 if (handed is not null && Contents.All(c => c.Id != handed.Id)) Contents.Insert(0, handed);
                 if (handed is not null && SelectedMedia.All(c => c.Id != handed.Id)) SelectedMedia.Add(handed);
                 SelectedContent = Contents.FirstOrDefault(c => c.Id == keep);
                 if (searchOnly) return;
                 var known = Targets.ToDictionary(t => t.Id);
-                var fresh = destinations.Where(d => d.Enabled && !d.Removed).ToList();
+                // Tài khoản ở chế độ phiên web chỉ hiện đích "· phiên web (đăng tay)"; kênh OAuth cũ của nó ẩn (dữ liệu giữ nguyên).
+                var fresh = destinations.Where(d => d.Enabled && !d.Removed && (!web.Contains(d.ConnectionId) || d.RemoteId == ConnectionModes.WebDestinationRemoteId)).ToList();
                 foreach (var gone in Targets.Where(t => fresh.All(d => d.Id != t.Id)).ToList()) Targets.Remove(gone);
                 foreach (var d in fresh)
                 {
@@ -223,10 +234,11 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
                     {
                         existing.Destination = d;
                         existing.IsPaused = paused.Contains(d.ConnectionId);
+                        existing.IsWebSession = web.Contains(d.ConnectionId);
                         if (!existing.CanSelect) existing.IsSelected = false;
                         continue;
                     }
-                    var target = new TargetViewModel(d) { IsPaused = paused.Contains(d.ConnectionId) };
+                    var target = new TargetViewModel(d) { IsPaused = paused.Contains(d.ConnectionId), IsWebSession = web.Contains(d.ConnectionId) };
                     target.PropertyChanged += (_, _) => InvalidatePreview();
                     Targets.Add(target);
                 }
@@ -428,7 +440,7 @@ public sealed partial class ComposeViewModel(PublicationService publications, OA
     private static ContentOption Option(ContentDetail detail) => new(detail.Item.Id, detail.Item.Title,
         detail.Assets.Any(a => a.Kind == MediaKind.Image) ? $"{detail.Assets.Count(a => a.Kind == MediaKind.Image)} ảnh" : Info(detail.Item),
         detail.Assets.FirstOrDefault(a => a.Kind is MediaKind.Thumbnail or MediaKind.Image)?.StoredPath,
-        detail.Assets.Any(a => a.Kind == MediaKind.Image));
+        detail.Assets.Any(a => a.Kind == MediaKind.Image), detail.Item.Width ?? 0, detail.Item.Height ?? 0, detail.Item.DurationMs / 1000.0);
 
     private static string Info(FinishedContent item) =>
         (item.DurationMs is { } ms ? TimeSpan.FromMilliseconds(ms).ToString(@"m\:ss") + " · " : "") + (item.IsAiGenerated ? "AI" : "");

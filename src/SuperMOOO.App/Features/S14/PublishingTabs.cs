@@ -118,7 +118,8 @@ public sealed partial class TodayViewModel(PublicationService publications, IAct
     private bool IsUnknown() => SelectedProblem is { IsUnknown: true };
 }
 
-public sealed partial class PostsViewModel(PublicationService publications, PostActions postActions, IDialogService dialogs) : ObservableObject
+public sealed partial class PostsViewModel(PublicationService publications, PostActions postActions, IDialogService dialogs, IContentRepository contents)
+    : ObservableObject
 {
     private const int PageSize = 50;
     private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
@@ -140,7 +141,9 @@ public sealed partial class PostsViewModel(PublicationService publications, Post
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(RetryCommand), nameof(CancelCommand), nameof(MarkPublishedCommand), nameof(RepostCommand), nameof(DropUnknownCommand),
-        nameof(PublishDraftCommand))]
+        nameof(PublishDraftCommand), nameof(OpenUploadPageCommand), nameof(OpenManualFileCommand), nameof(CopyManualTitleCommand),
+        nameof(CopyManualDescriptionCommand), nameof(CompleteManualCommand))]
+    [NotifyPropertyChangedFor(nameof(IsManualSelected))]
     public partial PostRow? Selected { get; set; }
 
     [ObservableProperty]

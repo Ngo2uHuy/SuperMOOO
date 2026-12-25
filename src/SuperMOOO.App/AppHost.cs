@@ -23,12 +23,20 @@ public static class AppHost
             ContentRootPath = AppContext.BaseDirectory
         });
 
-        var paths = AppPaths.Create(builder.Configuration["Paths:DataRoot"]);
+        var configuredDataRoot = builder.Configuration["Paths:DataRoot"];
+        // Trước khi mở DB và bật server AI: chuyển dữ liệu sang thư mục làm việc đã hẹn (Paths:DataRoot đặt tay thì bỏ qua, như smoke).
+        var relocation = string.IsNullOrWhiteSpace(configuredDataRoot) ? Features.S16.WorkspaceRelocationWindow.Run() : null;
+        var paths = AppPaths.Create(configuredDataRoot);
+        // Biên nhận không chuyển được thì chỉ hỏi cài thành phần lại, không chặn khởi động.
+        try { if (relocation is { Applied: true }) Features.S16.ComponentSetup.MoveReceipt(relocation.OldDataRoot, relocation.NewDataRoot); }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        paths.ApplyProcessEnvironment();
         // Trước mọi thứ chạm DB/voices: áp bản khôi phục đã dựng ở lần chạy trước (nếu có).
         var restoreNote = SuperMOOO.Infrastructure.Operations.PendingRestore.TryApply(paths);
         paths.EnsureCreated();
 
         var (logger, ring) = SerilogSetup.Create(paths);
+        if (relocation is not null) logger.Warning("{Relocation}", relocation.Message);
         if (restoreNote is not null) logger.Warning("{Restore}", restoreNote);
         builder.Logging.ClearProviders();
         builder.Logging.AddSerilog(logger, dispose: true);

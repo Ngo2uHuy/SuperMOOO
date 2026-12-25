@@ -7,7 +7,9 @@ using SuperMOOO.Core.Jobs;
 using SuperMOOO.Core.Operations;
 using SuperMOOO.Infrastructure.Operations;
 using SuperMOOO.Infrastructure.Shell;
+using System.Windows.Media.Imaging;
 using SuperMOOO.Media.Ffmpeg;
+using SuperMOOO.Media.Quality;
 
 namespace SuperMOOO.App.Features.S13;
 
@@ -56,6 +58,7 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
         ISettingsStore settings)
     {
         _settings = settings;
+        ExportPicker = ExportTargetPickerModel.Bound(settings, "ui.s13.export");
         _invoker = invoker;
         _resources = resources;
         _dialogs = dialogs;
@@ -65,6 +68,19 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
     }
 
     public IReadOnlyList<OperationDescriptor> Operations { get; }
+
+    /// <summary>"Xuất cho" của các công cụ xuất video theo khung (đổi sang MP4, nén, nối, gắn phụ đề); thao tác copy luồng không dùng.</summary>
+    public ExportTargetPickerModel ExportPicker { get; }
+
+    public bool SupportsExport => Selected?.RequestType.IsAssignableTo(typeof(SuperMOOO.Media.Tools.IExportableRequest)) == true;
+
+    partial void OnSelectedChanged(OperationDescriptor? value) => OnPropertyChanged(nameof(SupportsExport));
+
+    private JsonObject WithExport(JsonObject body)
+    {
+        if (SupportsExport && ExportPicker.Export is { } export) body["export"] = JsonSerializer.SerializeToNode(export, Json);
+        return body;
+    }
 
     [ObservableProperty]
     public partial OperationDescriptor? Selected { get; set; }
@@ -86,6 +102,28 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
     [NotifyCanExecuteChangedFor(nameof(OpenFileCommand), nameof(OpenFolderCommand))]
     public partial string? OutputPath { get; set; }
 
+    /// <summary>Kết quả "Kiểm tra thành phẩm": các mục (mức + mốc + mô tả) và khung ảnh nhỏ; rỗng với công cụ khác.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQa))]
+    public partial IReadOnlyList<QaRow> QaItems { get; set; } = [];
+
+    [ObservableProperty]
+    public partial IReadOnlyList<BitmapSource> QaFrames { get; set; } = [];
+
+    public bool HasQa => QaItems.Count > 0;
+
+    private async Task ShowQaAsync(JsonNode? result)
+    {
+        if (result?["items"] is not JsonArray items) return;
+        QaItems = [.. items.OfType<JsonObject>().Select(i => new QaRow((string?)i["level"] ?? "",
+            (i["at"] is JsonValue at && at.TryGetValue<double>(out var s) ? OutputQualityChecker.Clock(s) + " · " : "") + (string?)i["message"]))];
+        var frames = new List<BitmapSource>();
+        foreach (var path in (result["frames"] as JsonArray ?? []).Select(f => (string?)f).OfType<string>())
+            if (await FrameImageLoader.LoadAsync(path, 320) is { } image) frames.Add(image);
+        QaFrames = frames;
+        ResultText = $"{(string?)result["message"]}{Environment.NewLine}Báo cáo: {(string?)result["report"]}";
+    }
+
     /// <summary>Nhiều tệp nguồn: chạy cùng thiết lập cho từng tệp, song song theo số lượt media của máy; lỗi tệp nào ghi riêng tệp đó.</summary>
     public async Task RunAsync(IReadOnlyList<object> requests)
     {
@@ -99,6 +137,8 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
         Progress = 0;
         OutputPath = null;
         ResultText = "";
+        QaItems = [];
+        QaFrames = [];
         var total = requests.Count;
         var done = 0;
         var outputs = new List<string>();
@@ -116,7 +156,7 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
                 var name = Path.GetFileName(SourceOf(request));
                 try
                 {
-                    var body = JsonSerializer.SerializeToNode(request, tool.RequestType, Json) as JsonObject ?? [];
+                    var body = WithExport(JsonSerializer.SerializeToNode(request, tool.RequestType, Json) as JsonObject ?? []);
                     var result = await _invoker.InvokeAsync(tool.Key, body, null, ct);
                     if (result is JsonObject o && o["path"] is JsonValue v && v.TryGetValue<string>(out var path))
                         lock (outputs) outputs.Add(path);
@@ -169,12 +209,14 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
         Progress = 0;
         OutputPath = null;
         ResultText = "";
+        QaItems = [];
+        QaFrames = [];
         Status = $"Đang chạy: {Selected.Label}…";
         _dialogs.Info("Đã bắt đầu", Selected.Label);
         try
         {
             using var owner = JobOwner.Begin(JobOwner.Screen("S13"));   // công cụ xếp job (Cắt Shorts) hiện ở khung Tác vụ của màn này
-            var body = JsonSerializer.SerializeToNode(request, Selected.RequestType, Json) as JsonObject ?? [];
+            var body = WithExport(JsonSerializer.SerializeToNode(request, Selected.RequestType, Json) as JsonObject ?? []);
             var progress = new Progress<ProgressInfo>(p =>
             {
                 if (p.Fraction >= 0) Progress = p.Fraction * 100;
@@ -183,6 +225,7 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
             var result = await _invoker.InvokeAsync(Selected.Key, body, progress, _cts.Token);
             ResultText = result?.ToJsonString(Json) ?? "";
             OutputPath = result is JsonObject o && o["path"] is JsonValue v && v.TryGetValue<string>(out var path) ? path : null;
+            await ShowQaAsync(result);
             var queued = result is JsonObject { } q && q["jobId"] is not null;
             Progress = queued ? 0 : 100;
             Status = (result as JsonObject)?["message"]?.ToString() ?? "Xong.";
@@ -233,3 +276,6 @@ public sealed partial class MediaToolsViewModel : ObservableObject, IExitGuard
         catch (IOException ex) { _dialogs.Error(ex.Message); }
     }
 }
+
+/// <param name="Level">Lỗi / Cảnh báo / OK.</param>
+public sealed record QaRow(string Level, string Text);

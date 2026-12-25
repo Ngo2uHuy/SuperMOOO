@@ -73,6 +73,7 @@
                         <ComboBox ItemsSource="{x:Static local:WhiteboardViewModel.Aspects}" SelectedItem="{Binding Aspect}" />
                       </c:Field>
                     </Grid>
+                    <c:ExportTargetPicker DataContext="{Binding ExportPicker}" Margin="0,12,0,0" />
                   </StackPanel>
                 </ui:Card>
 
@@ -460,6 +461,8 @@
                                      Command="{Binding DataContext.OpenSeoCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Mở thư mục"
                                      Command="{Binding DataContext.OpenItemFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                          <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Edit24}" ToolTip="Sửa cảnh (tạo lại ảnh / sửa lời từng cảnh, dựng lại)"
+                                     Command="{Binding DataContext.EditScenesCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                           <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Delete24}" ToolTip="Xoá (chuyển vào Thùng rác)"
                                      Command="{Binding DataContext.DeleteVideoCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                         </StackPanel>
@@ -468,6 +471,57 @@
                   </DataGridTemplateColumn>
                 </DataGrid.Columns>
               </DataGrid>
+            </DockPanel>
+          </TabItem>
+          <TabItem Header="Sửa cảnh">
+            <DockPanel Margin="0,12,16,0">
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <ui:Button DockPanel.Dock="Right" Content="Dựng lại video" Icon="{ui:SymbolIcon Video24}" Appearance="Primary" Command="{Binding RebuildVideoCommand}"
+                           IsEnabled="{Binding HasRepair}" ToolTip="Chỉ vẽ lại cảnh đã đổi (ảnh/lời mới), cảnh khác dùng lại clip cũ rồi ghép và cập nhật phụ đề" />
+                <ui:Button DockPanel.Dock="Right" Content="Tải lại" Icon="{ui:SymbolIcon ArrowSync24}" Command="{Binding ReloadRepairCommand}" Margin="0,0,8,0" />
+                <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Text="{Binding RepairTitle}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding RepairScenes}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Padding="0,8">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="200" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <Image Source="{Binding Thumbnail}" Stretch="Uniform" Height="115" VerticalAlignment="Top" />
+                          <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                            <DockPanel>
+                              <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Play24}" ToolTip="Nghe lời đọc cảnh này"
+                                         Command="{Binding DataContext.PlaySceneCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                              <CheckBox DockPanel.Dock="Right" Content="Khoá cảnh" IsChecked="{Binding Locked}" Margin="0,0,8,0"
+                                        ToolTip="Cảnh khoá không bị tạo lại ảnh / đọc lại"
+                                        Command="{Binding DataContext.ToggleLockCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                              <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center">
+                                <Run Text="{Binding Title, Mode=OneWay}" /> · <Run Text="{Binding Status, Mode=OneWay}" />
+                              </TextBlock>
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Hint}" Text="Lời đọc" Margin="0,6,0,2" />
+                            <TextBox Text="{Binding Narration, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" MaxHeight="110"
+                                     VerticalScrollBarVisibility="Auto" IsEnabled="{Binding CanEdit}" />
+                            <TextBlock Style="{StaticResource Hint}" Text="Prompt ảnh" Margin="0,6,0,2" />
+                            <TextBox Text="{Binding ImagePrompt, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="36" MaxHeight="90"
+                                     VerticalScrollBarVisibility="Auto" IsEnabled="{Binding CanEdit}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                              <ui:Button Content="Tạo lại ảnh" Icon="{ui:SymbolIcon Image24}" IsEnabled="{Binding CanEdit}" Margin="0,0,8,0"
+                                         Command="{Binding DataContext.RegenerateImageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                              <ui:Button Content="Sửa lời &amp; đọc lại" Icon="{ui:SymbolIcon Mic24}" IsEnabled="{Binding CanEdit}"
+                                         Command="{Binding DataContext.RewriteVoiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                            </StackPanel>
+                          </StackPanel>
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
             </DockPanel>
           </TabItem>
         </TabControl>

@@ -54,6 +54,7 @@ public sealed class LocalizeOptions
     // Hình
     public string AspectRatio { get; set; } = "original";
     public int? OutputResolution { get; set; }
+    public ExportSettings? Export { get; set; }
     public string Fit { get; set; } = "contain";
     public PercentBox? BlurBox { get; set; }
     public int BlurStrength { get; set; } = 25;
@@ -180,7 +181,7 @@ public sealed class LocalizeService(IJobQueue jobs, ProjectIndex projects)
         if (pipeline == "subtitles")
         {
             steps["mask"] = PipelineResult.Node(new MaskRegionOptions { Region = o.MaskRegion, Style = o.MaskStyle });
-            steps["burn"] = PipelineResult.Node(new BurnSubtitlesOptions { StylePreset = o.SubtitleStylePreset, FontSize = o.SubtitleFontSize });
+            steps["burn"] = PipelineResult.Node(new BurnSubtitlesOptions { StylePreset = o.SubtitleStylePreset, FontSize = o.SubtitleFontSize, Export = o.Export });
             return steps;
         }
 
@@ -198,7 +199,7 @@ public sealed class LocalizeService(IJobQueue jobs, ProjectIndex projects)
         steps["text"] = PipelineResult.Node(new BurnedTextOptions { Box = o.BlurBox, Inpaint = o.InpaintSubtitles, KeyframeEvery = o.InpaintFast ? 3 : 1 });
         steps["compose"] = PipelineResult.Node(new ComposeOptions
         {
-            AspectRatio = o.AspectRatio, OutputResolution = o.OutputResolution, Mirror = o.Mirror, Fit = o.Fit,
+            AspectRatio = o.AspectRatio, OutputResolution = o.OutputResolution, Export = o.Export, Mirror = o.Mirror, Fit = o.Fit,
             Blur = o.BlurBox is { } box ? new BlurRegion(box, o.BlurStrength, o.BlurFeather, o.BlurOnlyDuringSubtitles) : null,
             Canvas = o.Canvas, Logo = o.Logo, Pip = o.Pip, BurnSubtitles = o.BurnSubtitles, Style = o.SubtitleStyle,
             KaraokeColor = o.Karaoke ? o.KaraokeColor : null, CutMeta = o.CutMeta, OutroFile = o.OutroFile

@@ -295,7 +295,8 @@
 
                   <ui:CardExpander Style="{StaticResource Advanced}" Header="Tỉ lệ khung &amp; tệp chèn" Icon="{ui:SymbolIcon ResizeVideo24}">
                     <StackPanel>
-                      <c:Field Header="Tỉ lệ khung">
+                      <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
+                      <c:Field Header="Tỉ lệ khung (tuỳ chỉnh)" Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}">
                         <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{Binding Aspects}" SelectedItem="{Binding AspectRatio}" Width="160" HorizontalAlignment="Left" />
                       </c:Field>
                       <Grid>

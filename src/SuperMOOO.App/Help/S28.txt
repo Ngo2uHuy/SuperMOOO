@@ -1,0 +1,38 @@
+Sách nói
+
+Dùng để:
+Dựng sách nói (video MP4, audio M4B/MP3 có mốc chương) từ một hoặc nhiều file audio/video hoặc văn bản (.txt, .epub). Có thể giữ nguyên audio gốc, dịch sang ngôn ngữ khác hoặc nhờ AI kể lại/tóm tắt từng chương rồi đọc lại bằng giọng TTS (kể cả giọng clone). Nền là ảnh, video hoặc màu.
+
+Các bước:
+1. Bấm Dự án mới (hoặc Mở dự án), nhập tên sách và tác giả. Lưu dự án để mở lại làm tiếp.
+2. Kéo-thả file vào danh sách Chương hoặc bấm Thêm file…: mỗi file audio/video hoặc .txt là một chương, .epub tách mỗi trang nội dung thành một chương. Tên chương lấy từ tên file, sắp xếp tự nhiên; sửa tên, Chuyển lên/xuống, Sắp theo tên khi cần. Bật "Gộp tất cả thành 1 chương" nếu chỉ muốn một mốc.
+3. Một file dài nhiều chương: chọn chương đó, mở "Tự tách chương theo khoảng lặng", chỉnh ngưỡng (mặc định -35 dB), khoảng lặng tối thiểu (2,5 giây), chương tối thiểu (3 phút) rồi bấm Tách chương đã chọn. Sửa tên các phần; muốn bỏ một điểm cắt thì chọn chương ngay sau điểm đó và bấm Gộp với chương trước.
+4. Chọn chế độ lời ở mục 3: Giữ nguyên audio gốc; Dịch sang ngôn ngữ khác (chọn ngôn ngữ gốc/đích, ngữ cảnh); hoặc Kể lại bằng AI (Tóm tắt ngắn, Kể lại đầy đủ bằng giọng văn khác, Tóm tắt ý chính, kèm yêu cầu thêm và AI/model).
+5. Chế độ dịch/kể lại: bấm Chuẩn bị lời (pha 1). App nhận diện giọng các chương audio, dịch hoặc viết lại rồi điền vào ô "Lời đọc" của từng chương. Đọc lại và sửa trước khi chạy pha 2.
+6. Chọn giọng đọc, bấm loa để nghe thử đầu lời chương đang chọn, chỉnh tốc độ đọc.
+7. Mục Âm thanh: chọn chuẩn âm lượng (YouTube/podcast hoặc ACX), bật Làm sạch giọng gốc nếu audio có nhiễu nền, chỉnh nghỉ giữa chương (mặc định 1,5 giây), chọn nhạc nền và âm lượng (mặc định 12 %).
+8. Mục Hình: chọn nền (ảnh, video lặp hoặc màu), có thể đặt ảnh riêng cho từng chương; chọn hình động ở đáy (Sóng âm hoặc Phổ âm), tiêu đề chương, phụ đề lời đọc.
+9. Mục Xuất: chọn MP4, M4B, MP3, mốc chương .txt và thư mục xuất, rồi bấm Đọc & dựng (pha 2). Theo dõi tiến độ ở khung "Tác vụ của màn này". Xong bấm Phát kết quả hoặc Mở thư mục kết quả.
+
+Mẹo:
+- Chèn thẻ [nghỉ 1s] hoặc [nghỉ 500ms] vào văn bản để dừng đúng chỗ đó (tối đa 10 giây mỗi thẻ); thẻ không bị đọc thành chữ.
+- Thẻ cảm xúc [cười], [cười khẽ], [thở dài], [thở], [ho], [hắng giọng], [ngạc nhiên], [hừm] (hoặc tiếng Anh [laugh], [sigh]…): chỉ OmniVoice, CosyVoice3, Chatterbox và Irodori tạo ra âm thanh thật, mỗi model một số thẻ; VieNeu, Qwen3-TTS, Breeze, Supertonic, Edge và giọng cloud tự bỏ thẻ để không đọc thành chữ. Thẻ không hiện trong phụ đề.
+- "Xuất cho" (mục "6. Hình (video)"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Fps dựng hình (5/10/25) giữ nguyên để nhẹ máy. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
+- Chuẩn bị lời và Đọc & dựng chạy trong hàng đợi; huỷ giữa chừng vẫn giữ các chương đã xong, chạy lại chỉ làm phần còn thiếu.
+- Chương đã chuẩn bị với cùng cấu hình không bị dịch/viết lại, nên lời đã sửa được giữ. Bấm "Chuẩn bị lại chương này" để làm lại riêng một chương.
+- Bật "Dùng lại chương đã đọc" để không phải đọc lại chương có lời và giọng không đổi; chỉ sửa một chương thì chỉ chương đó đọc lại.
+- "Dọn file tạm" xoá file trung gian (WAV chương/sách, hình chương, cache đọc) trong thư mục render của dự án và cho biết dung lượng trước khi xoá; file xuất cuối, file nguồn và file dự án không bị đụng, không dọn được khi còn tác vụ sách nói đang chạy. "Tự dọn file tạm sau khi xuất xong" mặc định tắt vì cache giúp chạy lại nhanh.
+- Chuẩn âm lượng đo hai lượt rồi chỉnh cả chương một mức (loudnorm). YouTube/podcast: -16 LUFS, đỉnh -1,5 dB. ACX: -19 LUFS, đỉnh -3 dB, hợp yêu cầu nộp sách nói.
+- Làm sạch giọng gốc dùng khử nhiễu nhẹ (afftdn) và giảm tiếng xì (deesser); chỉ áp cho chế độ giữ nguyên audio gốc. Audio đã sạch thì để tắt.
+- Ảnh/màu tĩnh dựng 5 khung/giây nên video vài giờ vẫn nhanh. Sóng âm, Phổ âm hoặc video nền dựng 25 khung/giây, lâu hơn rõ rệt.
+- File mốc chương .txt dán thẳng vào mô tả YouTube (dòng đầu là 00:00). M4B và MP3 có sẵn chương cho trình nghe sách.
+- Chế độ giữ nguyên mà bật phụ đề: app nhận diện giọng từng chương để làm phụ đề (mất thêm thời gian).
+
+Lưu ý / lỗi thường gặp:
+- Chỉ dùng cho sách mình có quyền sử dụng hoặc quyền chuyển thể (dịch, kể lại, đọc lại).
+- Chế độ giữ nguyên không có pha 1: bấm thẳng Đọc & dựng. Chương văn bản ở chế độ này được đọc bằng giọng TTS đúng lời trong ô Lời đọc.
+- "Lời chương … không phải …": lời không khớp ngôn ngữ đọc (vd. chưa dịch). Chạy Chuẩn bị lời hoặc sửa lời.
+- Kể lại bằng AI cần API key ở Cài đặt (hoặc AI chạy trên máy). Chương dài được chia khúc nên tóm tắt có thể mất vài lượt gọi.
+- Không tìm thấy khoảng lặng phù hợp khi tách: giảm "Chương tối thiểu" hoặc "Khoảng lặng tối thiểu", hoặc nâng ngưỡng dB (vd. -30).
+- Nền ảnh mà chưa chọn ảnh (và chương không có ảnh riêng) thì video báo lỗi; chọn ảnh, đổi sang màu hoặc bỏ chọn Video MP4.
+- File kết quả đang mở trong trình phát khác có thể không ghi đè được; đóng file rồi dựng lại.

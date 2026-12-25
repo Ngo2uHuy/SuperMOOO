@@ -78,6 +78,11 @@ class AsrService(pb_grpc.AsrServicer):
         )
         if request.vad_filter:
             options["vad_parameters"] = dict(min_silence_duration_ms=400)
+        # Trường optional: chỉ truyền khi client đặt, để các màn khác giữ mặc định faster-whisper.
+        if request.HasField("condition_on_previous_text"):
+            options["condition_on_previous_text"] = request.condition_on_previous_text
+        if request.HasField("hallucination_silence_threshold"):
+            options["hallucination_silence_threshold"] = request.hallucination_silence_threshold
         if request.initial_prompt:
             options["initial_prompt"] = request.initial_prompt
         try:

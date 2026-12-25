@@ -13,6 +13,7 @@ Các bước:
 7. Chọn kênh đã kết nối ở S23, chế độ duyệt/tự động, quyền riêng tư và thời gian chờ; bấm Xếp lịch đăng playlist. Xem bài ở S14.
 
 Mẹo:
+- "Xuất cho" (cạnh "Chiều cao video"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Ảnh nền được khớp theo khung đã chọn (vd. ảnh vuông lên 9:16 thì nền mờ). Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Kéo-thả file nhạc vào khung "Chọn nhạc tham chiếu…" để làm nhạc tham chiếu, kéo-thả ảnh vào dòng đường dẫn ảnh nền để dùng làm ảnh nền của bài đang chọn.
 - Crossfade nối đầu/cuối hai bài và chuẩn hoá loudness giúp giảm chênh lệch âm lượng; không tự đồng bộ BPM hoặc beatmatch. Bài rất ngắn có thể dùng crossfade ngắn hơn giá trị yêu cầu.
 - Các bài/ảnh không đổi được dùng lại, tránh tạo lại và tốn phí. Chọn ảnh có sẵn sẽ bỏ prompt ảnh để giữ ảnh đã nhập.

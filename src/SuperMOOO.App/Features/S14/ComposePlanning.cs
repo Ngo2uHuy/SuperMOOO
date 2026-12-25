@@ -55,11 +55,26 @@ public sealed partial class ComposeViewModel
 
     public string SelectionSummary => $"{SelectedMedia.Count} tệp · {Targets.Count(t => t.IsSelected)} kênh đã chọn";
 
+    /// <summary>Video không hợp khổ/độ dài/độ phân giải của nền tảng đã chọn (theo bảng "Xuất cho"). Chỉ cảnh báo, không chặn đăng.</summary>
+    public string FitWarning
+    {
+        get
+        {
+            var platforms = Targets.Where(t => t.IsSelected).Select(t => t.Destination.Platform).Distinct().ToList();
+            var lines = SelectedMedia.Where(m => !m.IsImage)
+                .SelectMany(m => platforms.SelectMany(p => ExportTargets.MismatchWarnings(p, m.Width, m.Height, m.Seconds, null)
+                    .Select(w => $"{m.Title} → {SuperMOOO.App.Controls.Labels.Term(p)}: {w}")))
+                .ToList();
+            return lines.Count == 0 ? "" : string.Join('\n', lines.Take(6)) + (lines.Count > 6 ? $"\n… và {lines.Count - 6} cảnh báo khác." : "");
+        }
+    }
+
     private void InvalidatePreview()
     {
         _previewItems = null;
         Preview.Clear();
         OnPropertyChanged(nameof(SelectionSummary));
+        OnPropertyChanged(nameof(FitWarning));
         OnPropertyChanged(nameof(SelectedTargetSummary));
         OnPropertyChanged(nameof(QueueButtonText));
         OnPropertyChanged(nameof(CharacterSummary));

@@ -7,7 +7,14 @@
   <DockPanel Margin="{StaticResource PagePadding}">
     <c:ScreenHeader DockPanel.Dock="Top" Title="Video karaoke"
                     Description="Tách lời khỏi bài hát, khớp lời theo giọng hát rồi xuất video karaoke chữ đổi màu theo từng từ, kèm nhạc không lời và phụ đề.">
-      <ui:Button Appearance="Primary" Content="Tạo karaoke" Icon="{ui:SymbolIcon Play24}" Command="{Binding StartCommand}" />
+      <StackPanel Orientation="Horizontal">
+        <ui:Button Appearance="Primary" Content="Chuẩn bị lời" Icon="{ui:SymbolIcon TextEditStyle24}" Command="{Binding PrepareCommand}"
+                   ToolTip="Tách giọng, nhận diện và tìm lời; xem/sửa lời ở bảng Duyệt lời rồi bấm Dựng video" />
+        <ui:Button Content="Dựng video" Icon="{ui:SymbolIcon Video24}" Command="{Binding BuildCommand}" Margin="8,0,0,0"
+                   ToolTip="Dựng video từ lời trong bảng Duyệt lời (không tách giọng/nhận diện lại)" />
+        <ui:Button Content="Tạo luôn" Icon="{ui:SymbolIcon Play24}" Command="{Binding StartCommand}" Margin="8,0,0,0"
+                   ToolTip="Chuẩn bị lời rồi dựng ngay nếu có lời chuẩn (dán, LRCLIB, phụ đề, mô tả); chữ do AI nghe thì dừng ở bảng duyệt" />
+      </StackPanel>
     </c:ScreenHeader>
 
     <c:SplitView PrimaryRatio="1.15">
@@ -40,7 +47,70 @@
                 <TextBlock Text="Lời bài hát (tuỳ chọn, mỗi dòng một câu hát)" Margin="0,0,0,4" />
                 <ui:TextBox Text="{Binding Lyrics, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="140" MaxHeight="320"
                             VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" MaxLength="20000"
-                            PlaceholderText="Để trống = dùng chữ nhận diện từ giọng hát. Dán lời thì chữ hiển thị đúng như lời dán." />
+                            PlaceholderText="Để trống = tự tìm lời (LRCLIB, phụ đề, mô tả video), không có thì dùng chữ AI nghe. Dán lời thì chữ hiển thị đúng như lời dán." />
+                <ui:ToggleSwitch Content="Tự tìm lời bài hát trên mạng (LRCLIB)" IsChecked="{Binding OnlineLyrics}" Margin="0,8,0,0" />
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
+                           Text="Chỉ gửi tên bài, nghệ sĩ và thời lượng tới lrclib.net. Lời tìm được phải khớp ít nhất 50% với giọng hát mới dùng." />
+                <ui:ToggleSwitch Content="Sửa chính tả lời bằng AI" IsChecked="{Binding AiSpellFix}" IsEnabled="{Binding LlmReady}" Margin="0,8,0,0" />
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Chỉ chạy khi không có lời dán/LRCLIB/phụ đề/mô tả và lời là chữ AI nghe. Gửi lời đã nghe (kèm tên bài) tới nhà cung cấp AI; không đổi số dòng, số từ. Từ được sửa tô màu ở bảng duyệt." />
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="Chưa cấu hình AI: vào Cài đặt (S16) nhập API key hoặc máy chủ AI rồi mở lại màn này."
+                           Visibility="{Binding LlmMissing, Converter={StaticResource BoolToVis}}" />
+                <c:LlmPicker DataContext="{Binding Llm}" Margin="0,8,0,0" />
+              </StackPanel>
+            </ui:Card>
+
+            <ui:Card Style="{StaticResource Section}" Visibility="{Binding HasPrepared, Converter={StaticResource BoolToVis}}">
+              <StackPanel>
+                <TextBlock Style="{StaticResource CardTitle}" Text="Duyệt lời" />
+                <TextBlock Text="{Binding ReviewNote}" TextWrapping="Wrap" Margin="0,0,0,6" />
+                <ui:InfoBar IsOpen="True" IsClosable="False" Severity="Warning" Title="Lời do AI nghe, có thể sai — kiểm tra trước khi dựng"
+                            Message="Dòng tô vàng có từ AI nghe kém chắc, dòng tô xanh có từ AI đã sửa chính tả. Bấm ▶ để nghe lại dòng đó, sửa chữ trực tiếp trong bảng."
+                            Visibility="{Binding NeedsReview, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8" />
+                <TextBlock Style="{StaticResource Hint}" Text="{Binding ReviewWarnings}" TextWrapping="Wrap" Margin="0,0,0,6"
+                           Visibility="{Binding ReviewWarnings, Converter={StaticResource NotEmptyToVis}}" />
+                <DockPanel Margin="0,0,0,6">
+                  <ui:Button DockPanel.Dock="Right" Content="Chèn dòng" Icon="{ui:SymbolIcon Add24}" Command="{Binding InsertLineCommand}"
+                             ToolTip="Thêm một dòng trống ngay dưới dòng đang chọn" Visibility="{Binding GridMode, Converter={StaticResource BoolToVis}}" />
+                  <ui:ToggleSwitch Content="Sửa cả bài dạng văn bản (dán lời mới)" IsChecked="{Binding TextMode}" VerticalAlignment="Center"
+                                   ToolTip="Sửa/dán cả bài như ô văn bản, mỗi dòng một câu hát; tắt đi để áp vào bảng" />
+                </DockPanel>
+                <ui:TextBox Text="{Binding ReviewText, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="200" MaxHeight="420"
+                            VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" MaxLength="20000"
+                            Visibility="{Binding TextMode, Converter={StaticResource BoolToVis}}" />
+                <DataGrid ItemsSource="{Binding ReviewLines}" SelectedItem="{Binding SelectedReviewLine}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="True"
+                          HeadersVisibility="Column" SelectionMode="Single" MaxHeight="420" Visibility="{Binding GridMode, Converter={StaticResource BoolToVis}}">
+                  <DataGrid.RowStyle>
+                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasDoubt}" Value="True">
+                          <Setter Property="Background" Value="#33FFC107" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding HasCorrection}" Value="True">
+                          <Setter Property="Background" Value="#3329B6F6" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </DataGrid.RowStyle>
+                  <DataGrid.Columns>
+                    <DataGridTemplateColumn Width="44" CanUserSort="False">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Play24}" ToolTip="Nghe dòng này"
+                                     Command="{Binding DataContext.PlayLineCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Thời gian" Binding="{Binding Time, Mode=OneWay}" IsReadOnly="True" Width="80" />
+                    <DataGridTextColumn Header="Lời (sửa trực tiếp)" Binding="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                    <DataGridTextColumn Header="Từ chưa chắc" Binding="{Binding Doubtful, Mode=OneWay}" IsReadOnly="True" Width="0.45*" />
+                    <DataGridTextColumn Header="Từ AI sửa" Binding="{Binding Corrected, Mode=OneWay}" IsReadOnly="True" Width="0.45*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                           Text="Sửa chữ, xoá dòng thừa (chọn dòng, phím Delete), Chèn dòng nếu thiếu câu. Có lời chuẩn thì bật &quot;Sửa cả bài dạng văn bản&quot;, xoá hết rồi dán lời vào. Giữ nguyên số dòng thì mốc đầu dòng của lời đồng bộ (LRCLIB) vẫn được dùng; đổi số dòng thì app khớp lại theo giọng hát. Sau khi Chuẩn bị lời, Dựng video dùng lời trong bảng này (không dùng ô lời phía trên)." />
+                <ui:Button Appearance="Primary" Content="Dựng video" Icon="{ui:SymbolIcon Video24}" Command="{Binding BuildCommand}" Margin="0,8,0,0" />
               </StackPanel>
             </ui:Card>
 
@@ -71,6 +141,7 @@
                 <c:Field Header="Màu nền (#RRGGBB)" Margin="0" Visibility="{Binding IsColorBackground, Converter={StaticResource BoolToVis}}">
                   <ui:TextBox Text="{Binding BackgroundColor, UpdateSourceTrigger=PropertyChanged}" Width="140" HorizontalAlignment="Left" />
                 </c:Field>
+                <c:ExportTargetPicker DataContext="{Binding ExportPicker}" Margin="0,12,0,0" />
               </StackPanel>
             </ui:Card>
 
@@ -111,6 +182,12 @@
                     </DockPanel>
                   </c:Field>
                 </Grid>
+                <c:Field Header="Chỉnh lệch lời (giây)" Hint="Chữ chạy sớm hơn giọng thì kéo sang +, trễ hơn thì kéo sang -. Áp cho video, .ass và .lrc.">
+                  <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding LyricsOffset, StringFormat={}{0:+0.00;-0.00;0.00} s}" Margin="8,0,0,0" />
+                    <Slider Minimum="-1" Maximum="1" Value="{Binding LyricsOffset}" TickFrequency="0.05" IsSnapToTickEnabled="True" VerticalAlignment="Center" />
+                  </DockPanel>
+                </c:Field>
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

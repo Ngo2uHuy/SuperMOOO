@@ -142,8 +142,11 @@ public sealed class ReupFilterGraphBuilder(VoiceEffectPresets voiceEffects)
         if (g.AudioLabel is null) args.Add("-an");
         else args.AddRange(["-map", $"[{g.AudioLabel}]"]);
 
-        args.AddRange(EncoderProfile.For(o.Encoder).VideoArgs(o.Preset, o.BitrateKbps));
-        if (g.AudioLabel is not null) args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]);
+        // "Xuất cho" chỉ quyết định encode (bitrate, GOP, AAC); khung/fps vẫn theo ô Đầu ra mà picker đã điền.
+        var plan = ExportPlan.Resolve(o.Export, (g.Width, g.Height), o.Fps > 0 ? o.Fps : 30, (g.Width, g.Height));
+        if (plan is null) args.AddRange(EncoderProfile.For(o.Encoder).VideoArgs(o.Preset, o.BitrateKbps));
+        else args.AddRange((plan with { VideoKbps = o.BitrateKbps ?? plan.VideoKbps, KeepFps = true, Preset = null }).VideoArgs(EncoderProfile.For(o.Encoder), o.Preset));
+        if (g.AudioLabel is not null) args.AddRange(plan?.AudioArgs() ?? ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]);
         args.AddRange(["-t", Fmt.N(g.OutputDuration.TotalSeconds, 3), "-movflags", "+faststart"]);
 
         if (o.StripMetadata)
@@ -161,17 +164,7 @@ public sealed class ReupFilterGraphBuilder(VoiceEffectPresets voiceEffects)
     {
         var aspect = AspectRatio.Parse(c.Aspect);
         if (aspect.IsOriginal) return $"[0:v]scale={w}:{h},setsar=1[c]";
-        if (c.Fit.Equals("Cover", StringComparison.OrdinalIgnoreCase))
-            return $"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1[c]";
-
-        var sameRatio = src.Height > 0 && Math.Abs((double)src.Width / src.Height - (double)w / h) < 0.01;
-        // Nền mờ làm ở 1/8 khung rồi phóng lại: nhìn như boxblur=25:5 trên khung đầy đủ nhưng nhanh ~5 lần (đo 1080x1920: 25,6 s → 5,1 s cho 30 s video).
-        var (bw, bh) = (Fmt.Even(w / 8d), Fmt.Even(h / 8d));
-        if (c.BlurBackground && !sameRatio)
-            return $"[0:v]split=2[bgsrc][fgsrc];"
-                   + $"[bgsrc]scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},boxblur=3:2,scale={w}:{h}:flags=bilinear[bg];"
-                   + $"[fgsrc]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];"
-                   + "[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[c]";
-        return $"[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,setsar=1[c]";
+        var fit = c.Fit.Equals("Cover", StringComparison.OrdinalIgnoreCase) ? ExportFits.Crop : c.BlurBackground ? ExportFits.Blur : ExportFits.Pad;
+        return FrameFit.Graph("0:v", "c", w, h, fit, src);
     }
 }

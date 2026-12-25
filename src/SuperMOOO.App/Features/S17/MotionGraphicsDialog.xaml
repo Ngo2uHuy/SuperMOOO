@@ -1,0 +1,116 @@
+<ui:FluentWindow x:Class="SuperMOOO.App.Features.S17.MotionGraphicsDialog"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:c="clr-namespace:SuperMOOO.App.Controls"
+                 Title="Đồ hoạ động" Width="1180" Height="760" WindowStartupLocation="CenterOwner"
+                 ExtendsContentIntoTitleBar="True" ShowInTaskbar="False" ResizeMode="CanResize">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <ui:TitleBar Title="Đồ hoạ động" ShowMinimize="False" />
+    <Grid Grid.Row="1" Margin="24,8,24,24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="5*" MinWidth="320" />
+        <ColumnDefinition Width="16" />
+        <ColumnDefinition Width="4*" MinWidth="360" />
+      </Grid.ColumnDefinitions>
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8"
+                   Text="Mẫu HyperFrames (Apache-2.0) chạy offline trên máy. Chọn mẫu, sửa chữ/màu rồi xem trước hoặc chèn vào timeline." TextWrapping="Wrap" />
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+          <ComboBox DockPanel.Dock="Right" Width="190" Margin="8,0,0,0" ItemsSource="{Binding Categories}" SelectedItem="{Binding Category}" ToolTip="Lọc theo loại" />
+          <ui:TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Tìm mẫu…" Icon="{ui:SymbolIcon Search24}" />
+        </DockPanel>
+        <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 VirtualizingPanel.IsVirtualizing="False">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Width="192" Margin="2" ToolTip="{Binding Template.Description}">
+                <Border Height="108" Background="#2B2F36" CornerRadius="4">
+                  <Image Source="{Binding Thumbnail}" Stretch="Uniform" />
+                </Border>
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                <TextBlock Text="{Binding Info}" FontSize="11" Opacity="0.7" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+      <DockPanel Grid.Column="2">
+        <StackPanel DockPanel.Dock="Top">
+          <TextBlock Text="{Binding Selected.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,2" />
+          <TextBlock Text="{Binding Details}" FontSize="12" Opacity="0.8" />
+          <TextBlock Text="{Binding Description}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,8"
+                     Visibility="{Binding Description, Converter={StaticResource NotEmptyToVis}}" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+          <c:JobStatusBar />
+          <WrapPanel Margin="0,8,0,0">
+            <ui:Button Content="Xem trước" Icon="{ui:SymbolIcon Play24}" Command="{Binding PreviewCommand}"
+                       ToolTip="Dựng nhanh nửa độ phân giải để kiểm tra chữ và chuyển động" />
+            <ui:Button Content="Chèn vào timeline" Appearance="Primary" Icon="{ui:SymbolIcon Add24}" Command="{Binding InsertCommand}" Margin="{StaticResource ButtonGap}"
+                       ToolTip="Dựng bản đầy đủ (1080p, 30 khung/giây) trong khung Tác vụ của màn Timeline rồi chèn" />
+            <ui:Button Content="Đóng" Click="CloseClick" Margin="{StaticResource ButtonGap}" />
+          </WrapPanel>
+        </StackPanel>
+        <Border DockPanel.Dock="Bottom" Height="230" Margin="0,8,0,0" CornerRadius="4" Background="#2B2F36">
+          <ContentControl x:Name="PreviewHost" />
+        </Border>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+          <StackPanel Margin="0,0,8,0">
+            <c:Field Header="Thời lượng (giây)" ToolTip="Dài hơn mẫu thì giữ khung cuối; ngắn hơn thì cắt bớt.">
+              <ui:TextBox Text="{Binding Duration, UpdateSourceTrigger=PropertyChanged}" />
+            </c:Field>
+            <CheckBox Content="Nền trong suốt (chèn làm lớp phủ)" IsChecked="{Binding Transparent}" Margin="0,0,0,2" />
+            <TextBlock Text="{Binding TransparentHint}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,12" />
+            <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <c:Field Header="{Binding Label}">
+                    <StackPanel>
+                      <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
+                      <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72"
+                                  VerticalContentAlignment="Top" Visibility="{Binding IsMultiline, Converter={StaticResource BoolToVis}}" />
+                      <DockPanel Visibility="{Binding IsColor, Converter={StaticResource BoolToVis}}">
+                        <Border DockPanel.Dock="Right" Width="32" Margin="8,0,0,0" CornerRadius="4" BorderThickness="1"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}" Background="{Binding Swatch}" />
+                        <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" />
+                      </DockPanel>
+                      <CheckBox Content="Bật" IsChecked="{Binding Flag}" Visibility="{Binding IsBoolean, Converter={StaticResource BoolToVis}}" />
+                      <ComboBox ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Value}"
+                                Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
+                      <DockPanel Visibility="{Binding IsImage, Converter={StaticResource BoolToVis}}">
+                        <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="Chọn ảnh…"
+                                   Command="{Binding BrowseCommand}" />
+                        <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" c:FileDrop.IsEnabled="True" />
+                      </DockPanel>
+                      <TextBlock Text="{Binding Hint}" FontSize="11" Opacity="0.7" TextWrapping="Wrap"
+                                 Visibility="{Binding Hint, Converter={StaticResource NotEmptyToVis}}" />
+                    </StackPanel>
+                  </c:Field>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="Mẫu này không có chữ/biến để sửa; dùng như có sẵn." TextWrapping="Wrap">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Fields.Count}" Value="0"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                  </Style.Triggers>
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Grid>
+    <ui:ContentDialogHost Grid.RowSpan="2" />
+  </Grid>
+</ui:FluentWindow>

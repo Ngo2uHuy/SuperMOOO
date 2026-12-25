@@ -5,6 +5,13 @@
     {
       "id": "stage",
       "kind": "talkshow_stage"
+    },
+    {
+      "id": "qa",
+      "kind": "quality_check",
+      "options": {
+        "allowStill": true
+      }
     }
   ]
 }

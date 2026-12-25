@@ -1,0 +1,29 @@
+{
+  "id": "karaoke_build",
+  "title": "Karaoke: dựng video từ lời đã duyệt",
+  "steps": [
+    {
+      "id": "probe",
+      "kind": "probe",
+      "options": {
+        "requireVideo": false
+      }
+    },
+    {
+      "id": "separate",
+      "kind": "separate_vocals",
+      "options": {
+        "keepVocals": true,
+        "required": true
+      }
+    },
+    {
+      "id": "align",
+      "kind": "karaoke_align"
+    },
+    {
+      "id": "render",
+      "kind": "karaoke_render"
+    }
+  ]
+}

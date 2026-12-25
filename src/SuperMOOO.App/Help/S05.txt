@@ -10,6 +10,9 @@ Các bước:
 4. Bấm "Tạo giọng & nghe thử". Dùng "Lưu audio…" để lưu ra nơi khác, "Mở thư mục audio" để mở kết quả.
 
 Mẹo:
+- Chèn thẻ [nghỉ 1s] hoặc [nghỉ 500ms] vào văn bản để dừng đúng chỗ đó (tối đa 10 giây mỗi thẻ); thẻ không bị đọc thành chữ.
+- Thẻ cảm xúc [cười], [cười khẽ], [thở dài], [thở], [ho], [hắng giọng], [ngạc nhiên], [hừm] (hoặc tiếng Anh [laugh], [sigh]…): chỉ OmniVoice, CosyVoice3, Chatterbox và Irodori tạo ra âm thanh thật, mỗi model một số thẻ; VieNeu, Qwen3-TTS, Breeze, Supertonic, Edge và giọng cloud tự bỏ thẻ để không đọc thành chữ. Thẻ không hiện trong phụ đề.
+- "Chất giọng riêng của giọng đang chọn": kéo "Cao độ", "Độ ấm", "Độ sáng", bấm "Nghe thử chất giọng", ưng thì "Lưu cho giọng này". Chất giọng tự áp ở mọi màn dùng giọng đó (kể cả giọng clone); "Đặt lại" rồi lưu để bỏ. Đổi chất giọng không phải đọc lại, câu đã đọc lấy từ cache.
 - Lựa chọn lần tạo trước (ngôn ngữ, giọng, tốc độ, hiệu ứng, định dạng…) được nhớ cho lần mở sau.
 - "Đọc hàng loạt (.txt)…" (nút ở đầu màn, cạnh "Tạo giọng & nghe thử"): mỗi file .txt là một tác vụ, theo dõi ở khung "Tác vụ của màn này".
 - "Clone giọng…": audio mẫu 3–30 giây, tiếng rõ, nhập đúng lời trong mẫu. Giọng clone dùng được ở mọi màn có chọn giọng.

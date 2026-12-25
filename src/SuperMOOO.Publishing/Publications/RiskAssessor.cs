@@ -63,7 +63,37 @@ public sealed class RiskAssessor(
         var plans = items.Select(p => new PlannedPublication(p.PublicationId, p.DestinationId, p.At,
             new RiskContent(p.Content.Id, p.Content.VideoSha256, Sig(p.Content.Id), p.Description,
                 p.Content.IsAiGenerated, p.AiDisclosed, p.Content.IsReupload))).ToList();
-        return PublishRiskAdvisor.Assess(plans, history, accounts, Options).Where(w => w.Level != RiskLevel.Info).ToList();
+        return PublishRiskAdvisor.Assess(plans, history, accounts, Options).Where(w => w.Level != RiskLevel.Info)
+            .Concat(items.Select(p => QaErrors(p.Content.OriginalPath) is { } qa
+                ? new RiskWarning(p.PublicationId, RiskLevel.Warning, "quality_check", "Kiểm tra thành phẩm báo lỗi: " + qa)
+                : null).OfType<RiskWarning>())
+            .ToList();
+    }
+
+    /// <summary>
+    /// Đọc "&lt;tên&gt;.qa.json" do bước kiểm tra thành phẩm (SuperMOOO.Media, project này không tham chiếu) ghi cạnh video.
+    /// Có mục "Lỗi" thì thành Warning để chiến dịch tự đăng giữ bài chờ duyệt; báo cáo cũ (video đã ghi lại, khác dung lượng) bỏ qua.
+    /// </summary>
+    private static string? QaErrors(string video)
+    {
+        if (video.Length == 0) return null;
+        var path = Path.ChangeExtension(video, ".qa.json");
+        try
+        {
+            if (!File.Exists(path) || !File.Exists(video)) return null;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            var root = doc.RootElement;
+            if (!root.TryGetProperty("size", out var size) || size.GetInt64() != new FileInfo(video).Length) return null;
+            if (!root.TryGetProperty("items", out var list)) return null;
+            var errors = list.EnumerateArray()
+                .Where(i => i.TryGetProperty("level", out var l) && l.GetString() == "Lỗi")
+                .Select(i => i.TryGetProperty("message", out var m) ? m.GetString() : null).OfType<string>().ToList();
+            return errors.Count == 0 ? null : string.Join("; ", errors.Take(3));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
     }
 
     private async Task<int?> ReadIntAsync(string key, CancellationToken ct) =>

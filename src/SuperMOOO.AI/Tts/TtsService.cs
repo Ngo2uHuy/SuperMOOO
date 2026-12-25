@@ -7,20 +7,28 @@ namespace SuperMOOO.AI.Tts;
 /// <summary>Điểm vào TTS: định tuyến theo voice id, cache theo chữ ký, preview.</summary>
 [Service]
 public sealed class TtsService(IEnumerable<ITtsProvider> providers, ISettingsStore settings, AppPaths paths, TtsLanguageRouter router,
-    VieNeuEnroller vieneuEnroller)
+    VieNeuEnroller vieneuEnroller, VoiceToneService tones)
 {
     private const int MaxChars = 20000;
 
-    public async Task<TtsResult> SynthesizeAsync(TtsRequest request, CancellationToken ct)
+    public Task<TtsResult> SynthesizeAsync(TtsRequest request, CancellationToken ct) => SynthesizeAsync(request, null, ct);
+
+    /// <param name="tone">Chất giọng dùng thay bản đã lưu của giọng (S05 nghe thử trước khi lưu); null thì lấy bản đã lưu.</param>
+    private async Task<TtsResult> SynthesizeAsync(TtsRequest request, VoiceTone? tone, CancellationToken ct)
     {
         var text = request.Text.Trim();
         if (text.Length is 0 or > MaxChars) throw new ArgumentException($"Văn bản cần từ 1 đến {MaxChars:N0} ký tự.");
 
+        // Chất giọng theo giọng người dùng chọn, không theo giọng sau định tuyến (VieNeu đọc tiếng Anh chuyển model khác vẫn giữ chất giọng).
+        tone ??= tones.Get(request.VoiceId);
         var (provider, voice) = await RouteAsync(request, ct);
+        // Thẻ cảm xúc chỉ model audio.cpp mới hiểu (NativeTtsProvider tự đổi cú pháp); Edge/cloud sẽ đọc thành chữ nên bỏ.
+        if (provider is not NativeTtsProvider) text = SpeechTags.Strip(text);
+        if (text.Length == 0) throw new ArgumentException("Câu chỉ có thẻ cảm xúc, không có chữ để đọc.");
         request = request with { Text = text, VoiceId = voice };
 
         var cached = await CachePathAsync(provider, request, ct);
-        if (File.Exists(cached) && TryCopyFromCache(cached, request.OutputPath, out var hit)) return hit;
+        if (File.Exists(cached) && TryCopyFromCache(cached, request.OutputPath, out var hit)) return await tones.ApplyAsync(hit, tone, ct);
 
         var result = await provider.SynthesizeAsync(request, ct);
 
@@ -31,7 +39,7 @@ public sealed class TtsService(IEnumerable<ITtsProvider> providers, ISettingsSto
         }
         catch (IOException) { /* cache chỉ để tăng tốc, lỗi ghi không làm hỏng kết quả */ }
 
-        return result;
+        return await tones.ApplyAsync(result, tone, ct);
     }
 
     /// <summary>Nạp trước model/giọng mà job sẽ dùng (định tuyến theo ngôn ngữ như lúc đọc thật); provider không phải native thì bỏ qua.</summary>
@@ -42,12 +50,15 @@ public sealed class TtsService(IEnumerable<ITtsProvider> providers, ISettingsSto
     }
 
     /// <summary>Đọc câu mẫu của ngôn ngữ giọng để nghe thử; file nằm trong cache\preview.</summary>
-    public Task<TtsResult> PreviewAsync(string voiceId, string? language, CancellationToken ct)
+    public Task<TtsResult> PreviewAsync(string voiceId, string? language, CancellationToken ct) => PreviewAsync(voiceId, language, null, ct);
+
+    /// <summary>Nghe thử với chất giọng chưa lưu.</summary>
+    public Task<TtsResult> PreviewAsync(string voiceId, string? language, VoiceTone? tone, CancellationToken ct)
     {
         var locale = language ?? LocaleOfVoice(voiceId) ?? settings.Get<TtsNativeSettings>("tts.native").Language;
         var output = Path.Combine(paths.CacheDir("preview"), $"preview-{Guid.NewGuid():N}.wav");
         Directory.CreateDirectory(paths.CacheDir("preview"));
-        return SynthesizeAsync(new TtsRequest(LanguageCatalog.SampleText(locale), voiceId, output, locale), ct);
+        return SynthesizeAsync(new TtsRequest(LanguageCatalog.SampleText(locale), voiceId, output, locale), tone, ct);
     }
 
     /// <summary>Provider của giọng có tự đọc theo Rate không; không thì nơi gọi phải chỉnh tốc độ bằng atempo.</summary>

@@ -1,0 +1,75 @@
+<UserControl x:Class="SuperMOOO.App.Features.S11.ChannelLessonsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:c="clr-namespace:SuperMOOO.App.Controls">
+  <DockPanel Margin="0,12,0,0">
+    <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}">
+      <StackPanel>
+        <TextBlock Style="{StaticResource CardTitle}" Text="Học từ số liệu kênh" />
+        <WrapPanel>
+          <c:Field Header="Kênh" Margin="0,0,8,0" MinWidth="320">
+            <ComboBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" DisplayMemberPath="Label" />
+          </c:Field>
+          <ui:Button Appearance="Primary" Content="Phân tích" Icon="{ui:SymbolIcon DataTrending24}" Command="{Binding AnalyzeCommand}"
+                     VerticalAlignment="Bottom" Margin="0,0,8,0"
+                     ToolTip="So nhóm video tốt/kém theo % xem trung bình (hoặc thời lượng xem, lượt xem) rồi nhờ AI rút 3–6 bài học" />
+          <ui:Button Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="Làm mới danh sách bài học"
+                     Command="{Binding ReloadLessonsCommand}" VerticalAlignment="Bottom" Margin="0" />
+        </WrapPanel>
+        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding Info}"
+                   Visibility="{Binding Info, Converter={StaticResource NotEmptyToVis}}" />
+        <Expander Header="Số liệu dẫn chứng của lần phân tích" Margin="0,8,0,0"
+                  Visibility="{Binding Findings, Converter={StaticResource NotEmptyToVis}}">
+          <TextBox Text="{Binding Findings, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="220"
+                   VerticalScrollBarVisibility="Auto" />
+        </Expander>
+      </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource FillSection}" Margin="0">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="Bài học từ kênh" />
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Text="Chỉ bài học Đã duyệt được đưa vào prompt AI viết kịch bản ở S03 (Talkshow) và S07 (review/tóm tắt có AI)." />
+        <Grid>
+          <DataGrid ItemsSource="{Binding Lessons}" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                    HeadersVisibility="Column" SelectionMode="Single">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Trạng thái" Binding="{Binding Status, Mode=OneWay}" Width="90" />
+              <DataGridTemplateColumn Header="Bài học" Width="2*">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTemplateColumn Header="Dẫn chứng" Width="2*">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Evidence, Mode=OneWay}" TextWrapping="Wrap" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="Mẫu" Binding="{Binding Samples, Mode=OneWay}" Width="80" />
+              <DataGridTextColumn Header="Lúc tạo" Binding="{Binding Created, Mode=OneWay}" Width="120" />
+              <DataGridTemplateColumn Header="" Width="Auto">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal">
+                      <ui:Button Content="Duyệt" Margin="0,0,4,0" IsEnabled="{Binding CanApprove}" CommandParameter="{Binding}"
+                                 Command="{Binding DataContext.ApproveCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                      <ui:Button Content="Bỏ" IsEnabled="{Binding CanReject}" CommandParameter="{Binding}"
+                                 Command="{Binding DataContext.RejectCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" />
+                    </StackPanel>
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+          <c:EmptyState Icon="Lightbulb24" Text="Chưa có bài học. Chọn kênh rồi bấm Phân tích (cần ít nhất 6 video đã đăng có từ 100 lượt xem)."
+                        Visibility="{Binding Lessons.Count, Converter={StaticResource EmptyToVis}}" />
+        </Grid>
+      </DockPanel>
+    </ui:Card>
+  </DockPanel>
+</UserControl>

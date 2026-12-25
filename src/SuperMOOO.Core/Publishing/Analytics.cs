@@ -29,7 +29,7 @@ public sealed class MetricDefinition
     public string Key { get; init; } = "";
     public MetricScope Scope { get; init; }
     public string DisplayName { get; init; } = "";
-    /// <summary>count | ms | seconds | minutes.</summary>
+    /// <summary>count | ms | seconds | minutes | percent.</summary>
     public string Unit { get; init; } = "count";
     public string Description { get; init; } = "";
     public string SourceEndpoint { get; init; } = "";
@@ -96,6 +96,8 @@ public static class MetricKeys
     public const string ChannelViews = "channel_views";
     public const string WatchTimeMinutes = "watch_time_minutes";
     public const string AvgViewDurationSec = "avg_view_duration_sec";
+    public const string AvgViewPercentage = "avg_view_percentage";
+    public const string SubscribersGained = "subscribers_gained";
 
     // Facebook Reels
     public const string Plays = "plays";
@@ -110,3 +112,21 @@ public static class MetricKeys
     /// <summary>Metric "lượt xem" chính của nền tảng, dùng cho giờ đăng tốt và phát hiện sụt view (mỗi nền tảng đo khác nhau, chỉ so trong cùng nền tảng).</summary>
     public static string PrimaryView(SocialPlatform platform) => platform == SocialPlatform.Facebook ? Plays : Views;
 }
+
+public static class ChannelLessonStatuses
+{
+    public const string Proposed = "Proposed";
+    public const string Approved = "Approved";
+    public const string Rejected = "Rejected";
+}
+
+/// <summary>Bài học rút từ số liệu một kênh. Chỉ bài đã duyệt mới được đưa vào prompt viết kịch bản.</summary>
+/// <param name="Evidence">Số liệu dẫn chứng (người dùng xem trước khi duyệt).</param>
+/// <param name="SampleCount">Số video đủ dữ liệu lúc phân tích.</param>
+public sealed record ChannelLesson(
+    string Id, string DestinationId, string Text, string Evidence, string Status, int SampleCount, DateTimeOffset CreatedUtc, DateTimeOffset UpdatedUtc);
+
+/// <summary>Video đã đăng của một kênh kèm thông tin nội dung để so nhóm tốt/kém.</summary>
+/// <param name="DurationSec">Thời lượng file đã đăng; null = không rõ.</param>
+public sealed record LearningPost(
+    string PublicationId, string Title, string Description, IReadOnlyList<string> Tags, double? DurationSec, DateTimeOffset PublishedUtc);

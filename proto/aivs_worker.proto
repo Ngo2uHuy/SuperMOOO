@@ -93,6 +93,8 @@ message TranscribeRequest {
   string device = 9;            // "" = "cpu"
   string compute_type = 10;     // "" = "int8"
   string models_dir = 11;
+  optional bool condition_on_previous_text = 12;           // chưa đặt = mặc định faster-whisper (true)
+  optional float hallucination_silence_threshold = 13;     // giây; chưa đặt = tắt
 }
 
 message Word {

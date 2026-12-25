@@ -102,7 +102,10 @@ public sealed class PublishJobHandler(
         }
         if (await ConnectionModes.GetAsync(settings, connection.Id, ct) == ConnectionModes.WebSession)
         {
-            await BlockByAuthAsync(pub, ConnectionModes.WebUploadPending, ct);
+            // Phiên web không có lịch phía nền tảng: bài cũ hẹn "nền tảng tự công khai" (đã điều phối sớm) chờ tới giờ hẹn mới giao người dùng.
+            if (pub.UseNativeSchedule && pub.ScheduledUtc is { } due && due > clock.UtcNow)
+                throw new JobDeferredException(due, "Chờ tới giờ hẹn để chuyển sang đăng có hỗ trợ.");
+            await HandToUserAsync(pub, destination, ct);
             return null;
         }
         if (connection.ApiStatus != ApiStatus.Connected)
@@ -509,6 +512,23 @@ public sealed class PublishJobHandler(
         await actions.RaiseAsync(ActionKinds.PublishNeedsAction, pub.Id, $"\"{Short(pub.Title)}\" cần xử lý", message, ct);
         return new Step("NeedsAction", message);
     }
+
+    /// <summary>
+    /// Tài khoản phiên web: không upload qua API (không mở lượt thử, không tiêu attempts), bài chuyển sang chờ người dùng tự đăng rồi dán link ở S14.
+    /// remote_id vẫn trống nên bộ kiểm tra trạng thái bỏ qua hàng này. Bài đã bắt đầu upload API (Uploading) thì vẫn chặn như cũ.
+    /// </summary>
+    private async Task HandToUserAsync(Publication pub, SocialDestination destination, CancellationToken ct)
+    {
+        if (!await publications.TransitionAsync(pub.Id, PublicationStatus.AwaitingUser, ManualNote, null, ct))
+        {
+            await BlockByAuthAsync(pub, ConnectionModes.WebUploadPending, ct);
+            return;
+        }
+        await actions.RaiseAsync(ActionKinds.PublishAwaitingUser, pub.Id, $"Đăng thủ công \"{Short(pub.Title)}\" lên {destination.Platform}",
+            $"Kênh \"{destination.Title}\" dùng phiên web. Mở S14 → Bài đăng, chọn bài, bấm \"Mở trang đăng\", tự đăng rồi dán link bài và bấm \"Đã đăng xong\".", ct);
+    }
+
+    public const string ManualNote = "Chờ bạn đăng thủ công";
 
     /// <summary>Mất quyền là việc của tài khoản (đã có 1 mục ConnectionNeedsReauth): không tạo thêm mục cho từng bài; kết nối lại sẽ tự xếp lại.</summary>
     private Task BlockByAuthAsync(Publication pub, string message, CancellationToken ct) =>

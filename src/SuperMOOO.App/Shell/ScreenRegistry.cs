@@ -10,7 +10,7 @@ public sealed record ScreenDescriptor(string Id, string Title, string Category, 
     public string Display => $"{Id}  {Title}";
 }
 
-/// <summary>Danh sách cố định S00–S27; màn nào có class [Screen] thì thay placeholder, phase sau chỉ thêm class.</summary>
+/// <summary>Danh sách cố định S00–S28; màn nào có class [Screen] thì thay placeholder, phase sau chỉ thêm class.</summary>
 [Service]
 public sealed class ScreenRegistry
 {
@@ -30,6 +30,7 @@ public sealed class ScreenRegistry
         ("S05", "Phòng thu giọng", Creative, "Đọc văn bản thành giọng nói, clone giọng và xử lý audio.", SymbolRegular.Mic24),
         ("S25", "Nhạc AI & Playlist", Creative, "Tạo nhạc, ghép playlist mượt, dựng video và xếp lịch đăng.", SymbolRegular.MusicNote224),
         ("S27", "Video karaoke", Creative, "Tách lời khỏi bài hát, khớp lời theo giọng hát và xuất video karaoke chữ đổi màu theo từng từ (nhiều ngôn ngữ).", SymbolRegular.MicSparkle24),
+        ("S28", "Sách nói", Creative, "Ghép chương audio hoặc đọc văn bản, giữ lời gốc, dịch hoặc kể lại bằng AI, rồi dựng video và audio sách nói có mốc chương.", SymbolRegular.BookOpen24),
         ("S06", "Reup Studio", Editing, "Biến đổi video (khung hình, hiệu ứng, logo, giọng đọc, phụ đề) rồi xuất.", SymbolRegular.VideoClipMultiple24),
         ("S17", "Dựng video (Timeline)", Editing, "Dựng clip, voiceover, nhạc và phụ đề; lưu dự án và xuất video.", SymbolRegular.VideoClipMultiple24),
         ("S07", "Tự động A→Z", Workflow, "Chạy trọn quy trình từ nguồn đến video hoàn chỉnh.", SymbolRegular.Flowchart24),

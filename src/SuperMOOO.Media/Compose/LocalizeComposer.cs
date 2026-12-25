@@ -18,7 +18,7 @@ public sealed record LocalizeComposeOptions(
     string AspectRatio = "original", int? OutputResolution = null, bool Mirror = false, string Fit = "contain",
     BlurRegion? Blur = null, OverlayAsset? Canvas = null, OverlayAsset? Logo = null, OverlayAsset? Pip = null,
     SubtitleDocument? Subtitles = null, SubtitleStyle? SubtitleStyle = null, bool CutMeta = false, string? OutroFile = null,
-    IReadOnlyList<(double Start, double End)>? BlurSpans = null, InpaintPatch? Patch = null);
+    IReadOnlyList<(double Start, double End)>? BlurSpans = null, InpaintPatch? Patch = null, ExportSettings? Export = null);
 
 /// <summary>Ghép video gốc + track lồng tiếng thành video cuối (port core/video_compositor.compose_video, dùng AssWriter/MaskFilter chung).</summary>
 [Service]
@@ -34,7 +34,9 @@ public sealed class LocalizeComposer(FfmpegRunner ffmpeg, IMediaProbe probe, Int
         if (info.Video is null) throw new MediaProbeException("File nguồn phải có luồng video.");
         var dub = await Audio.AudioInput.FromFileAsync(dubbedAudio, probe, ct);
 
-        var (w, h) = Dimensions(info, o);
+        // "Xuất cho" một nền tảng thay tỉ lệ/độ phân giải/khớp khung riêng của màn; null = như trước.
+        var plan = ExportPlan.Resolve(o.Export, info.DisplaySize(), info.Video.Fps);
+        var (w, h) = plan is null ? Dimensions(info, o) : (plan.Width, plan.Height);
         var args = new List<string> { "-i", video, "-i", dubbedAudio };
         var graph = new List<string>();
         var current = "0:v";
@@ -67,7 +69,7 @@ public sealed class LocalizeComposer(FfmpegRunner ffmpeg, IMediaProbe probe, Int
             else if (blur.OnlyDuringSubtitles && o.Subtitles is { Cues.Count: > 0 } doc)
                 enable = Between(doc.Cues.Select(c => (c.Start.TotalSeconds, c.End.TotalSeconds)));
             var (sw, sh) = info.DisplaySize();
-            var cover = o.Fit.Equals("cover", StringComparison.OrdinalIgnoreCase);
+            var cover = plan is null ? o.Fit.Equals("cover", StringComparison.OrdinalIgnoreCase) : plan.Fit == ExportFits.Crop;
             var scale = cover ? Math.Max((double)w / sw, (double)h / sh) : Math.Min((double)w / sw, (double)h / sh);
             var label = Next();
             graph.Add(MaskFilter.Build(current, label, blur.Box.ToPixels(sw, sh), MaskStyle.Blur, $"b{n}",
@@ -76,7 +78,13 @@ public sealed class LocalizeComposer(FfmpegRunner ffmpeg, IMediaProbe probe, Int
         }
 
         if (o.Mirror) Step("hflip");
-        Step(o.Fit.Equals("cover", StringComparison.OrdinalIgnoreCase)
+        if (plan is not null)
+        {
+            var fitted = Next();
+            graph.Add(plan.FitGraph(current, fitted, info.DisplaySize()));
+            current = fitted;
+        }
+        else Step(o.Fit.Equals("cover", StringComparison.OrdinalIgnoreCase)
             ? $"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
             : $"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1");
 
@@ -121,8 +129,9 @@ public sealed class LocalizeComposer(FfmpegRunner ffmpeg, IMediaProbe probe, Int
 
             var encoder = resources is not null && encoders is not null ? await encoders.SelectAsync(resources.Plan.Encoder, ct) : EncoderProfile.X264;
             args.AddRange(["-filter_complex", string.Join(';', graph), "-map", $"[{videoOut}]", "-map", $"[{audioOut}]"]);
-            args.AddRange(encoder.VideoArgs("faster", null, 22));
-            args.AddRange(["-c:a", "aac", "-b:a", "192k", "-shortest", "-map_metadata", "-1", "-movflags", "+faststart", .. extras]);
+            args.AddRange(plan?.VideoArgs(encoder, "faster") ?? encoder.VideoArgs("faster", null, 22));
+            args.AddRange(plan?.AudioArgs() ?? ["-c:a", "aac", "-b:a", "192k"]);
+            args.AddRange(["-shortest", "-map_metadata", "-1", "-movflags", "+faststart", .. extras]);
             await ffmpeg.RunAsync(new FfmpegJob(args, output, duration, work, "Ghép video lồng tiếng"), progress, ct);
         }
         finally

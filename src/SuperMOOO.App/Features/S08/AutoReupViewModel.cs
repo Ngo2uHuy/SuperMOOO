@@ -70,6 +70,7 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
         [new("", "Giờ của máy này"), .. TimeZoneInfo.GetSystemTimeZones().Select(z => new ReupChoice(z.Id, z.DisplayName))];
 
     public IReadOnlyList<ReupPreset> Presets => reup.Presets;
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public ObservableCollection<RuleRow> Rules { get; } = [];
     public DestinationPickerViewModel Destinations { get; } = new(oauth);
     public ObservableCollection<ReupItemRow> Items { get; } = [];
@@ -536,6 +537,7 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
         PublishedTo = c.PublishedTo?.ToDateTime(TimeOnly.MinValue);
         Processing = Processings.First(p => p.Value == (c.Processing?.Mode ?? (c.Transform ? "reup" : "none")));
         Preset = Presets.FirstOrDefault(p => p.Id == c.ReupPreset) ?? Presets.FirstOrDefault();
+        ExportPicker.Load(c.Export ?? c.Processing?.Export);
         PublishMode = PublishModes.First(p => p.Value == c.PublishMode);
         (TitleTemplate, CaptionTemplate, Privacy) = (c.TitleTemplate, c.CaptionTemplate, c.Privacy);
         (DelayMinutes, SpacingMinutes, DailyLimit, Retries) = (c.DelayMinutes, c.SpacingMinutes, c.DailyLimit, c.Retries);
@@ -582,10 +584,11 @@ public sealed partial class AutoReupViewModel(AutoReupEngine engine, ReupStudioS
             History = History.Value, HistoryLimit = HistoryLimit, ContentType = ContentType.Value, IntervalMinutes = IntervalMinutes,
             PublishMode = PublishMode.Value, Enabled = true, NewestFirst = NewestFirst, Include = Include, Exclude = Exclude,
             MinSeconds = MinSeconds, MaxSeconds = MaxSeconds, Transform = Processing.Value == "reup", ReupPreset = Preset?.Id ?? "evasion_medium",
+            Export = ExportPicker.Export,
             MinViews = MinViews, MaxViews = MaxViews,
             PublishedFrom = PublishedFrom is { } from ? DateOnly.FromDateTime(from) : null,
             PublishedTo = PublishedTo is { } to ? DateOnly.FromDateTime(to) : null,
-            Processing = Processing.Value is AutoModes.Localize or AutoModes.Review or AutoModes.Summary ? new AutoRequest { Mode = Processing.Value } : null,
+            Processing = Processing.Value is AutoModes.Localize or AutoModes.Review or AutoModes.Summary ? new AutoRequest { Mode = Processing.Value, Export = ExportPicker.Export } : null,
             TitleTemplate = TitleTemplate, CaptionTemplate = CaptionTemplate, Privacy = Privacy, DelayMinutes = DelayMinutes,
             SpacingMinutes = SpacingMinutes, DailyLimit = DailyLimit, Retries = Retries,
             OutputFolder = string.IsNullOrWhiteSpace(OutputFolder) ? null : OutputFolder.Trim(),

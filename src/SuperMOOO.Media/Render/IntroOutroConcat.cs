@@ -7,7 +7,7 @@ namespace SuperMOOO.Media.Render;
 public sealed class IntroOutroConcat(FfmpegRunner ffmpeg, IMediaProbe probe)
 {
     public async Task ConcatAsync(IReadOnlyList<string> files, string output, int width, int height, int fps,
-        OutputOptions encode, IProgress<ProgressInfo>? progress, CancellationToken ct)
+        OutputOptions encode, IProgress<ProgressInfo>? progress, CancellationToken ct, string? fit = null)
     {
         if (files.Count < 2) throw new ArgumentException("Cần ít nhất hai file để nối.", nameof(files));
         var args = new List<string>();
@@ -20,14 +20,20 @@ public sealed class IntroOutroConcat(FfmpegRunner ffmpeg, IMediaProbe probe)
                 throw new MediaProbeException($"{Path.GetFileName(files[i])} phải có video và thời lượng hợp lệ.");
             total += info.Duration;
             args.AddRange(["-i", files[i]]);
-            graph.Add($"[{i}:v]{VideoNorm(width, height, fps)}[v{i}]");
+            // fit (ExportFits) có thì lấp khung theo lựa chọn người dùng (nền mờ/cắt/viền); không thì viền đen như cũ.
+            graph.Add(fit is null ? $"[{i}:v]{VideoNorm(width, height, fps)}[v{i}]"
+                : Effects.FrameFit.Graph($"{i}:v", $"f{i}", width, height, fit, info.DisplaySize()) + $";[f{i}]fps={fps},settb=AVTB,setpts=PTS-STARTPTS[v{i}]");
             graph.Add(AudioNorm(info.Audio is not null ? $"[{i}:a]" : null, info.Duration, $"a{i}"));
         }
 
         graph.Add($"{string.Concat(Enumerable.Range(0, files.Count).Select(i => $"[v{i}][a{i}]"))}concat=n={files.Count}:v=1:a=1[vo][ao]");
         args.AddRange(["-filter_complex", string.Join(';', graph), "-map", "[vo]", "-map", "[ao]"]);
-        args.AddRange(EncoderProfile.For(encode.Encoder).VideoArgs(encode.Preset, encode.BitrateKbps));
-        args.AddRange(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart"]);
+        // Phần chính đã đúng khung preset; ở đây chỉ lấy bitrate/GOP/AAC của preset cho lượt encode lại.
+        var plan = ExportPlan.Resolve(encode.Export, (width, height), fps, (width, height));
+        args.AddRange(plan is null ? EncoderProfile.For(encode.Encoder).VideoArgs(encode.Preset, encode.BitrateKbps)
+            : (plan with { VideoKbps = encode.BitrateKbps ?? plan.VideoKbps, Preset = null }).VideoArgs(EncoderProfile.For(encode.Encoder), encode.Preset));
+        args.AddRange(plan?.AudioArgs() ?? ["-c:a", "aac", "-b:a", "192k", "-ar", "48000"]);
+        args.AddRange(["-movflags", "+faststart"]);
         if (encode.StripMetadata) args.AddRange(["-map_metadata", "-1", "-map_chapters", "-1", "-fflags", "+bitexact", "-flags:v", "+bitexact", "-flags:a", "+bitexact", "-metadata:s:v:0", "encoder="]);
         await ffmpeg.RunAsync(new FfmpegJob(args, output, total, Label: "Nối intro/outro"), progress, ct);
     }

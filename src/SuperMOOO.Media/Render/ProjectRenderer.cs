@@ -60,7 +60,8 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
             sources[path] = await probe.ProbeAsync(path, ct);
         var duration = await ValidateAsync(project, sources, ct);
 
-        var (w, h) = Dimensions(project, sources[project.Clips[0].Path]);
+        var plan = ExportPlan.Resolve(project.Export, RotatedSize(project.Clips[0], sources[project.Clips[0].Path]), project.Fps);
+        var (w, h) = plan is null ? Dimensions(project, sources[project.Clips[0].Path]) : (plan.Width, plan.Height);
         var work = Path.Combine(Path.GetTempPath(), "aivs-render-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try
@@ -74,7 +75,7 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
                 var narration = options?.Narration is { } n ? await n(clipOffset + i, clip, ct) : null;
                 var scaled = new Progress<ProgressInfo>(p =>
                     progress?.Report(new ProgressInfo(0.85 * (i + Math.Max(0, p.Fraction)) / project.Clips.Count, $"Dựng clip {i + 1}/{project.Clips.Count}")));
-                await RenderClipAsync(project, clip, sources[clip.Path], narration, part, work, i, w, h, options?.CaptionStyle, scaled, ct);
+                await RenderClipAsync(project, clip, sources[clip.Path], narration, part, work, i, w, h, plan, options?.CaptionStyle, scaled, ct);
                 parts.Add(part);
             }
 
@@ -103,7 +104,7 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
             if (mix.Count > 1)
             {
                 var graph = AudioMixer.BuildGraph(mix, actual, smartDucking: false);
-                args.AddRange(["-filter_complex", graph.Filter, "-map", "0:v:0", "-map", $"[{graph.OutputLabel}]", "-c:a", "aac", "-b:a", "192k"]);
+                args.AddRange(["-filter_complex", graph.Filter, "-map", "0:v:0", "-map", $"[{graph.OutputLabel}]", "-c:a", "aac", "-b:a", $"{plan?.AudioKbps ?? 192}k"]);
             }
             else args.AddRange(["-map", "0:v:0", "-map", "0:a:0", "-c:a", "copy"]);
 
@@ -127,16 +128,20 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
     }
 
     private async Task RenderClipAsync(RenderProject project, RenderClip clip, MediaInfo source, string? narration, string output,
-        string work, int index, int w, int h, SubtitleStyle? captionStyle, IProgress<ProgressInfo> progress, CancellationToken ct)
+        string work, int index, int w, int h, ExportPlan? plan, SubtitleStyle? captionStyle, IProgress<ProgressInfo> progress, CancellationToken ct)
     {
         var speed = clip.Speed;
         var length = (clip.End - clip.Start) / speed;
         var vf = new List<string> { $"setpts=(PTS-STARTPTS)/{Fmt.N(speed)}" };
         vf.AddRange(TransformFilters(clip));
-        vf.Add(project.Fit.Equals("Cover", StringComparison.OrdinalIgnoreCase)
-            ? $"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
-            : $"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black");
-        vf.Add("setsar=1");
+        var fitAt = vf.Count;
+        if (plan is null)
+        {
+            vf.Add(project.Fit.Equals("Cover", StringComparison.OrdinalIgnoreCase)
+                ? $"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
+                : $"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black");
+            vf.Add("setsar=1");
+        }
         vf.Add($"fps={project.Fps}");
 
         if (project.Captions && !string.IsNullOrWhiteSpace(clip.Caption))
@@ -170,7 +175,10 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
             next = 2;
         }
 
-        var graph = $"[0:v:0]{string.Join(',', vf)}[v];{sourceAudio}aresample=48000,{string.Join(',', af)}[source]";
+        // Nền mờ cần nguồn hai lần nên khớp khung theo preset là một đoạn graph riêng giữa các filter trước/sau.
+        var video = plan is null ? $"[0:v:0]{string.Join(',', vf)}[v]"
+            : $"[0:v:0]{string.Join(',', vf.Take(fitAt))}[pre];{plan.FitGraph("pre", "fit", RotatedSize(clip, source))};[fit]{string.Join(',', vf.Skip(fitAt))}[v]";
+        var graph = $"{video};{sourceAudio}aresample=48000,{string.Join(',', af)}[source]";
         var audioLabel = "[source]";
         if (!string.IsNullOrWhiteSpace(narration))
         {
@@ -184,8 +192,8 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
 
         var encoder = resources is not null && encoders is not null ? await encoders.SelectAsync(resources.Plan.Encoder, ct) : EncoderProfile.X264;
         args.AddRange(["-filter_complex", graph, "-map", "[v]", "-map", audioLabel, "-t", Fmt.N(length, 3)]);
-        args.AddRange(encoder.VideoArgs("veryfast", null));
-        args.AddRange(["-c:a", "aac", "-ar", "48000", "-ac", "2"]);
+        args.AddRange(plan?.VideoArgs(encoder, "veryfast") ?? encoder.VideoArgs("veryfast", null));
+        args.AddRange(plan is null ? ["-c:a", "aac", "-ar", "48000", "-ac", "2"] : [.. plan.AudioArgs(), "-ac", "2"]);
         await ffmpeg.RunAsync(new FfmpegJob(args, output, TimeSpan.FromSeconds(length), work, "Dựng clip"), progress, ct);
     }
 
@@ -200,6 +208,12 @@ public sealed class ProjectRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
         if (clip.FlipH) list.Add("hflip");
         if (clip.FlipV) list.Add("vflip");
         return list;
+    }
+
+    private static (int Width, int Height) RotatedSize(RenderClip clip, MediaInfo info)
+    {
+        var (sw, sh) = info.DisplaySize();
+        return clip.Rotation is 90 or 270 ? (sh, sw) : (sw, sh);
     }
 
     public static (int Width, int Height) Dimensions(RenderProject project, MediaInfo first)

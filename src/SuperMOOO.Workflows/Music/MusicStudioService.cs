@@ -222,8 +222,15 @@ public sealed class MusicStudioJobHandler(IServiceProvider services) : IJobHandl
             if (context.Payload["music"]?.GetValue<bool>() == true) await studio.GenerateMusicAsync(project, path, context.Progress, ct);
             if (context.Payload["images"]?.GetValue<bool>() == true)
                 await studio.GenerateImagesAsync(project, path, context.Payload["imageProvider"]?.GetValue<string>(), context.Progress, ct);
-            if (context.Payload["render"]?.GetValue<bool>() == true) await studio.RenderAsync(project, path, context.Progress, ct);
-            return new JsonObject { ["projectPath"] = path, ["outputPath"] = project.OutputVideoPath };
+            IReadOnlyList<string> warnings = [];
+            if (context.Payload["render"]?.GetValue<bool>() == true)
+            {
+                await studio.RenderAsync(project, path, context.Progress, ct);
+                if (project.OutputVideoPath is { } video)
+                    warnings = await Media.Ffmpeg.ExportPlan.CheckAsync(services.GetRequiredService<IMediaProbe>(), project.Render.Export, video, null, ct);
+            }
+            return new JsonObject { ["projectPath"] = path, ["outputPath"] = project.OutputVideoPath,
+                ["state"] = warnings.Count > 0 ? new JsonObject { ["warnings"] = string.Join('\n', warnings) } : null };
         }
         finally { gate.Release(); }
     }

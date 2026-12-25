@@ -26,6 +26,9 @@ public sealed partial class AccountsViewModel
         if (mode == ConnectionModes.WebSession && !ConnectionModes.SupportsWebSession(connection.Platform))
             throw new InvalidOperationException("Phương án 2 hiện chỉ dành cho YouTube, Facebook và TikTok.");
         await _publishSettings.SetAsync(ConnectionModes.KeyPrefix + a.Id, mode, CancellationToken.None);
+        // Đồng bộ kênh cần API nên phiên web dùng một đích đại diện; về phương án 1 thì chỉ ẩn (bài cũ vẫn tham chiếu).
+        await _destinations.SetWebDestinationAsync(connection.Id, connection.Platform, ConnectionModes.WebDestinationTitle(connection),
+            mode == ConnectionModes.WebSession, _clock.UtcNow, CancellationToken.None);
         Status = mode == ConnectionModes.WebSession
             ? ConnectionModes.WebUploadPending
             : "Đã chọn API chính thức. Thông tin OAuth đã lưu được giữ nguyên.";

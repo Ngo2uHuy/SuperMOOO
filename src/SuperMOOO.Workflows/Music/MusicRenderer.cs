@@ -122,7 +122,7 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
                 audio = project.Render.Waveform ? audioKey : null, image = imageHashes[i],
                 title = project.Render.ShowTitle ? tracks[i].Title : null,
                 offset = project.Render.Waveform ? chapter.StartSeconds : 0, frames,
-                project.Render.Height, project.Render.SlowPan, project.Render.Waveform, project.Render.ShowTitle });
+                project.Render.Height, project.Render.SlowPan, project.Render.Waveform, project.Render.ShowTitle, project.Render.Export });
             var clip = Path.Combine(folder, clipKey + "_visual.mp4");
             await RenderVisualAsync(tracks[i], mixedAudio, firstFrame / (double)Fps, frames, project.Render, encoder, clip, folder,
                 Stage(progress, tracks.Count * 2 + i, tracks.Count * 4), ct);
@@ -135,11 +135,11 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
                 var visualKey = MusicProjectStore.Hash(new { version = 4, encoder.Key,
                     audio = project.Render.Waveform ? Path.GetFileName(tracks[i].NormalizedAudioPath) : null,
                     image = imageHashes[i], title = project.Render.ShowTitle ? tracks[i].Title : null, individualFrames,
-                    project.Render.Height, project.Render.SlowPan, project.Render.Waveform, project.Render.ShowTitle });
+                    project.Render.Height, project.Render.SlowPan, project.Render.Waveform, project.Render.ShowTitle, project.Render.Export });
                 var visual = Path.Combine(folder, visualKey + "_individual_visual.mp4");
                 await RenderVisualAsync(tracks[i], tracks[i].NormalizedAudioPath!, 0, individualFrames, project.Render, encoder, visual, folder, null, ct);
                 var individual = Path.Combine(folder, individualKey + "_track.mp4");
-                await MuxAsync(visual, tracks[i].NormalizedAudioPath!, individual, tracks[i].DurationSeconds, null, ct);
+                await MuxAsync(visual, tracks[i].NormalizedAudioPath!, individual, tracks[i].DurationSeconds, project.Render, null, ct);
                 tracks[i].OutputVideoPath = individual;
             }
             tracks[i].ManifestPath = Path.Combine(MusicProjectStore.Assets(projectPath, project), tracks[i].Id + ".json");
@@ -151,7 +151,7 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
         if (videos.Count > 1)
             await CachedRunAsync(new FfmpegJob(["-f", "concat", "-safe", "0", "-i", videoList, "-map", "0:v:0", "-an", "-c:v", "copy"],
                 mute, TimeSpan.FromSeconds(total), Label: "Ghép hình playlist"), null, ct);
-        await MuxAsync(mute, mixedAudio, output, total, Stage(progress, 3, 4), ct);
+        await MuxAsync(mute, mixedAudio, output, total, project.Render, Stage(progress, 3, 4), ct);
         var thumbnail = Path.Combine(folder, renderKey + "_thumbnail.jpg");
         await CachedRunAsync(new FfmpegJob(["-i", output, "-frames:v", "1", "-q:v", "2", "-update", "1"], thumbnail, Light: true), null, ct);
         project.OutputAudioPath = mixedAudio;
@@ -173,10 +173,12 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
         EncoderProfile encoder, string output, string folder, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         if (File.Exists(output) && new FileInfo(output).Length > 0) return;
-        var h = options.Height; var w = h * 16 / 9;
+        var plan = ExportPlan.Resolve(options.Export, (0, 0), Fps);
+        var (w, h) = plan is null ? (options.Height * 16 / 9, options.Height) : (plan.Width, plan.Height);
         var args = new List<string> { "-loop", "1", "-framerate", Fps.ToString(CultureInfo.InvariantCulture), "-i", track.ImagePath! };
         if (options.Waveform) args.AddRange(["-ss", N(offset), "-i", audio]);
-        var filters = new StringBuilder($"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1");
+        var filters = new StringBuilder(plan is null ? $"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1"
+            : plan.FitGraph("0:v", "fit", (0, 0)) + ";[fit]null");
         if (options.SlowPan)
             filters.Append($",zoompan=z='1+0.06*on/{frames}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={w}x{h}:fps={Fps}");
         if (options.ShowTitle)
@@ -195,13 +197,14 @@ public sealed class MusicRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, IRunti
         else filters.Append(";[bg]null[v]");
         args.AddRange(["-filter_complex", filters.ToString(), "-map", "[v]", "-frames:v", frames.ToString(CultureInfo.InvariantCulture),
             "-an", "-r", Fps.ToString(CultureInfo.InvariantCulture)]);
-        args.AddRange(encoder.VideoArgs("veryfast", null, 20));
+        args.AddRange(plan?.VideoArgs(encoder, "veryfast") ?? encoder.VideoArgs("veryfast", null, 20));
         await CachedRunAsync(new FfmpegJob(args, output, TimeSpan.FromSeconds(frames / (double)Fps), folder, "Dựng hình: " + track.Title), progress, ct);
     }
 
-    private Task MuxAsync(string video, string audio, string output, double duration, IProgress<ProgressInfo>? progress, CancellationToken ct) =>
+    private Task MuxAsync(string video, string audio, string output, double duration, MusicRenderOptions options, IProgress<ProgressInfo>? progress, CancellationToken ct) =>
         CachedRunAsync(new FfmpegJob(["-i", video, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-            "-b:a", "192k", "-t", N(duration), "-movflags", "+faststart"], output, TimeSpan.FromSeconds(duration), Label: "Xuất video nhạc"), progress, ct);
+            "-b:a", $"{ExportPlan.Resolve(options.Export, (0, 0), Fps)?.AudioKbps ?? 192}k", "-ar", "48000", "-t", N(duration), "-movflags", "+faststart"],
+            output, TimeSpan.FromSeconds(duration), Label: "Xuất video nhạc"), progress, ct);
 
     private async Task CachedRunAsync(FfmpegJob job, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {

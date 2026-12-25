@@ -147,9 +147,12 @@ public sealed class CampaignService(
             if (pub is null) { errors.Add($"{id}: không tìm thấy bài."); continue; }
             if (pub.Status != PublicationStatus.AwaitingApproval) { errors.Add($"\"{pub.Title}\": không ở trạng thái chờ duyệt."); continue; }
             var conn = await ConnectionOfAsync(pub, ct);
-            if (conn is null || conn.ApiStatus != ApiStatus.Connected) { errors.Add($"\"{pub.Title}\": tài khoản chưa kết nối API."); continue; }
+            if (conn is null) { errors.Add($"\"{pub.Title}\": tài khoản chưa kết nối API."); continue; }
+            // Phiên web: bài duyệt xong vẫn chờ người dùng tự đăng, không cần API hay form TikTok.
+            var web = await ConnectionModes.GetAsync(settings, conn.Id, ct) == ConnectionModes.WebSession;
+            if (!web && conn.ApiStatus != ApiStatus.Connected) { errors.Add($"\"{pub.Title}\": tài khoản chưa kết nối API."); continue; }
             var tikTok = PlatformPostSettings.TikTokOf(pub.PlatformSettingsJson);
-            if (TikTokPostRules.Validate(tikTok, audited, conn.Scopes) is { Count: > 0 } formErrors)
+            if (!web && TikTokPostRules.Validate(tikTok, audited, conn.Scopes) is { Count: > 0 } formErrors)
             {
                 errors.Add($"\"{pub.Title}\": hoàn tất form TikTok (S14 → Bài đăng) trước khi duyệt. {string.Join(" ", formErrors)}");
                 continue;

@@ -3,7 +3,7 @@ using SuperMOOO.Data.Repositories.Library;
 
 namespace SuperMOOO.Social.Download;
 
-/// <summary>Thư mục tải: tuỳ chọn trong job &gt; setting "download" &gt; &lt;thư mục xuất&gt;\download.</summary>
+/// <summary>Thư mục tải: tuỳ chọn trong job &gt; setting "download" &gt; &lt;thư mục làm việc&gt;\TaiVe hoặc &lt;thư mục xuất&gt;\download.</summary>
 [Service]
 public sealed class DownloadFolders(ISettingsStore settings)
 {
@@ -12,8 +12,7 @@ public sealed class DownloadFolders(ISettingsStore settings)
         if (!string.IsNullOrWhiteSpace(overrideFolder)) return Path.GetFullPath(overrideFolder.Trim());
         var configured = settings.Get<DownloadSettings>("download").DownloadDir;
         if (!string.IsNullOrWhiteSpace(configured)) return Path.GetFullPath(configured.Trim());
-        var root = settings.Get<PathsSettings>("paths").OutputRoot;
-        return Path.Combine(string.IsNullOrWhiteSpace(root) ? AppPaths.DefaultOutputRoot : root, "download");
+        return AppPaths.DownloadRootFor(settings.Get<PathsSettings>("paths").OutputRoot);
     }
 }
 
@@ -88,7 +87,7 @@ public sealed class MediaLibraryService(MediaFileRepository files, DownloadFolde
     private bool IsAllowed(string full)
     {
         var output = settings.Get<PathsSettings>("paths").OutputRoot;
-        foreach (var root in new[] { folders.Resolve(), string.IsNullOrWhiteSpace(output) ? AppPaths.DefaultOutputRoot : output })
+        foreach (var root in new[] { folders.Resolve(), AppPaths.OutputRootFor(output) })
         {
             var relative = Path.GetRelativePath(root, full);
             if (relative != "." && !Path.IsPathRooted(relative) && !relative.StartsWith("..", StringComparison.Ordinal)) return true;

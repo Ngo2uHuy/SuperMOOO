@@ -12,7 +12,8 @@ Các bước:
 6. Tab "Hôm nay & cần xử lý": số liệu trong ngày, hộp việc cần xử lý, bài lỗi/không xác định.
 7. Tab "Lịch": xem bài hẹn theo ngày, tuần, tháng.
 8. Tab "Bài đăng": lọc theo trạng thái, xem lượt thử, "Thử lại", "Huỷ bài", "Đăng bản nháp".
-9. Tab "Hiệu quả": chọn kỳ (7/30/90/365 ngày), nền tảng, chiến dịch và nguồn nội dung (S22/S21) để lọc; xem Tổng quan (kèm biểu đồ theo ngày, đổi chỉ số ở ô bên dưới), Theo kênh, Theo quốc gia (YouTube: chọn kênh, khoảng ngày rồi "Xem theo quốc gia" để xem lượt xem, phút xem, doanh thu, RPM), Bài nổi bật (phân trang), Giờ đăng tốt, Cảnh báo; "Xuất CSV…" lưu số liệu từng bài; "Đồng bộ ngay" xếp lượt đọc số liệu.
+9. Đăng thủ công (tài khoản chọn phương án "Phiên web" ở S23): app không tự đăng. Đến giờ, bài chuyển sang "Chờ bạn đăng thủ công" và có mục ở hộp cần xử lý. Ở tab "Bài đăng" chọn bài đó: bấm "Mở trang đăng" (mở trang tải lên của nền tảng trong trình duyệt mặc định, đăng nhập đúng tài khoản), "Mở thư mục file" (chọn sẵn file video), "Sao chép tiêu đề", "Sao chép mô tả/hashtag", tự bấm đăng trên nền tảng. Đăng xong dán link bài vào ô và bấm "Đã đăng xong".
+10. Tab "Hiệu quả": chọn kỳ (7/30/90/365 ngày), nền tảng, chiến dịch và nguồn nội dung (S22/S21) để lọc; xem Tổng quan (kèm biểu đồ theo ngày, đổi chỉ số ở ô bên dưới), Theo kênh, Theo quốc gia (YouTube: chọn kênh, khoảng ngày rồi "Xem theo quốc gia" để xem lượt xem, phút xem, doanh thu, RPM), Bài nổi bật (phân trang), Giờ đăng tốt, Cảnh báo; "Xuất CSV…" lưu số liệu từng bài; "Đồng bộ ngay" xếp lượt đọc số liệu.
 
 Mẹo:
 - Danh sách tài khoản hiển thị tài khoản tạm dừng và không cho chọn kênh chưa khả dụng. Bấm "Làm mới" sau khi tiếp tục hoặc kết nối lại ở S23. Trước khi tạo hàng đợi, app kiểm tra lại trạng thái tạm dừng.
@@ -31,9 +32,14 @@ Mẹo:
 - Ô trống nghĩa là chưa có số (bài còn mới, thiếu quyền, cần kết nối lại), không phải 0. Mỗi nền tảng đo "lượt xem" khác nhau nên không cộng chéo.
 - Giờ đăng tốt (theo giờ Việt Nam) cần ít nhất 5 bài cùng thứ + giờ, đã đăng trên 3 ngày và có số người theo dõi của kênh; chưa đủ thì không gợi ý.
 - Cảnh báo (tỉ lệ lỗi đăng cao, lượt xem sụt mạnh so với mức nền của kênh) cũng hiện ở tab "Hôm nay & cần xử lý". Mặc định app chỉ cảnh báo; bật "Tự dừng chiến dịch khi kênh bất thường" ở Cài đặt → Đăng bài thì các chiến dịch (S22) đăng lên kênh đó tự dừng.
+- Dòng chữ cam dưới danh sách tệp: video không hợp nền tảng đã chọn (sai khổ, dài quá mức, dưới 720p) theo bảng "Xuất cho". Chỉ là cảnh báo, vẫn đăng được; muốn hợp thì dựng lại video với "Xuất cho" đúng nền tảng.
 
 Lưu ý / lỗi thường gặp:
 - Huỷ bài chỉ huỷ trong app, không xoá video đã có trên nền tảng.
+- "Đã đăng xong" chỉ nhận link đúng nền tảng của kênh (YouTube: youtube.com/youtu.be, TikTok: tiktok.com, Facebook: facebook.com/fb.watch). Báo "bài đã đổi trạng thái" nghĩa là bài đã được huỷ/đánh dấu ở nơi khác: bấm làm mới. Bài TikTok gửi vào hộp thư qua API ("Chờ bạn hoàn tất trong app") không dùng nút này, app tự cập nhật khi TikTok báo đã đăng.
+- Bài phiên web không bị hết hạn hay kiểm tra trạng thái tự động. Tài khoản phiên web có một kênh đại diện tên "<tên tài khoản> · phiên web (đăng tay)" để chọn khi soạn bài; chiến dịch (S22) cũng xếp lịch cho kênh này.
+- Tài khoản ở chế độ phiên web chỉ hiện kênh đại diện "· phiên web (đăng tay)" khi soạn bài và chọn kênh chiến dịch (S22); các kênh API cũ của tài khoản đó được ẩn nhưng dữ liệu và bài/chiến dịch đã gắn vẫn xem và sửa được. Chuyển lại chế độ API ở S23 thì kênh cũ hiện lại.
+- Kênh phiên web không dùng "Để YouTube tự công khai đúng giờ": bài luôn theo lịch của app, đúng giờ hẹn mới chuyển sang "Chờ bạn đăng thủ công".
 - App cần đang chạy để bài đến giờ được đăng.
 - Bản soạn tự lưu mỗi 10 giây và khi rời màn; khác với Lưu nháp tạo bài nháp trong tab Bài đăng. Lựa chọn đồng ý TikTok cần thực hiện lại khi mở bản soạn.
 - Xoá metadata, chèn logo và tự cắt tỉ lệ tạo bản xử lý trong cache/publish-media, không ghi đè nguồn. Tỉ lệ: TikTok/video Instagram 9:16, ảnh Instagram 4:5, YouTube 16:9, Facebook 1:1. Không bật thì giữ tệp gốc.

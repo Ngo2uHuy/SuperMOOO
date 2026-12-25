@@ -159,6 +159,7 @@
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
                       <TextBlock Style="{StaticResource CardTitle}" Text="Phụ đề &amp; hình" />
+                      <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
                       <WrapPanel Margin="0,0,0,12">
                         <ui:ToggleSwitch Content="Hiện phụ đề lời bình" IsChecked="{Binding Captions}" Margin="0,0,24,0" />
                         <ui:ToggleSwitch Content="Chữ trên thẻ nền (bo tròn)" IsChecked="{Binding CardCaptions}" Margin="0,0,24,0" />
@@ -175,10 +176,10 @@
                         <c:Field Header="Màu chữ lời bình" Hint="#RRGGBB">
                           <ui:TextBox Text="{Binding CaptionColor, UpdateSourceTrigger=PropertyChanged}" />
                         </c:Field>
-                        <c:Field Grid.Column="2" Header="Tỉ lệ khung">
+                        <c:Field Grid.Column="2" Header="Tỉ lệ khung (tuỳ chỉnh)" Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}">
                           <ComboBox ItemTemplate="{StaticResource LabelItem}" ItemsSource="{x:Static local:MovieReviewViewModel.Aspects}" SelectedItem="{Binding Aspect}" />
                         </c:Field>
-                        <c:Field Grid.Column="4" Header="Độ phân giải">
+                        <c:Field Grid.Column="4" Header="Độ phân giải (tuỳ chỉnh)" Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}">
                           <ComboBox ItemsSource="{x:Static local:MovieReviewViewModel.Heights}" SelectedItem="{Binding Height}" />
                         </c:Field>
                       </Grid>

@@ -151,7 +151,8 @@ public static class AssWriter
     internal static string BreakLong(string token, double width, SubtitleStyle style)
     {
         if (token.Length < 2) return token;
-        double CharWidth(char ch) => style.FontSize * (IsWide(ch) ? 1.0 : style.Bold ? 0.58 : 0.55);
+        // Dấu kết hợp (Thái/Khmer/Miến) không chiếm chỗ.
+        double CharWidth(char ch) => SubtitleWrap.CharWidth(ch) == 0 ? 0 : style.FontSize * (IsWide(ch) ? 1.0 : style.Bold ? 0.58 : 0.55);
         var total = token.Sum(CharWidth);
         if (total <= width) return token;
 
@@ -163,7 +164,7 @@ public static class AssWriter
         {
             var ch = token[i];
             var w = CharWidth(ch);
-            if (line.Length > 0 && acc + w > target * 1.02 && !NoLineStart(ch) && !PunctuationAhead(i, acc))
+            if (line.Length > 0 && acc + w > target * 1.02 && !NoLineStart(ch) && !SubtitleWrap.NoBreakBefore(token, i) && !PunctuationAhead(i, acc))
             {
                 // Lùi về dấu câu gần nhất nếu nó nằm ở nửa sau dòng: ngắt sau dấu câu tự nhiên hơn ngắt giữa từ.
                 var current = line.ToString();
@@ -182,7 +183,7 @@ public static class AssWriter
 
             line.Append(ch);
             acc += w;
-            if (BreakAfter(ch) && acc >= target * 0.85 && i + 1 < token.Length && !NoLineStart(token[i + 1]))
+            if (BreakAfter(ch) && acc >= target * 0.85 && i + 1 < token.Length && !NoLineStart(token[i + 1]) && !SubtitleWrap.NoBreakBefore(token, i + 1))
             {
                 lines.Add(line.ToString());
                 line.Clear();
@@ -212,11 +213,12 @@ public static class AssWriter
         ch is >= 'ᄀ' and <= 'ᇿ' or >= '⺀' and <= '꓏' or >= '가' and <= '힣' or >= '豈' and <= '﫿'
             or >= '︰' and <= '﹏' or >= '＀' and <= '｠' or >= '￠' and <= '￦';
 
-    private static bool BreakAfter(char ch) => ch is '、' or '。' or '，' or '．' or '！' or '？' or '；' or '：' or '」' or '』' or '）' or ',' or '!' or '?';
+    internal static bool BreakAfter(char ch) => ch is '、' or '。' or '，' or '．' or '！' or '？' or '；' or '：' or '」' or '』' or '）' or ',' or '!' or '?'
+        or '។' or '៕' or 'ฯ';
 
     // Dấu câu, trường âm và kana nhỏ không được đứng đầu dòng (quy tắc ngắt dòng tiếng Nhật).
-    private static bool NoLineStart(char ch) => ch is '、' or '。' or '，' or '．' or '！' or '？' or '；' or '：' or '」' or '』' or '）'
-        or ',' or '.' or '!' or '?' or 'ー' or 'っ' or 'ッ' or 'ゃ' or 'ゅ' or 'ょ' or 'ャ' or 'ュ' or 'ョ';
+    internal static bool NoLineStart(char ch) => ch is '、' or '。' or '，' or '．' or '！' or '？' or '；' or '：' or '」' or '』' or '）'
+        or ',' or '.' or '!' or '?' or 'ー' or 'っ' or 'ッ' or 'ゃ' or 'ゅ' or 'ょ' or 'ャ' or 'ュ' or 'ョ' or '។' or '៕' or 'ฯ';
 
     internal static string Cs(double seconds) => Math.Max(1, (int)Math.Round(seconds * 100)).ToString(CultureInfo.InvariantCulture);
 }

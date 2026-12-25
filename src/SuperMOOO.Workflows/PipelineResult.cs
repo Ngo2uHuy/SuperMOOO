@@ -25,5 +25,10 @@ public static class PipelineResult
         steps["deliver"] = Node(delivery);
     }
 
-    internal static JsonObject Pipeline(string id, JsonObject input) => new() { ["pipeline"] = id, ["input"] = input };
+    internal static JsonObject Pipeline(string id, JsonObject input)
+    {
+        // Luồng tự động không có người xem lại trước khi đăng: bước quality_check so thêm lời (ASR) với kịch bản.
+        if (Quality.QualityGate.IsAutomated(input)) input["qaSpeech"] = true;
+        return new() { ["pipeline"] = id, ["input"] = input };
+    }
 }

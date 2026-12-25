@@ -22,6 +22,13 @@
       "id": "introOutro",
       "kind": "intro_outro",
       "when": "introOutro"
+    },
+    {
+      "id": "qa",
+      "kind": "quality_check",
+      "options": {
+        "allowStill": true
+      }
     }
   ]
 }

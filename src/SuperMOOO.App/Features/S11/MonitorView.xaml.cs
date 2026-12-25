@@ -12,7 +12,9 @@ public partial class MonitorView : UserControl, IAsyncScreen
 {
     private Task _load = Task.CompletedTask;
 
-    public MonitorView(MonitorViewModel viewModel, OperationRunnerPanel listening, ScreenJobsViewModel jobs)
+    private readonly ChannelLessonsViewModel _lessons;
+
+    public MonitorView(MonitorViewModel viewModel, OperationRunnerPanel listening, ScreenJobsViewModel jobs, ChannelLessonsViewModel lessons)
     {
         InitializeComponent();
         ScreenJobs.Attach(jobs, JobOwner.Screen("S11"), JobTypes.WatchCheck);
@@ -25,6 +27,8 @@ public partial class MonitorView : UserControl, IAsyncScreen
         listening.Grid.ViewModel.JobsOwner = JobOwner.Screen("S11");
         listening.Margin = new Thickness(0, 12, 0, 0);
         Tabs.Items.Add(new TabItem { Header = "Social listening", Content = listening });
+        _lessons = lessons;
+        Tabs.Items.Add(new TabItem { Header = "Bài học từ kênh", Content = new ChannelLessonsPanel(lessons) });
         viewModel.ChartChanged += (_, _) => Chart.SetSamples(viewModel.ChartSamples);
         Loaded += OnLoaded;
     }
@@ -33,7 +37,7 @@ public partial class MonitorView : UserControl, IAsyncScreen
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        _load = ((MonitorViewModel)DataContext).LoadAsync();
+        _load = Task.WhenAll(((MonitorViewModel)DataContext).LoadAsync(), _lessons.LoadAsync());
         await _load;
     }
 }

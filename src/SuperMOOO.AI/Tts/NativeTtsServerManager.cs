@@ -184,7 +184,7 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// Runtime mới (v0.9.4, lùi về v0.9.2) của Supertonic/Qwen3/CosyVoice3/Irodori/Chatterbox/Breeze: bản AVX (audiocpp_v*_cpu) vì bản portable dựng baseline không SIMD, chậm ~5 lần.
+    /// Runtime mới (v0.9.8, lùi về v0.9.7, v0.9.4 rồi v0.9.2) của Supertonic/Qwen3/CosyVoice3/Irodori/Chatterbox/Breeze: bản AVX (audiocpp_v*_cpu) vì bản portable dựng baseline không SIMD, chậm ~5 lần.
     /// VieNeu/OmniVoice trả null (runtime cũ hoặc Vulkan).
     /// </summary>
     public string? RuntimeExe(string family) => CpuFamilies.Contains(family) ? V092Exe("cpu", Models[family].Family) : null;
@@ -192,8 +192,8 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
     /// <summary>Runtime bản Vulkan cho OmniVoice trên GPU tích hợp.</summary>
     public string? VulkanExe() => V092Exe("vulkan", "omnivoice");
 
-    // Mới trước: v0.9.4 đã chạy thử đủ 7 model với đúng payload của app; thiếu thư mục thì dùng bản cũ.
-    private static readonly string[] RuntimeVersions = ["v0.9.4", "v0.9.2"];
+    // Mới trước: v0.9.8 đã chạy thử đủ 8 model với đúng payload của app; thiếu thư mục thì dùng bản cũ.
+    private static readonly string[] RuntimeVersions = ["v0.9.8", "v0.9.7", "v0.9.4", "v0.9.2"];
 
     /// <summary>Tìm cạnh thư mục runtime cũ (dev đặt đường dẫn tay) rồi trong tools của app; runtime phải có model_specs của family.</summary>
     private string? V092Exe(string backend, string specFamily)
@@ -201,7 +201,7 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
         var roots = new List<string>();
         if (_tools.TryResolve(ToolKind.NativeTtsServer, out var exe) && Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(exe))) is { } parent)
             roots.Add(parent);
-        roots.Add(_paths.ToolsDir);
+        roots.AddRange(_paths.ToolRoots);
         return RuntimeVersions.SelectMany(v => roots.Select(r => Path.Combine(r, $"audiocpp_{v}_{backend}", "audiocpp_server.exe")))
             .FirstOrDefault(p => File.Exists(p) && File.Exists(Path.Combine(Path.GetDirectoryName(p)!, "model_specs", specFamily + ".json")));
     }
@@ -247,8 +247,10 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
     internal JsonObject BuildCpuConfig(TtsNativeSettings s, int port)
     {
         var models = new JsonArray();
+        // Irodori v0.9.8 với mem_saver=false: đổi voice_ref giữa phiên thì mọi câu sau ra 0,5 s audio hỏng; bật mem_saver chỉ chậm ~4 %.
         foreach (var family in CpuFamilies.Where(f => IsGguf(ModelPath(f))))
-            models.Add(ModelEntry(family, family is "qwen3" or "irodori" or "chatterbox" ? new JsonObject { [Models[family].Family + ".mem_saver"] = s.LowMemory } : null));
+            models.Add(ModelEntry(family, family is "qwen3" or "irodori" or "chatterbox"
+                ? new JsonObject { [Models[family].Family + ".mem_saver"] = s.LowMemory || family == "irodori" } : null));
         return ServerConfig(port, "cpu", 0, s.Threads, CpuMaxLoadedModels(s), models);
     }
 
@@ -274,18 +276,20 @@ public sealed class NativeTtsServerManager : IAsyncDisposable
             {
                 if (!_tools.TryResolve(ToolKind.NativeTtsServer, out var path) || !File.Exists(path))
                     throw new InvalidOperationException("Chưa có audiocpp_server.exe. Chạy scripts\\copy-dev-tools.ps1 hoặc đặt đường dẫn ở Cài đặt → Đường dẫn & công cụ.");
-                exe = path;
+                // VieNeu chạy runtime mới (đo: clone sai 1,3% so với 3,9% ở bản cũ); G2P vẫn lấy cạnh runtime cũ vì bản mới không kèm.
+                // Backend GPU giữ runtime cũ vì audiocpp_v*_cpu chỉ có CPU.
+                exe = settings.Backend == "cpu" && V092Exe("cpu", Models["vieneu"].Family) is { } newer ? newer : path;
                 build = port => BuildServerConfig(settings, path, port);
             }
             else if (server == _cpu)
             {
                 exe = CpuFamilies.Select(RuntimeExe).FirstOrDefault(p => p is not null)
-                    ?? throw new InvalidOperationException("Chưa có runtime audio.cpp (tools\\audiocpp_v0.9.4_cpu).");
+                    ?? throw new InvalidOperationException("Chưa có runtime audio.cpp (tools\\audiocpp_v0.9.8_cpu).");
                 build = port => BuildCpuConfig(settings, port);
             }
             else
             {
-                exe = VulkanExe() ?? throw new InvalidOperationException("Chưa có runtime audio.cpp Vulkan (tools\\audiocpp_v0.9.4_vulkan).");
+                exe = VulkanExe() ?? throw new InvalidOperationException("Chưa có runtime audio.cpp Vulkan (tools\\audiocpp_v0.9.8_vulkan).");
                 build = port => BuildVulkanConfig(settings, port);
             }
 

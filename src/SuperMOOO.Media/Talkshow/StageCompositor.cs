@@ -8,7 +8,7 @@ namespace SuperMOOO.Media.Talkshow;
 /// <param name="Stage">Ảnh sân khấu có màn hình xanh (#00FF00) để lộ phông phía sau.</param>
 /// <param name="Scenery">Ảnh (lia chậm) hoặc video (lặp) hiện sau màn hình.</param>
 public sealed record StageOptions(string DialogueAudio, string Stage, string Scenery, SubtitleDocument? Captions = null,
-    string? Music = null, double MusicVolume = 0.06, int Height = 720, bool ScreenKey = true);
+    string? Music = null, double MusicVolume = 0.06, int Height = 720, bool ScreenKey = true, ExportSettings? Export = null);
 
 /// <summary>Dựng sân khấu talkshow: phông + sân khấu key xanh + hội thoại (+ nhạc nền, phụ đề). Tạo giọng TTS nằm ở tầng Workflows.</summary>
 [Service]
@@ -25,7 +25,9 @@ public sealed class StageCompositor(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
         var protectedFiles = new[] { o.Stage, o.Scenery, o.DialogueAudio, o.Music }.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => Path.GetFullPath(f!));
         if (protectedFiles.Contains(Path.GetFullPath(output), StringComparer.OrdinalIgnoreCase)) throw new ArgumentException("File xuất không được ghi đè nguồn media.");
 
-        var (w, h) = Size(o.Height);
+        // Sân khấu luôn dựng 16:9 (ảnh key xanh); preset khác tỉ lệ thì khớp khung sau khi ghép, phụ đề vẽ trên khung cuối.
+        var plan = ExportPlan.Resolve(o.Export, Size(o.Height), Fps);
+        var (w, h) = Size(plan is null ? o.Height : Math.Min(plan.Width, plan.Height));
         var args = new List<string>();
         var graph = Visual(o, w, h, args);
         args.AddRange(["-i", dialogue.Path]);
@@ -38,11 +40,17 @@ public sealed class StageCompositor(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
         try
         {
             var video = "[composite]";
+            var (cw, ch) = plan is null ? (w, h) : (plan.Width, plan.Height);
+            if ((cw, ch) != (w, h))
+            {
+                graph.Add(plan!.FitGraph("composite", "fitted", (w, h)));
+                video = "[fitted]";
+            }
             if (o.Captions is { Cues.Count: > 0 } doc)
             {
-                var style = new SubtitleStyle(FontSize: (int)Math.Round(h * 0.045), PositionY: 94, Bold: true, Outline: 3);
-                await AssWriter.WriteFileAsync(Path.Combine(work, "caps.ass"), doc, style, new AssOptions(w, h, "Output"), ct);
-                graph.Add("[composite]ass=filename=caps.ass[captioned]");
+                var style = new SubtitleStyle(FontSize: (int)Math.Round(Math.Min(cw, ch) * 0.045), PositionY: 94, Bold: true, Outline: 3);
+                await AssWriter.WriteFileAsync(Path.Combine(work, "caps.ass"), doc, style, new AssOptions(cw, ch, "Output"), ct);
+                graph.Add($"{video}ass=filename=caps.ass[captioned]");
                 video = "[captioned]";
             }
 
@@ -54,8 +62,9 @@ public sealed class StageCompositor(FfmpegRunner ffmpeg, IMediaProbe probe, IRun
 
             var encoder = resources is not null && encoders is not null ? await encoders.SelectAsync(resources.Plan.Encoder, ct) : EncoderProfile.X264;
             args.AddRange(["-filter_complex", string.Join(';', graph), "-map", "[video]", "-map", "[audio]", "-t", Fmt.N(dialogue.Duration.TotalSeconds, 3)]);
-            args.AddRange(encoder.VideoArgs("veryfast", null, 23));
-            args.AddRange(["-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"]);
+            args.AddRange(plan?.VideoArgs(encoder, "veryfast") ?? encoder.VideoArgs("veryfast", null, 23));
+            args.AddRange(plan?.AudioArgs() ?? ["-c:a", "aac", "-b:a", "128k"]);
+            args.AddRange(["-movflags", "+faststart"]);
             await ffmpeg.RunAsync(new FfmpegJob(args, output, dialogue.Duration, work, "Dựng sân khấu"), progress, ct);
         }
         finally

@@ -29,6 +29,9 @@ public sealed class LocalWhisperAsrProvider(IAiWorkerClient worker, WavPreparer 
             ModelsDir = paths.Models
         };
 
+        if (request.ConditionOnPreviousText is { } condition) rpc.ConditionOnPreviousText = condition;
+        if (request.HallucinationSilenceThreshold is { } silence) rpc.HallucinationSilenceThreshold = silence;
+
         var segments = new List<TranscriptSegment>();
         TranscribeCompleted? completed = null;
         await foreach (var e in worker.TranscribeAsync(rpc, ct))
@@ -42,7 +45,8 @@ public sealed class LocalWhisperAsrProvider(IAiWorkerClient worker, WavPreparer 
                     var s = e.Segment;
                     segments.Add(new TranscriptSegment(s.Index, TimeSpan.FromSeconds(s.Start), TimeSpan.FromSeconds(s.End), s.Text,
                         s.Words.Count == 0 ? null : [.. s.Words.Select(w =>
-                            new WordTiming(TimeSpan.FromSeconds(w.Start), TimeSpan.FromSeconds(w.End), w.Text, w.Probability))]));
+                            new WordTiming(TimeSpan.FromSeconds(w.Start), TimeSpan.FromSeconds(w.End), w.Text, w.Probability))],
+                        s.AvgLogprob, s.NoSpeechProb));
                     break;
                 case TranscribeEvent.EventOneofCase.Completed:
                     completed = e.Completed;

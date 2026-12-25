@@ -67,10 +67,39 @@ public abstract class NativeTtsProvider(string family, NativeTtsServerManager se
         if (voice.Designed && family != "omnivoice" && !server.IsInstalled("omnivoice"))
             throw new InvalidOperationException($"Giọng dựng sẵn của {DisplayName} cần OmniVoice để tạo giọng mẫu; cài OmniVoice hoặc chọn giọng clone.");
         if (voice.Designed) voice = await FromAnchorAsync(await AnchorAsync(voice, requested, speech, config, ct), ct);
-        var payload = BuildPayload(family, voice, text, requested, speech, config);
+        var spoken = SpeechTags.Strip(text);
+        if (spoken.Length == 0) throw new ArgumentException("Câu chỉ có thẻ cảm xúc, không có chữ để đọc.");
+        var payload = BuildPayload(family, voice, SpeechTags.Render(text, family), requested, speech, config);
         await server.SynthesizeToFileAsync(payload, request.OutputPath, ct);
         var (duration, rate) = WavFile.DescribeFile(request.OutputPath);
+        // audio.cpp v0.9.8 đôi khi trả ~0,35–0,5 s audio hỏng ngay sau khi đổi voice_ref (OmniVoice từ mẫu dài sang mẫu ngắn);
+        // HTTP vẫn 200 nên phải tự nhận ra, nếu không câu hỏng bị cache như câu thường. Đọc lại một lần thường hết vì ref không còn đổi.
+        var minimum = MinimumDuration(spoken);
+        if (duration < minimum)
+        {
+            await server.SynthesizeToFileAsync(payload, request.OutputPath, ct);
+            (duration, rate) = WavFile.DescribeFile(request.OutputPath);
+            if (duration < minimum)
+            {
+                File.Delete(request.OutputPath);
+                throw new ProviderException(Id, ProviderErrorKind.BadResponse,
+                    $"{DisplayName} trả audio quá ngắn ({duration.TotalSeconds:0.00} s cho {text.Length} ký tự) hai lần; khởi động lại server TTS rồi chạy lại.");
+            }
+        }
         return new TtsResult(request.OutputPath, duration, rate);
+    }
+
+    /// <summary>
+    /// Ngưỡng dưới thận trọng (~1/3 tốc độ đọc nhanh nhất) để chỉ bắt audio hỏng, không bắt nhầm câu đọc nhanh.
+    /// Chữ CJK/kana/hangul mỗi chữ là một âm tiết nên tính gấp ba chữ Latin.
+    /// </summary>
+    private static TimeSpan MinimumDuration(string text)
+    {
+        var units = 0;
+        foreach (var c in text)
+            if (c is >= '\u3040' and <= '\u30FF' or >= '\u3400' and <= '\u9FFF' or >= '\uAC00' and <= '\uD7AF' or >= '\uF900' and <= '\uFAFF') units += 3;
+            else if (char.IsLetterOrDigit(c)) units++;
+        return TimeSpan.FromSeconds(Math.Min(1.0, units * 0.03));
     }
 
     private static readonly SemaphoreSlim AnchorGate = new(1, 1);
@@ -86,10 +115,14 @@ public abstract class NativeTtsProvider(string family, NativeTtsServerManager se
     private async Task<NativeVoice> AnchorAsync(NativeVoice voice, string requested, string speech, TtsNativeSettings config, CancellationToken ct)
     {
         var sample = LanguageCatalog.SampleText(requested);
+        var text = LanguageCatalog.AnchorText(requested);
+        var tail = LanguageCatalog.AnchorTail(requested);
         var omni = family == "omnivoice" ? voice : voice with { Id = "cpp_omni_" + voice.Id[(voice.Id.IndexOf('_', 4) + 1)..] };
         var model = server.ModelPath("omnivoice");
         var key = JsonSerializer.Serialize(new { omni.Id, omni.Instruct, omni.Seed, requested, config.Steps, config.ChunkSize, model = File.Exists(model) ? File.GetLastWriteTimeUtc(model).Ticks : 0 });
-        var anchor = Path.Combine(server.AnchorsDir, $"{omni.Id}_{requested}_{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..12]}.wav");
+        var stem = Path.Combine(server.AnchorsDir, $"{omni.Id}_{requested}_{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..12]}");
+        var shortAnchor = stem + ".wav";
+        var anchor = $"{stem}_{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(tail)))[..8]}.wav";
 
         await AnchorGate.WaitAsync(ct);
         try
@@ -98,7 +131,21 @@ public abstract class NativeTtsProvider(string family, NativeTtsServerManager se
             {
                 Directory.CreateDirectory(server.AnchorsDir);
                 var temp = anchor + ".tmp.wav";
-                await server.SynthesizeToFileAsync(BuildPayload("omnivoice", omni, sample, requested, speech, config), temp, ct);
+                if (File.Exists(shortAnchor))
+                {
+                    // Có neo ngắn cũ (~2 s): đọc tiếp câu đuôi theo chính neo đó rồi nối lại để giữ người nói người dùng đã quen
+                    // (đo cos với neo cũ 0,82–0,91; tạo lại từ mô tả chỉ 0,17–0,78), clone vẫn tốt gần bằng neo dài tạo thẳng.
+                    await server.SynthesizeToFileAsync(BuildPayload("omnivoice", omni with { Instruct = null, VoiceRef = shortAnchor, ReferenceText = sample },
+                        tail, requested, speech, config), temp, ct);
+                    // OmniVoice v0.9.8 đôi khi trả ~0,4 s audio hỏng khi đổi voice_ref; không lưu neo hỏng.
+                    if (WavFile.DescribeFile(temp).Duration < TimeSpan.FromSeconds(1))
+                    {
+                        File.Delete(temp);
+                        throw new InvalidOperationException("OmniVoice tạo giọng neo lỗi (audio rỗng); chạy lại.");
+                    }
+                    await File.WriteAllBytesAsync(temp, WavFile.Concat([await File.ReadAllBytesAsync(shortAnchor, ct), await File.ReadAllBytesAsync(temp, ct)]), ct);
+                }
+                else await server.SynthesizeToFileAsync(BuildPayload("omnivoice", omni, text, requested, speech, config), temp, ct);
                 File.Move(temp, anchor, overwrite: true);
             }
         }
@@ -107,7 +154,7 @@ public abstract class NativeTtsProvider(string family, NativeTtsServerManager se
             AnchorGate.Release();
         }
 
-        return voice with { Instruct = null, VoiceRef = anchor, ReferenceText = sample };
+        return voice with { Instruct = null, VoiceRef = anchor, ReferenceText = text };
     }
 
     internal static JsonObject BuildPayload(string family, NativeVoice voice, string text, string requestedLocale, string speech, TtsNativeSettings config)
@@ -227,7 +274,8 @@ public abstract class NativeTtsProvider(string family, NativeTtsServerManager se
             if (path is not null && File.Exists(path)) stamps.Add(new { path, File.GetLastWriteTimeUtc(path).Ticks, new FileInfo(path).Length });
         // Giọng dựng theo mô tả đọc qua giọng neo (AnchorAsync): khoá cache phải khác bản cũ, nếu không các câu đọc kiểu cũ
         // (mỗi câu một người nói) bị lấy lại từ cache và video vẫn nhiều giọng.
-        var mode = designed ? "anchor-v1" : null;
+        // v2: câu đọc theo neo dài vẫn khác câu đọc theo neo ngắn cũ (cos chéo thấp hơn cùng neo 0,04–0,13) nên không lấy lại để video không lẫn giọng.
+        var mode = designed ? "anchor-v2" : null;
         // OmniVoice CPU đọc voice_ref có tiếng bíp đầu câu: chuyển sang Vulkan thì không lấy lại các câu cũ từ cache.
         if (family == "omnivoice" && server.UsesVulkan(family)) mode += "+vulkan";
         // Chỉ các trường ảnh hưởng audio (xem BuildPayload); Threads/Port/MaxLoadedModels/LowMemory đổi không làm mất cache.

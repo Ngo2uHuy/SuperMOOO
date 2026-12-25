@@ -70,6 +70,7 @@ public sealed partial class AccountsViewModel : ObservableObject
     };
 
     private readonly IConnectionRepository _connections;
+    private readonly IDestinationRepository _destinations;
     private readonly IPublicationRepository _publications;
     private readonly IPublishSettingsStore _publishSettings;
     private readonly IActionRequiredRepository _actions;
@@ -96,10 +97,11 @@ public sealed partial class AccountsViewModel : ObservableObject
     public AccountsViewModel(IConnectionRepository connections, IPublicationRepository publications, IPublishSettingsStore publishSettings,
         IActionRequiredRepository actions, OAuthConnectService oauth, NetworkRouteBroker broker,
         ProxyProfileService proxies, WindowsVpnService vpn, AccountBrowser browser, ISettingsStore settings, IDialogService dialogs, ShellService shell,
-        IClock clock, IpCountryGuard ipGuard, WebAccountSessions webSessions)
+        IClock clock, IpCountryGuard ipGuard, WebAccountSessions webSessions, IDestinationRepository destinations)
     {
         _ipGuard = ipGuard;
         _connections = connections;
+        _destinations = destinations;
         _publications = publications;
         _publishSettings = publishSettings;
         _actions = actions;
@@ -501,6 +503,8 @@ public sealed partial class AccountsViewModel : ObservableObject
         {
             var (mode, hasWebSession, paused) = await perConnection[c.Id];
             var web = mode == ConnectionModes.WebSession;
+            // Tài khoản đã chọn phiên web từ trước khi có đích đại diện: tạo bù (hàng đã đúng thì không ghi).
+            if (web) await _destinations.SetWebDestinationAsync(c.Id, c.Platform, ConnectionModes.WebDestinationTitle(c), true, _clock.UtcNow, CancellationToken.None);
             var policy = AccountIpPolicy.FromJson(c.IpPolicyJson);
             var route = policy is null ? "Tuyến chung của app" : routes.FirstOrDefault(r => r.Id == policy.RouteId)?.Name ?? "(tuyến đã xoá)";
             var limits = $"Tối đa {(c.MaxPostsPerDay is { } m ? m.ToString() : "mặc định nền tảng")} bài/ngày · cách nhau tối thiểu {(c.MinGapMinutes is { } g ? g + " phút" : "mặc định")}";
@@ -664,20 +668,27 @@ public sealed partial class AccountsViewModel : ObservableObject
         if (SelectedAccount?.Id != a.Id) return;
 
         var destinations = new List<DestinationRow>();
-        if (a.ConnectionMode == ConnectionModes.OAuth)
-            foreach (var d in await _oauth.ListDestinationsAsync(new ListDestinationsRequest(a.Id), CancellationToken.None))
+        var webMode = a.ConnectionMode == ConnectionModes.WebSession;
+        foreach (var d in await _oauth.ListDestinationsAsync(new ListDestinationsRequest(a.Id), CancellationToken.None))
+        {
+            // Phiên web chỉ hiện đích đại diện; phương án 1 chỉ hiện kênh OAuth (đích phiên web đã ẩn).
+            if ((d.RemoteId == ConnectionModes.WebDestinationRemoteId) != webMode) continue;
+            if (webMode)
             {
-                var edit = d.Capabilities.FirstOrDefault(c => c.Capability == CapabilityNames.UpdateChannelInfo);
-                destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Không còn trên nền tảng" : d.Enabled ? "Đang bật" : "Đang tắt",
-                    string.Join("; ", d.Capabilities.Select(c => $"{c.Capability}: {c.Status}{(string.IsNullOrEmpty(c.Note) ? "" : $" ({c.Note})")}")),
-                    d.AutoPublishBlockedReason)
-                {
-                    Id = d.Id,
-                    ShowEditInfo = !d.Removed && edit is not null && edit.Status != CapabilityStatuses.NotSupported,
-                    CanEditInfo = edit?.Status == CapabilityStatuses.Supported,
-                    EditInfoHint = edit?.Note
-                });
+                destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Đã ẩn" : "Đang bật", ConnectionModes.WebUploadPending, null) { Id = d.Id });
+                continue;
             }
+            var edit = d.Capabilities.FirstOrDefault(c => c.Capability == CapabilityNames.UpdateChannelInfo);
+            destinations.Add(new DestinationRow(d.Title, d.Platform, d.Removed ? "Không còn trên nền tảng" : d.Enabled ? "Đang bật" : "Đang tắt",
+                string.Join("; ", d.Capabilities.Select(c => $"{c.Capability}: {c.Status}{(string.IsNullOrEmpty(c.Note) ? "" : $" ({c.Note})")}")),
+                d.AutoPublishBlockedReason)
+            {
+                Id = d.Id,
+                ShowEditInfo = !d.Removed && edit is not null && edit.Status != CapabilityStatuses.NotSupported,
+                CanEditInfo = edit?.Status == CapabilityStatuses.Supported,
+                EditInfoHint = edit?.Note
+            });
+        }
 
         if (SelectedAccount?.Id != a.Id) return;
         Destinations.Sync(destinations, x => x.Id, x => x);

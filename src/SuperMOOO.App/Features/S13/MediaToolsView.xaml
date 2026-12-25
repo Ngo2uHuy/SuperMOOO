@@ -34,6 +34,9 @@
         <ui:Card Style="{StaticResource Section}" Margin="0">
           <DockPanel>
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Text="{Binding Selected.Label, FallbackValue=Thiết lập}" />
+            <Border DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding SupportsExport, Converter={StaticResource BoolToVis}}">
+              <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
+            </Border>
             <ContentControl x:Name="FormHost" Focusable="False" />
           </DockPanel>
         </ui:Card>
@@ -47,6 +50,41 @@
                            Command="{Binding OpenFolderCommand}" />
               </StackPanel>
             </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding HasQa, Converter={StaticResource BoolToVis}}">
+              <ItemsControl ItemsSource="{Binding QaFrames}" Focusable="False">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Image Source="{Binding}" Width="160" Margin="0,0,6,6" Stretch="Uniform" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding QaItems}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,2">
+                      <TextBlock x:Name="Level" Text="{Binding Level}" FontWeight="SemiBold" Width="76" />
+                      <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding Level}" Value="Lỗi">
+                        <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Level}" Value="Cảnh báo">
+                        <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Level}" Value="OK">
+                        <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
             <ui:TextBox Text="{Binding ResultText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MinHeight="110"
                         VerticalContentAlignment="Top" VerticalScrollBarVisibility="Disabled" PlaceholderText="Thông tin kết quả sẽ hiện ở đây." />
           </DockPanel>

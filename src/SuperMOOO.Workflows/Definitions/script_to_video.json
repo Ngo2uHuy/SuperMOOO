@@ -41,6 +41,13 @@
       "when": "burn"
     },
     {
+      "id": "qa",
+      "kind": "quality_check",
+      "options": {
+        "allowStill": true
+      }
+    },
+    {
       "id": "deliver",
       "kind": "deliver",
       "when": "deliver"

@@ -33,6 +33,12 @@
                   <ui:TextBox Text="{Binding Prompt, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Ví dụ: câu chuyện người con xa quê nhớ mẹ" />
                 </c:Field>
                 <c:LlmPicker DataContext="{Binding ScriptAi}" />
+                <DockPanel Margin="0,0,0,8">
+                  <ui:ToggleSwitch DockPanel.Dock="Left" Content="Áp dụng bài học từ kênh" IsChecked="{Binding ApplyLessons}" Margin="0,0,12,0" />
+                  <ComboBox DockPanel.Dock="Left" MinWidth="220" Margin="0,0,12,0" ItemsSource="{Binding LessonChannels}" SelectedItem="{Binding LessonChannel}"
+                            DisplayMemberPath="Label" IsEnabled="{Binding ApplyLessons}" ToolTip="Kênh lấy bài học đã duyệt ở S11" />
+                  <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding LessonsInfo}" />
+                </DockPanel>
                 <WrapPanel Margin="0,0,0,12">
                   <ui:Button Style="{StaticResource ToolButton}" Content="AI viết kịch bản" Icon="{ui:SymbolIcon Sparkle24}" Command="{Binding GenerateScriptCommand}" />
                   <ui:Button Style="{StaticResource ToolButton}" Content="Nạp kịch bản mẫu" Icon="{ui:SymbolIcon DocumentText24}" Command="{Binding LoadDemoCommand}"
@@ -117,9 +123,12 @@
                 <WrapPanel Margin="0,0,0,12">
                   <ui:ToggleSwitch Content="Phụ đề" IsChecked="{Binding Captions}" Margin="0,0,24,0" />
                   <ui:ToggleSwitch Content="Key màn xanh" IsChecked="{Binding ScreenKey}" Margin="0,0,24,0" />
-                  <TextBlock Text="Độ phân giải" VerticalAlignment="Center" Margin="0,0,8,0" />
-                  <ComboBox ItemsSource="{x:Static local:TalkshowViewModel.Heights}" SelectedItem="{Binding Height}" Width="90" />
+                  <StackPanel Orientation="Horizontal" Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Độ phân giải" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <ComboBox ItemsSource="{x:Static local:TalkshowViewModel.Heights}" SelectedItem="{Binding Height}" Width="90" />
+                  </StackPanel>
                 </WrapPanel>
+                <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

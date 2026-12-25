@@ -18,7 +18,7 @@ public sealed class TimelineExportService(IJobQueue jobs, AppPaths paths)
 }
 
 [Service(As = [typeof(IJobHandler)])]
-public sealed class TimelineExportJobHandler(TimelineRenderer renderer) : IJobHandler
+public sealed class TimelineExportJobHandler(TimelineRenderer renderer, IMediaProbe probe, Quality.OutputQualityService quality) : IJobHandler
 {
     public string Type => TimelineExportService.JobType;
 
@@ -29,6 +29,17 @@ public sealed class TimelineExportJobHandler(TimelineRenderer renderer) : IJobHa
         var project = await TimelineProjectFile.LoadAsync(path, ct);
         await renderer.RenderAsync(project, output, false, context.Progress, ct);
         try { File.Delete(path); } catch (IOException) { }
-        return new JsonObject { ["path"] = output };
+        // Cùng dạng state.warnings của pipeline để màn hiện cảnh báo "Xuất cho" khi xong.
+        var warnings = (await Media.Ffmpeg.ExportPlan.CheckAsync(probe, project.Export, output, null, ct)).ToList();
+        try
+        {
+            var report = await quality.CheckAsync(output, new Media.Quality.QaOptions(project.Duration, Export: project.Export), null, null, null, ct);
+            warnings.AddRange(report.Problems.Select(p => p.Line));
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            warnings.Add("Không kiểm tra được thành phẩm: " + e.Message);
+        }
+        return new JsonObject { ["path"] = output, ["state"] = warnings.Count > 0 ? new JsonObject { ["warnings"] = string.Join('\n', warnings) } : null };
     }
 }

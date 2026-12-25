@@ -32,7 +32,7 @@ public sealed class ShortsRequest
     [Range(-60, 0), Field("Âm lượng nhạc nền (dB)", Help = "Âm càng nhỏ nhạc càng nhẹ; -22 dB là nền nghe rõ tiếng chính.")] public double BgmDb { get; init; } = -22;
     [Field("Âm chuyển cảnh (tuỳ chọn)", Kind = FieldKind.File, Help = "File woosh/SFX tự chọn; phát ở đầu Short và sau mỗi khoảng lặng dài (từ 1,5 giây). Để trống = bỏ qua.")] public string? SfxPath { get; init; }
     [Field("Tạo ảnh bìa", Help = "Xuất kèm ảnh .jpg cùng tên cho mỗi Short: một khung hình đầu đoạn, chữ in hoa lấy từ câu hook (hoặc tiêu đề).")] public bool Thumbnail { get; init; }
-    [Field("Thư mục xuất", Kind = FieldKind.Folder, Help = "Để trống = Videos\\SuperMOOO\\MediaTools (đổi ở Cài đặt). Kết quả nằm trong thư mục con mới.")] public string? OutputFolder { get; init; }
+    [Field("Thư mục xuất", Kind = FieldKind.Folder, Help = "Để trống = <thư mục xuất>\\MediaTools (thư mục làm việc: ThanhPham\\MediaTools; đổi ở Cài đặt). Kết quả nằm trong thư mục con mới.")] public string? OutputFolder { get; init; }
 }
 
 public sealed record ShortsQueued(string JobId, string Message);
@@ -49,7 +49,7 @@ public sealed class ShortsOperation(IJobQueue jobs, ISettingsStore settings) : I
 
         var name = Path.GetFileNameWithoutExtension(r.InputPath);
         var root = !string.IsNullOrWhiteSpace(r.OutputFolder) ? r.OutputFolder
-            : Path.Combine(settings.Get<PathsSettings>("paths").OutputRoot is { Length: > 0 } o ? o : AppPaths.DefaultOutputRoot, "MediaTools");
+            : Path.Combine(AppPaths.OutputRootFor(settings.Get<PathsSettings>("paths").OutputRoot), "MediaTools");
         var folder = Path.Combine(root, name + "_shorts");
         for (var n = 2; Directory.Exists(folder); n++) folder = Path.Combine(root, $"{name}_shorts_{n}");
 

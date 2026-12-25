@@ -12,7 +12,7 @@ public sealed record ReviewScene(double Start, double End, string Caption = "", 
 public sealed record StoryWindow(double Start, double End, string Text);
 
 public sealed record StoryboardOptions(string Mode = "summary", double TargetSeconds = 60, bool Ai = false, string Style = "Kịch tính", string Language = "vi",
-    string? ProviderId = null, string? Model = null);
+    string? ProviderId = null, string? Model = null, string? Lessons = null);
 
 public sealed record StoryboardResult(IReadOnlyList<ReviewScene> Scenes, string Method, double Duration, int SourceWindows);
 
@@ -114,7 +114,10 @@ public sealed class StoryboardService(LlmProviderRegistry llm)
         if (prompt.Length > MaxPromptChars) throw new InvalidOperationException("Nội dung quá dài cho một lượt AI; chọn phần phim ngắn hơn.");
 
         var provider = o.ProviderId is null ? llm.Selected : llm.Get(o.ProviderId);
-        var raw = (await provider.CompleteAsync(new LlmRequest([new ChatMessage(ChatRole.User, prompt)], Model: o.Model,
+        ChatMessage[] messages = string.IsNullOrWhiteSpace(o.Lessons)
+            ? [new ChatMessage(ChatRole.User, prompt)]
+            : [new ChatMessage(ChatRole.System, o.Lessons), new ChatMessage(ChatRole.User, prompt)];
+        var raw = (await provider.CompleteAsync(new LlmRequest(messages, Model: o.Model,
             MaxTokens: 8192, Temperature: 0.5, JsonOutput: true), ct)).Text;
         var picks = Parse(raw, windows.Count);
         if (o.Mode == "summary") picks.Sort((a, b) => a.Index.CompareTo(b.Index));

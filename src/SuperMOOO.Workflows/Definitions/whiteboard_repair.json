@@ -1,0 +1,10 @@
+{
+  "id": "whiteboard_repair",
+  "title": "Sửa cảnh video vẽ tay",
+  "steps": [
+    {
+      "id": "repair",
+      "kind": "whiteboard_repair"
+    }
+  ]
+}

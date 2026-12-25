@@ -18,6 +18,7 @@ public sealed class CampaignGuard(
     ICircuitBreaker breaker,
     IActionRequiredRepository actions,
     IAuditLog audit,
+    IPublishSettingsStore settings,
     IClock clock)
 {
     /// <summary>Lý do phải dừng, hoặc null nếu được chạy tiếp.</summary>
@@ -33,7 +34,9 @@ public sealed class CampaignGuard(
         var vpnDown = (await actions.ListOpenByKindAsync(ActionKinds.VpnDown, ct)).Select(a => a.RefId).ToHashSet();
         foreach (var conn in (await connections.ListAsync(ct)).Where(x => connIds.Contains(x.Id)))
         {
-            if (conn.ApiStatus is ApiStatus.NeedsReauth or ApiStatus.Revoked)
+            // Phiên web không dùng token: trạng thái OAuth cũ không được dừng chiến dịch.
+            if (conn.ApiStatus is ApiStatus.NeedsReauth or ApiStatus.Revoked
+                && await ConnectionModes.GetAsync(settings, conn.Id, ct) != ConnectionModes.WebSession)
                 return $"Tài khoản \"{conn.DisplayName}\" mất quyền API ({conn.ApiStatus}): cần kết nối lại.";
             if (vpnDown.Contains(conn.Id))
                 return $"Tuyến mạng/VPN của tài khoản \"{conn.DisplayName}\" không đạt: dừng để không đăng sai IP.";

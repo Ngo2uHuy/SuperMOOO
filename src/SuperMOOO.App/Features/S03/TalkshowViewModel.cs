@@ -5,6 +5,7 @@ using SuperMOOO.AI.Llm;
 using SuperMOOO.AI.Tts;
 using SuperMOOO.App.Controls;
 using SuperMOOO.Workflows.TtsStudio;
+using SuperMOOO.Workflows.Creator;
 using SuperMOOO.App.Features.S01;
 using SuperMOOO.Infrastructure.Shell;
 using SuperMOOO.Workflows;
@@ -17,7 +18,8 @@ namespace SuperMOOO.App.Features.S03;
 /// <summary>S03 tab Talkshow: kịch bản MC/Khách (AI hoặc mẫu offline), hai giọng, sân khấu màn xanh, xem trước khung và xuất.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCatalogService voices, VoiceSpeed speed, IAudioPlayer player,
-    ShellService shell, JobTracker tracker, IDialogService dialogs, ISettingsStore settings, LlmProviderRegistry llm) : JobViewModelBase(tracker, dialogs)
+    ShellService shell, JobTracker tracker, IDialogService dialogs, ISettingsStore settings, LlmProviderRegistry llm, ChannelLessonsService channelLessons)
+    : JobViewModelBase(tracker, dialogs)
 {
     protected override string JobsOwner => JobOwner.Screen("S03");
 
@@ -26,6 +28,7 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
     public IReadOnlyList<LanguageChoice> Languages { get; } = [.. LanguageCatalog.All.Select(l => new LanguageChoice(l.Code, $"{l.Name} ({l.Code})"))];
     public ObservableCollection<VoiceInfo> Voices { get; } = [];
     public LlmPickerModel ScriptAi { get; } = new(llm, settings, dialogs);
+    public ExportTargetPickerModel ExportPicker { get; } = ExportTargetPickerModel.Bound(settings, "ui.s03.talkshow.export");
 
     [ObservableProperty] public partial string Title { get; set; } = "Chuyện bên tách trà";
     [ObservableProperty] public partial string Topic { get; set; } = TalkshowService.Topics[0];
@@ -48,6 +51,12 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
     [ObservableProperty] public partial string? PreviewFramePath { get; set; }
     [ObservableProperty] public partial string? OutputVideo { get; set; }
 
+    /// <summary>Kênh lấy bài học đã duyệt (S11 → Bài học từ kênh) đưa vào prompt; Id null = mọi kênh.</summary>
+    public ObservableCollection<LessonChannelChoice> LessonChannels { get; } = [];
+    [ObservableProperty] public partial LessonChannelChoice? LessonChannel { get; set; }
+    [ObservableProperty] public partial bool ApplyLessons { get; set; } = true;
+    [ObservableProperty] public partial string LessonsInfo { get; set; } = "";
+
     public event EventHandler<string>? ResultReady;
 
     private bool _loading;
@@ -58,6 +67,50 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
         Language ??= Languages.FirstOrDefault(l => l.Code == "vi") ?? Languages[0];
         _loading = false;
         await ReloadVoicesAsync();
+        await ReloadLessonChannelsAsync();
+    }
+
+    partial void OnApplyLessonsChanged(bool value) => _ = LessonsAsync();
+
+    partial void OnLessonChannelChanged(LessonChannelChoice? value) => _ = LessonsAsync();
+
+    private async Task ReloadLessonChannelsAsync()
+    {
+        try
+        {
+            var keep = LessonChannel?.Id;
+            LessonChannels.Clear();
+            LessonChannels.Add(new LessonChannelChoice(null, "Tất cả kênh"));
+            foreach (var d in await channelLessons.ListChannelsAsync())
+                LessonChannels.Add(new LessonChannelChoice(d.DestinationId, $"{Labels.Term(d.Platform.ToString())} · {d.Title}"));
+            LessonChannel = LessonChannels.FirstOrDefault(c => c.Id == keep) ?? LessonChannels[0];
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            LessonsInfo = "Không đọc được danh sách kênh: " + ex.Message;
+        }
+    }
+
+    /// <summary>Bài học đã duyệt của kênh đang chọn (hoặc mọi kênh); cập nhật dòng thông báo.</summary>
+    private async Task<ChannelLessonPrompt> LessonsAsync()
+    {
+        if (!ApplyLessons)
+        {
+            LessonsInfo = "Không áp dụng bài học từ kênh.";
+            return ChannelLessonPrompt.Empty;
+        }
+        try
+        {
+            var p = await channelLessons.PromptAsync(LessonChannel?.Id is { } id ? [id] : null);
+            LessonsInfo = p.Count > 0 ? $"Đang áp dụng {p.Count} bài học của kênh {p.Channels}."
+                : "Chưa có bài học đã duyệt (Phân tích và Duyệt ở S11 → Bài học từ kênh).";
+            return p;
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            LessonsInfo = "Không đọc được bài học từ kênh: " + ex.Message;
+            return ChannelLessonPrompt.Empty;
+        }
     }
 
     partial void OnLanguageChanged(LanguageChoice? value)
@@ -87,10 +140,11 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
     private async Task GenerateScriptAsync()
     {
         if (ScriptText.Trim().Length > 0 && !await Dialogs.ConfirmAsync("Thay kịch bản", "Kịch bản hiện tại sẽ bị thay bằng bản AI viết. Tiếp tục?", "Thay", "Giữ lại")) return;
+        var applied = (await LessonsAsync()).Instruction;
         await RunDirectAsync(async (progress, ct) =>
         {
             var turns = await talkshow.GenerateScriptAsync(Topic, Prompt, Minutes, Language?.Code ?? "vi", progress, ct,
-                ScriptAi.ProviderId, ScriptAi.Model);
+                ScriptAi.ProviderId, ScriptAi.Model, applied.Length > 0 ? applied : null);
             ScriptText = TalkshowScript.Format(turns);
             Status = $"AI đã viết {turns.Count} lượt thoại; bạn có thể sửa trước khi xuất.";
         }, "AI đang viết kịch bản…");
@@ -189,7 +243,7 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
     {
         Title = title, Topic = Topic, Prompt = Prompt, Language = Language?.Code ?? "vi", Turns = [.. turns],
         Host = new VoiceSetting { VoiceId = HostVoice!.Id, Speed = HostSpeed }, Guest = new VoiceSetting { VoiceId = GuestVoice!.Id, Speed = GuestSpeed },
-        Stage = StagePath, Scenery = SceneryPath, Music = MusicPath, MusicVolume = MusicVolume, Height = Height, Captions = Captions,
+        Stage = StagePath, Scenery = SceneryPath, Music = MusicPath, MusicVolume = MusicVolume, Height = Height, Export = ExportPicker.Export, Captions = Captions,
         ScreenKey = ScreenKey, OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null
     };
 
@@ -218,3 +272,6 @@ public sealed partial class TalkshowViewModel(TalkshowService talkshow, VoiceCat
         catch (IOException ex) { Dialogs.Error(ex.Message); }
     }
 }
+
+/// <param name="Id">null = mọi kênh.</param>
+public sealed record LessonChannelChoice(string? Id, string Label);

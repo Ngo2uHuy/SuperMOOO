@@ -28,6 +28,8 @@ public sealed class StoryboardStepOptions
     public string Language { get; set; } = "vi";
     public string? ProviderId { get; set; }
     public string? Model { get; set; }
+    /// <summary>Bài học kênh đã duyệt (chỉ thị hệ thống cho AI); chụp lúc tạo job để chạy lại vẫn như cũ.</summary>
+    public string? Lessons { get; set; }
     /// <summary>Không AI: dùng chính lời thoại làm lời bình (đọc lại); tắt thì clip giữ tiếng gốc, không lời bình.</summary>
     public bool Narration { get; set; } = true;
 }
@@ -58,7 +60,7 @@ public sealed class StoryboardStep(StoryboardService storyboard) : PipelineStep<
         else
             windows = StoryboardService.Windows(await SubtitleEntries.ReadAsync(Io.State(c, "segmentsFile"), ct), duration);
 
-        var result = await storyboard.BuildAsync(windows, new StoryboardOptions(o.Mode, o.TargetSeconds, o.Ai, o.Style, o.Language, o.ProviderId, o.Model), ct);
+        var result = await storyboard.BuildAsync(windows, new StoryboardOptions(o.Mode, o.TargetSeconds, o.Ai, o.Style, o.Language, o.ProviderId, o.Model, o.Lessons), ct);
         var final = result.Scenes.Select(s => s with
         {
             Narration = !o.Narration ? "" : s.Narration.Length > 0 ? s.Narration : (o.Ai ? "" : s.Caption[..Math.Min(2000, s.Caption.Length)])
@@ -138,6 +140,7 @@ public sealed class RenderProjectOptions
     public string Aspect { get; set; } = "Original";
     public string Fit { get; set; } = "Contain";
     [Range(144, 2160)] public int Height { get; set; } = 720;
+    public ExportSettings? Export { get; set; }
     [Range(15, 60)] public int Fps { get; set; } = 30;
     [Range(0.0, 2.0)] public double Fade { get; set; } = 0.25;
     public bool Captions { get; set; } = true;
@@ -167,7 +170,7 @@ public sealed class RenderProjectStep(ProjectRenderer renderer, IOutputRegistry 
         var clips = scenes.Select(s => new RenderClip(source, s.Start, s.End, 1, o.Volume,
             s.Narration.Length > 0 ? s.Narration : s.Caption, s.Narration)).ToList();
         var project = new RenderProject(Io.Name(c), clips, o.Aspect, o.Fit, o.Height, o.Fps, o.Fade, o.Captions, null,
-            string.IsNullOrWhiteSpace(o.MusicPath) ? null : o.MusicPath, o.MusicVolume, null, 1, o.ExportMode);
+            string.IsNullOrWhiteSpace(o.MusicPath) ? null : o.MusicPath, o.MusicVolume, null, 1, o.ExportMode, o.Export);
 
         var dir = Io.OutputDir(c);
         var target = o.ExportMode == ExportMode.Individual
@@ -200,7 +203,9 @@ public sealed class RenderProjectStep(ProjectRenderer renderer, IOutputRegistry 
             }
         }
         var values = new List<(string, string)> { ("video", result.Files[0]), ("videos", string.Join('\n', result.Files)), ("scenes", scenes.Count.ToString(CultureInfo.InvariantCulture)) };
-        if (thumbnailWarning is not null) values.Add(("warnings", Io.Warnings(c, [thumbnailWarning])));
+        var warnings = (await Media.Ffmpeg.ExportPlan.CheckAsync(probe, o.Export, result.Files[0], source, ct)).ToList();
+        if (thumbnailWarning is not null) warnings.Add(thumbnailWarning);
+        if (warnings.Count > 0) values.Add(("warnings", Io.Warnings(c, warnings)));
         return Io.Out(values, [.. files]);
     }
 }

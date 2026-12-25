@@ -85,14 +85,14 @@ public static class Labels
         ["openai"] = "OpenAI", ["gemini"] = "Gemini", ["elevenlabs"] = "ElevenLabs",
         ["google"] = "Google Cloud TTS",
         ["avatar_audio"] = "Lời thoại", ["lipsync"] = "Khớp môi (MuseTalk)", ["lipsync_finalize"] = "Xuất video avatar", ["lipsync_prepare"] = "Dò mặt avatar",
-        ["topic_script"] = "Viết kịch bản", ["scene_images"] = "Tạo ảnh", ["scene_tts"] = "Thu âm TTS", ["whiteboard_render"] = "Vẽ tay & hiệu ứng", ["whiteboard_finalize"] = "Xuất bản",
+        ["topic_script"] = "Viết kịch bản", ["scene_images"] = "Tạo ảnh", ["scene_tts"] = "Thu âm TTS", ["whiteboard_render"] = "Vẽ tay & hiệu ứng", ["whiteboard_finalize"] = "Xuất bản", ["whiteboard_repair"] = "Sửa cảnh vẽ tay",
         ["anthropic"] = "Anthropic (Claude)", ["openai_compat"] = "OpenAI-compatible (URL tuỳ chỉnh)", ["local"] = "Máy chủ cục bộ (Ollama/LM Studio)", ["bundled"] = "Qwen3 1.7B (chạy máy)",
         ["landscape"] = "Ngang 16:9", ["portrait"] = "Dọc 9:16",
         ["pollinations"] = "Pollinations (miễn phí)", ["muse"] = "Muse Image (Meta, qua OpenRouter)", ["sdwebui"] = "Stable Diffusion WebUI (chạy máy)",
         ["queued"] = "Đang chờ", ["running"] = "Đang chạy", ["succeeded"] = "Xong", ["failed"] = "Lỗi", ["cancelled"] = "Đã huỷ",
         ["waitingmanualretry"] = "Chờ bạn thử lại",
         ["shorts_select"] = "Chọn đoạn hay", ["shorts_render"] = "Cắt & dựng Shorts",
-        ["voiceover"] = "Voiceover", ["music"] = "Nhạc nền", ["subtitle"] = "Phụ đề"
+        ["voiceover"] = "Voiceover", ["music"] = "Nhạc nền", ["subtitle"] = "Phụ đề", ["overlay"] = "Đồ hoạ"
     };
 
     /// <summary>Nhãn tiếng Việt cho khoá/enum hiển thị trong danh sách chọn; không biết thì giữ nguyên.</summary>

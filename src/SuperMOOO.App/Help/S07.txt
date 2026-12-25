@@ -11,6 +11,7 @@ Các bước:
 
 Mẹo:
 - Với Review phim hoặc Tóm tắt phim, chọn Nhà cung cấp AI và Model AI trong mục Review / tóm tắt; bấm Tải danh sách hoặc nhập tên model.
+- Review/Tóm tắt có AI: bật "Áp dụng bài học từ kênh" để đưa bài học đã duyệt ở S11 → "Bài học từ kênh" vào prompt; đang đăng bài và có tick kênh thì lấy bài học của các kênh đó, không thì của mọi kênh (bấm nút làm mới cạnh dòng "Đang áp dụng…" sau khi đổi kênh).
 - Thư mục tự lấy đúng loại file; liên kết được tải về trước khi xử lý.
 - Video làm bằng ArtCraft dùng được làm nguồn cho mọi chế độ.
 - App nhớ chế độ, ngôn ngữ, giọng, tỉ lệ khung, độ phân giải, thư mục xuất của lần chạy trước. Đổi ngôn ngữ đích thì danh sách giọng tự nạp lại.
@@ -18,6 +19,7 @@ Mẹo:
 - Đăng bài: chế độ review tạo bài nháp chờ bạn bấm "Duyệt đăng" từng bài (có cảnh báo rủi ro thì hỏi lại), automatic tự đăng đúng giờ. Bài cũng hiện ở S14.
 - TikTok mặc định gửi vào hộp thư: bạn hoàn tất bài trong app TikTok.
 - Kênh ghi "chưa đăng được" (tài khoản cần kết nối lại, Instagram thiếu media host…) phải xử lý ở S23/S16 trước; di chuột lên kênh để xem lý do.
+- "Xuất cho" (thẻ "Video đầu ra"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… thì mọi chế độ (Bản địa hoá, Review, Reup, Kịch bản) dựng theo tỉ lệ, kích thước, fps, bitrate của nền tảng; "Giữ nguyên nguồn" thì hiện lại các ô Tỉ lệ / Độ phân giải / Khớp khung như trước. Cấu hình cũ tự đổi sang preset tương ứng. Cảnh báo lúc dựng (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng) hiện ở cột "Thông báo / lỗi" của bảng tác vụ.
 
 Lưu ý / lỗi thường gặp:
 - Bước dùng AI tính phí bị lỗi sẽ dừng ở "Chờ bạn thử lại" để không bị tính phí lặp: kiểm tra key/hạn mức rồi thử lại.

@@ -49,7 +49,7 @@ public sealed class BackupService(AppPaths paths, IDbConnectionFactory factory, 
     public string AvatarsDir => System.IO.Path.Combine(paths.DataRoot, "lipsync", "avatars");
 
     public string OutputRoot() =>
-        settings.Get<PathsSettings>("paths").OutputRoot is { Length: > 0 } root ? root : AppPaths.DefaultOutputRoot;
+        AppPaths.OutputRootFor(settings.Get<PathsSettings>("paths").OutputRoot);
 
     public string BackupDirectory() =>
         settings.Get<StorageSettings>("storage").BackupDir is { Length: > 0 } dir ? dir : paths.Backups;

@@ -29,6 +29,7 @@ public sealed class YouTubeCreatorUiSettings
     public string? VoiceId { get; set; }
     public double Speed { get; set; } = 1.0;
     public int Height { get; set; } = 1080;
+    public ExportSettings? Export { get; set; }
     public string ScriptFolder { get; set; } = "";
     public string SlideFolder { get; set; } = "";
     public string IntroPath { get; set; } = "";
@@ -49,6 +50,7 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
     protected override string JobsOwner => JobOwner.Screen("S03");
 
     public static IReadOnlyList<int> Heights { get; } = [720, 1080, 1440];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
 
     public static IReadOnlyList<WaveColor> WaveColors { get; } =
     [
@@ -95,6 +97,7 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
         _savedVoiceId = s.VoiceId;
         if (s.Speed is >= 0.5 and <= 2) Speed = s.Speed;
         if (Heights.Contains(s.Height)) Height = s.Height;
+        ExportPicker.Load(s.Export);
         KenBurns = s.KenBurns;
         Fade = s.Fade;
         Waveform = s.Waveform;
@@ -117,7 +120,7 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
 
     private void SaveSettings() => _ = settings.SetAsync("ui.s03", new YouTubeCreatorUiSettings
     {
-        Language = Language?.Code ?? "vi", VoiceId = SelectedVoice?.Id, Speed = Speed, Height = Height, ScriptFolder = ScriptFolder, SlideFolder = SlideFolder,
+        Language = Language?.Code ?? "vi", VoiceId = SelectedVoice?.Id, Speed = Speed, Height = Height, Export = ExportPicker.Settings, ScriptFolder = ScriptFolder, SlideFolder = SlideFolder,
         IntroPath = IntroPath, OutroPath = OutroPath, OutputFolder = OutputFolder,
         KenBurns = KenBurns, Fade = Fade, Waveform = Waveform, WaveColor = SelectedWaveColor.Hex, SlideOrder = SelectedSlideOrder.Value
     });
@@ -288,7 +291,7 @@ public sealed partial class YouTubeCreatorViewModel(YouTubeCreatorService creato
 
     private YouTubeCreatorOptions Options() => new()
     {
-        VoiceId = SelectedVoice!.Id, Language = Language?.Code, Speed = Speed, Height = Height, KenBurns = KenBurns, Fade = Fade, Waveform = Waveform,
+        VoiceId = SelectedVoice!.Id, Language = Language?.Code, Speed = Speed, Height = Height, Export = ExportPicker.Export, KenBurns = KenBurns, Fade = Fade, Waveform = Waveform,
         WaveformColor = SelectedWaveColor.Hex, IntroPath = IntroPath.Length > 0 ? IntroPath : null, OutroPath = OutroPath.Length > 0 ? OutroPath : null,
         SlideOrder = SelectedSlideOrder.Value, OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null
     };

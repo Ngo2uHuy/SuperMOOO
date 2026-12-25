@@ -128,9 +128,12 @@ public sealed record RequestRow(ProductionRequest Request)
 
 [Service(ServiceLifetime.Transient)]
 public sealed partial class CampaignsViewModel(CampaignService service, ProductionOrderPlanner production, ProductionService productionService,
-    IProductionRepository requests, ISourceRepository sources, OAuthConnectService oauth, AnalyticsService analytics, IDialogService dialogs) : ObservableObject
+    IProductionRepository requests, ISourceRepository sources, OAuthConnectService oauth, AnalyticsService analytics, IDialogService dialogs,
+    IPublishSettingsStore publishSettings) : ObservableObject
 {
     private List<DestinationDto> _destinations = [];
+    /// <summary>Kênh OAuth cũ của tài khoản ở chế độ phiên web: ẩn khi chọn kênh mới, chiến dịch đã gắn vẫn thấy.</summary>
+    private HashSet<string> _legacyDestinations = [];
     private bool _loading;
     private int _editorVersion;
     private string? _editorSnapshot;
@@ -340,6 +343,10 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
         await Guard(async () =>
         {
             _destinations = [.. (await oauth.ListDestinationsAsync(new ListDestinationsRequest(null), default)).Where(d => d.Enabled && !d.Removed)];
+            var web = new HashSet<string>();
+            foreach (var id in _destinations.Select(d => d.ConnectionId).Distinct())
+                if (await publishSettings.GetAsync(ConnectionModes.KeyPrefix + id, default) == ConnectionModes.WebSession) web.Add(id);
+            _legacyDestinations = [.. _destinations.Where(d => web.Contains(d.ConnectionId) && d.RemoteId != ConnectionModes.WebDestinationRemoteId).Select(d => d.Id)];
             var all = await sources.ListAsync(default);
             SourceOptions.Sync([new Option<string>("", "Mọi nguồn"), .. all.Select(s => new Option<string>(s.Id, s.Name))], o => o.Value, o => o.Label);
             SlotDestinations.Sync([new Option<string>("", "Mọi kênh của chiến dịch"), .. _destinations.Select(d => new Option<string>(d.Id, DestinationLabel(d)))],
@@ -371,7 +378,7 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
     private IEnumerable<DestinationOption> NewDestinationOptions(IEnumerable<string> selected)
     {
         var set = selected.ToHashSet();
-        return _destinations.Select(d => new DestinationOption(d) { IsSelected = set.Contains(d.Id) });
+        return _destinations.Where(d => set.Contains(d.Id) || !_legacyDestinations.Contains(d.Id)).Select(d => new DestinationOption(d) { IsSelected = set.Contains(d.Id) });
     }
 
     // --- Nạp / tạo bản nháp ---
@@ -716,7 +723,11 @@ public sealed partial class CampaignsViewModel(CampaignService service, Producti
             PreviewRows.Clear();
             foreach (var e in result.Entries.OrderBy(e => e.Post.ScheduledUtc))
                 PreviewRows.Add(new PreviewRow(CampaignSchedules.LocalText(plan.Campaign, e.Post.ScheduledUtc), e.Post.Destination.Title, e.Post.Content.Title, e.Post.Title,
-                    CampaignsText.Outcome(e.Outcome), string.Join(" ", e.Warnings.Select(w => w.Message))));
+                    CampaignsText.Outcome(e.Outcome), string.Join(" ", e.Warnings.Select(w => w.Message)
+                        // Chỉ cảnh báo khổ/độ dài/độ phân giải theo bảng "Xuất cho"; không re-encode, không chặn đăng.
+                        .Concat(SuperMOOO.Publishing.Library.MediaFiles.IsImage(e.Post.Content.OriginalPath) ? []
+                            : ExportTargets.MismatchWarnings(e.Post.Destination.Platform.ToString(), e.Post.Content.Width ?? 0, e.Post.Content.Height ?? 0,
+                                e.Post.Content.DurationMs / 1000.0, null)))));
             PreviewNotes.Clear();
             foreach (var n in result.Notes) PreviewNotes.Add(n);
             if (PreviewRows.Count == 0 && PreviewNotes.Count == 0) PreviewNotes.Add("Không có bài nào trong 7 ngày tới (thiếu khung giờ, kênh hoặc nội dung khớp).");

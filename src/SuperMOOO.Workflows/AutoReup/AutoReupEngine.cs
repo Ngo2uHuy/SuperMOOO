@@ -246,7 +246,7 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
 
         if (rule.Transform)
         {
-            var profile = reup.DefaultProfile(rule.ReupPreset);
+            var profile = Media.Ffmpeg.ExportPlan.ApplyTo(reup.DefaultProfile(rule.ReupPreset), rule.Export);
             profile = profile with { Output = profile.Output with { FileNameTemplate = resolvedName } };
             return await reup.StartExportAsync(new ReupExportRequest(video.Url, profile, folder, Title: video.Title, Url: video.Url), ct);
         }
@@ -309,6 +309,9 @@ public sealed class AutoReupEngine(IReupStore store, ReupSourceLister lister, IJ
         var title = ReupRuleConfig.Fill(rule.TitleTemplate, video, rule.SourcePlatform);
         var caption = ReupRuleConfig.Fill(rule.CaptionTemplate, video, rule.SourcePlatform);
         var (targetFor, warnings) = await markets.PrepareAsync(rule, video, ct);
+        // DeliveryService tự chuyển bài sang chờ duyệt khi .qa.json có lỗi; ghi chú để người dùng biết vì sao không tự đăng.
+        if (rule.PublishMode != ReupPublishModes.Review && await Media.Quality.OutputQualityChecker.ReadAsync(path, ct) is { HasErrors: true })
+            warnings = [.. warnings, "Kiểm tra thành phẩm có lỗi: bài đăng chờ duyệt thay vì tự đăng."];
         // Cùng video nguồn + kênh đã có ở luồng khác (hoặc video đã có trên kênh) thì không đăng lại.
         var created = await delivery.PlanAsync(new DeliveryPlan(PublicationOrigins.AutoReup, item.Id, path, $"reup:{rule.SourcePlatform}:{item.SourceKey}",
             title, caption, rule.Privacy, rule.PublishMode == ReupPublishModes.Review ? DeliveryModes.Review : DeliveryModes.Automatic, rule.DestinationIds,

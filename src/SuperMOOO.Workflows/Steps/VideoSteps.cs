@@ -14,6 +14,7 @@ public sealed class ComposeOptions
 {
     public string AspectRatio { get; set; } = "original";
     public int? OutputResolution { get; set; }
+    public ExportSettings? Export { get; set; }
     public bool Mirror { get; set; }
     public string Fit { get; set; } = "contain";
     public BlurRegion? Blur { get; set; }
@@ -28,7 +29,7 @@ public sealed class ComposeOptions
 }
 
 /// <summary>Ghép video gốc + track âm thanh đã trộn (che/làm mờ vùng, logo/canvas/PiP, hardsub hoặc karaoke theo từng từ).</summary>
-public sealed class ComposeLocalizedStep(LocalizeComposer composer, IOutputRegistry outputs) : PipelineStep<ComposeOptions>
+public sealed class ComposeLocalizedStep(LocalizeComposer composer, IOutputRegistry outputs, IMediaProbe probe) : PipelineStep<ComposeOptions>
 {
     public override string Kind => "compose_localized";
 
@@ -49,9 +50,12 @@ public sealed class ComposeLocalizedStep(LocalizeComposer composer, IOutputRegis
 
         var output = Io.OverwritablePath(Io.OutputDir(c), $"{Io.Name(c)}_localized.mp4");
         await composer.ComposeAsync(Io.Source(c), Io.State(c, "mixedAudio"), output, new LocalizeComposeOptions(o.AspectRatio, o.OutputResolution,
-            o.Mirror, o.Fit, o.Blur, o.Canvas, o.Logo, o.Pip, doc, style, o.CutMeta, o.OutroFile, spans, patch), c.Progress, ct);
+            o.Mirror, o.Fit, o.Blur, o.Canvas, o.Logo, o.Pip, doc, style, o.CutMeta, o.OutroFile, spans, patch, o.Export), c.Progress, ct);
         await outputs.RegisterOutputAsync(output, "localize", ct);
-        return Io.Out([("video", output)], output);
+        // Thân video theo -shortest nên dài bằng nguồn (trừ đoạn cắt meta); có outro thì không đoán, bước quality_check bỏ qua so thời lượng.
+        (string, string)[] expected = string.IsNullOrWhiteSpace(o.OutroFile) && Io.NumOrNull(c, "duration") is { } d
+            ? [("expectedSeconds", Io.Fmt(d - (o.CutMeta ? LocalizeComposer.CutMetaSeconds : 0)))] : [];
+        return Io.Out([("video", output), .. expected, .. await Io.ExportWarningsAsync(c, probe, o.Export, output, Io.Source(c), ct)], output);
     }
 }
 
@@ -127,18 +131,20 @@ public sealed class BurnSubtitlesOptions
 {
     public string StylePreset { get; set; } = "CapCutYellow";
     [Range(8, 200)] public int FontSize { get; set; } = 48;
+    /// <summary>Preset "Xuất cho": khớp khung + encode theo nền tảng; null = giữ khung/chất lượng như cũ.</summary>
+    public ExportSettings? Export { get; set; }
 }
 
-public sealed class BurnSubtitlesStep(MediaToolsService tools, IOutputRegistry outputs) : PipelineStep<BurnSubtitlesOptions>
+public sealed class BurnSubtitlesStep(MediaToolsService tools, IOutputRegistry outputs, IMediaProbe probe) : PipelineStep<BurnSubtitlesOptions>
 {
     public override string Kind => "burn_subtitles";
 
     protected override async Task<StepOutput> RunAsync(StepContext c, BurnSubtitlesOptions o, CancellationToken ct)
     {
         var input = Io.StateOrNull(c, "video") ?? Io.Source(c);
-        var result = await tools.BurnSubtitlesAsync(input, Io.State(c, "subtitleFile"), o.StylePreset, o.FontSize, Io.OutputDir(c), c.Progress, ct);
+        var result = await tools.BurnSubtitlesAsync(input, Io.State(c, "subtitleFile"), o.StylePreset, o.FontSize, Io.OutputDir(c), c.Progress, ct, o.Export);
         await outputs.RegisterOutputAsync(result.Path, "subtitles", ct);
-        return Io.Out([("video", result.Path)], result.Path);
+        return Io.Out([("video", result.Path), .. await Io.ExportWarningsAsync(c, probe, o.Export, result.Path, null, ct)], result.Path);
     }
 }
 
@@ -148,7 +154,7 @@ public sealed class ReupRenderOptions
 }
 
 /// <summary>Xuất video theo ReupEffectProfile (input.profile). Giọng/cue tự sinh từ bước trước được gắn vào profile; intro/outro nối luôn trong cùng lượt encode.</summary>
-public sealed class ReupRenderStep(ReupRenderer renderer, IOutputRegistry outputs) : PipelineStep<ReupRenderOptions>
+public sealed class ReupRenderStep(ReupRenderer renderer, IOutputRegistry outputs, IMediaProbe probe) : PipelineStep<ReupRenderOptions>
 {
     public override string Kind => "reup_render";
 
@@ -172,7 +178,7 @@ public sealed class ReupRenderStep(ReupRenderer renderer, IOutputRegistry output
 
         var result = await renderer.RenderAsync(source, profile, final, c.Progress, ct);
         await outputs.RegisterOutputAsync(final, "reup", ct);
-        return Io.Out([("video", result.Path), ("finalPath", final)], result.Path);
+        return Io.Out([("video", result.Path), ("finalPath", final), .. await Io.ExportWarningsAsync(c, probe, profile.Output.Export, final, source, ct)], result.Path);
     }
 
     internal static ReupEffectProfile ReadProfile(StepContext c) =>
@@ -183,6 +189,7 @@ public sealed class IntroOutroOptions
 {
     public string? IntroPath { get; set; }
     public string? OutroPath { get; set; }
+    public ExportSettings? Export { get; set; }
 }
 
 public sealed class IntroOutroStep(IntroOutroConcat concat, IMediaProbe probe, IOutputRegistry outputs) : PipelineStep<IntroOutroOptions>
@@ -204,11 +211,12 @@ public sealed class IntroOutroStep(IntroOutroConcat concat, IMediaProbe probe, I
         {
             var info = await probe.ProbeAsync(main, ct);
             var (w, h) = info.DisplaySize();
-            var encode = c.Input["profile"] is not null ? ReupRenderStep.ReadProfile(c).Output : new OutputOptions(Preset: "faster");
+            var encode = c.Input["profile"] is not null ? ReupRenderStep.ReadProfile(c).Output : new OutputOptions(Preset: "faster", Export: o.Export);
             await concat.ConcatAsync(files, final, w, h, info.Video is { Fps: > 0 } v ? (int)Math.Round(v.Fps) : 30, encode, c.Progress, ct);
         }
 
         await outputs.RegisterOutputAsync(final, Io.StateOrNull(c, "outputKind") ?? "reup", ct);
-        return Io.Out([("video", final)], final);
+        // Hồ sơ Reup đã cảnh báo ở reup_render; ở đây chỉ luồng slideshow (S03) đi qua.
+        return Io.Out([("video", final), .. c.Input["profile"] is null ? await Io.ExportWarningsAsync(c, probe, o.Export, final, null, ct) : []], final);
     }
 }

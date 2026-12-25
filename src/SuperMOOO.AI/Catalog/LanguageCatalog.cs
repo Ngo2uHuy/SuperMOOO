@@ -123,6 +123,33 @@ public static partial class LanguageCatalog
         _ => "Hello. Welcome to Video Studio."
     };
 
+    /// <summary>
+    /// Transcript giọng neo (~8–10 s) = câu mẫu + AnchorTail. Neo chỉ là SampleText (~2 s) quá ngắn để nhân bản giọng: đo cos giọng với neo
+    /// Breeze 0,62 → 0,82, Irodori 0,73 → 0,79, OmniVoice 0,72–0,79 → 0,84–0,90. zh-TW viết phồn thể vì Breeze cần transcript khớp chữ.
+    /// </summary>
+    public static string AnchorText(string? value) => (LocaleCode(value) == "zh-TW" ? "你好，歡迎來到視頻工作室。" : SampleText(value)) + AnchorTail(value);
+
+    /// <summary>Câu đọc tiếp sau câu mẫu để kéo dài giọng neo.</summary>
+    public static string AnchorTail(string? value) => LocaleCode(value) == "zh-TW"
+        ? "今天我們要用新的功能，為大家簡單又清楚地介紹，怎麼讓影片製作變得更加輕鬆。"
+        : SpeechCode(value) switch
+        {
+            "vi" =>" Hôm nay chúng tôi sẽ giới thiệu cách dùng các tính năng mới để làm video dễ dàng và nhanh chóng hơn.",
+            "ja" => "今日は新しい機能を使って、皆さんの動画作りをもっと簡単にする方法を、分かりやすくご紹介します。",
+            "ko" => " 오늘은 새로운 기능으로 영상을 더 쉽고 빠르게 만드는 방법을 알기 쉽게 소개해 드리겠습니다.",
+            "zh" => "今天我们要用新的功能，为大家简单又清楚地介绍，怎么让视频制作变得更加轻松。",
+            "fr" => " Aujourd'hui, nous allons vous montrer comment créer vos vidéos plus facilement grâce à nos nouvelles fonctionnalités.",
+            "de" => " Heute zeigen wir Ihnen, wie Sie mit unseren neuen Funktionen ganz einfach bessere Videos erstellen.",
+            "es" => " Hoy te mostraremos cómo crear tus vídeos de forma más sencilla con nuestras nuevas funciones.",
+            "pt" => " Hoje vamos mostrar como criar seus vídeos com mais facilidade usando os nossos novos recursos.",
+            "ru" => " Сегодня мы покажем, как с помощью новых функций создавать видео быстрее и проще.",
+            "it" => " Oggi vi mostreremo come creare i vostri video più facilmente con le nostre nuove funzioni.",
+            "id" => " Hari ini kami akan menunjukkan cara membuat video dengan lebih mudah menggunakan fitur-fitur baru kami.",
+            "th" => " วันนี้เราจะแนะนำวิธีใช้ฟีเจอร์ใหม่เพื่อสร้างวิดีโอได้ง่ายขึ้นกว่าเดิม",
+            "tr" => " Bugün yeni özelliklerimizle videolarınızı nasıl daha kolay hazırlayabileceğinizi göstereceğiz.",
+            _ => " Today we will show you how to create your videos more easily with our new features."
+        };
+
     public static string InternationalVoiceId(string locale, string gender) =>
         $"cpp_omni_{locale.ToLowerInvariant().Replace('-', '_')}_{gender}";
 

@@ -56,6 +56,8 @@ public sealed class MusicRenderOptions
     public bool ShowTitle { get; set; } = true;
     public bool ExportIndividualVideos { get; set; }
     public double TargetLufs { get; set; } = -16;
+    /// <summary>Preset "Xuất cho"; null = video 16:9 theo Height như trước.</summary>
+    public ExportSettings? Export { get; set; }
 }
 
 public sealed record MusicChapter(string TrackId, string Title, double StartSeconds, double DurationSeconds);

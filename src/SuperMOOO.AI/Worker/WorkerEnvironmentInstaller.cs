@@ -25,7 +25,7 @@ public sealed class WorkerEnvironmentInstaller(IProcessRunner runner, IHttpClien
         if (!File.Exists(requirements))
             throw new FileNotFoundException("Không tìm thấy requirements.lock của AI worker.", requirements);
 
-        var workerRoot = Path.Combine(paths.DataRoot, "worker");
+        var workerRoot = paths.WorkerRoot;
         var pythonRoot = Path.Combine(workerRoot, "python");
         var venvPython = Path.Combine(paths.WorkerVenv, "Scripts", "python.exe");
 

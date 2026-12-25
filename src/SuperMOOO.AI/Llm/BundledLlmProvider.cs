@@ -33,7 +33,7 @@ public sealed partial class BundledLlmProvider : ILlmProvider, IAsyncDisposable
 
     public static string ModelPathOf(AppPaths paths) => Path.Combine(paths.Models, "llm", "Qwen3-1.7B", ModelFile);
     public string ModelPath => ModelPathOf(_paths);
-    private string ServerExe => Path.Combine(_paths.ToolsDir, "llama_cpp", "llama-server.exe");
+    private string ServerExe => _paths.Tool("llama_cpp", "llama-server.exe");
     public bool IsAvailable => File.Exists(ServerExe) && File.Exists(ModelPath);
 
     public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken ct)

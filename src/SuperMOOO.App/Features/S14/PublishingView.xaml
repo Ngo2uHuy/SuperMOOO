@@ -121,6 +121,24 @@
                 <ui:Button Content="Đăng lại" Command="{Binding RepostCommand}" Margin="0,0,8,0" />
                 <ui:Button Content="Bỏ qua bài" Command="{Binding DropUnknownCommand}" />
               </WrapPanel>
+              <ui:Card DockPanel.Dock="Top" Style="{StaticResource Section}" Margin="0,0,0,8"
+                       Visibility="{Binding IsManualSelected, Converter={StaticResource BoolToVis}}">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource CardTitle}" Text="Đăng thủ công (tài khoản phiên web)" />
+                  <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                             Text="App không tự đăng bằng phiên web. Mở trang đăng của nền tảng, chọn file, dán tiêu đề và mô tả, tự bấm đăng; xong thì dán link bài vào ô dưới và bấm &quot;Đã đăng xong&quot;." />
+                  <WrapPanel Margin="0,0,0,8">
+                    <ui:Button Content="Mở trang đăng" Icon="{ui:SymbolIcon Open24}" Command="{Binding OpenUploadPageCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="Mở thư mục file" Icon="{ui:SymbolIcon FolderOpen24}" Command="{Binding OpenManualFileCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="Sao chép tiêu đề" Icon="{ui:SymbolIcon Copy24}" Command="{Binding CopyManualTitleCommand}" Margin="0,0,8,0" />
+                    <ui:Button Content="Sao chép mô tả/hashtag" Icon="{ui:SymbolIcon Copy24}" Command="{Binding CopyManualDescriptionCommand}" />
+                  </WrapPanel>
+                  <WrapPanel>
+                    <ui:TextBox PlaceholderText="Link bài đã đăng (YouTube / TikTok / Facebook)" Text="{Binding ManualUrl, UpdateSourceTrigger=PropertyChanged}" Width="360" Margin="0,0,8,0" />
+                    <ui:Button Content="Đã đăng xong" Appearance="Primary" Icon="{ui:SymbolIcon Checkmark24}" Command="{Binding CompleteManualCommand}" />
+                  </WrapPanel>
+                </StackPanel>
+              </ui:Card>
               <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                 <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ChevronRight24}" Command="{Binding NextPageCommand}" />
                 <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon ChevronLeft24}" Command="{Binding PrevPageCommand}" />

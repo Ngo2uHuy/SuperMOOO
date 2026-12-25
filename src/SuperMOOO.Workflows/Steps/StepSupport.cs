@@ -51,6 +51,11 @@ internal static class Io
     public static string Warnings(StepContext c, IEnumerable<string> add) =>
         string.Join('\n', (StateOrNull(c, "warnings")?.Split('\n') ?? []).Concat(add));
 
+    /// <summary>Cảnh báo "Xuất cho" của file vừa xuất (4K từ nguồn nhỏ, quá thời lượng/dung lượng nền tảng) dưới dạng state "warnings"; rỗng nếu không có.</summary>
+    public static async Task<(string Key, string Value)[]> ExportWarningsAsync(StepContext c, IMediaProbe probe, ExportSettings? export, string output,
+        string? source, CancellationToken ct) =>
+        await Media.Ffmpeg.ExportPlan.CheckAsync(probe, export, output, source, ct) is { Count: > 0 } list ? [("warnings", Warnings(c, list))] : [];
+
     public static string UniquePath(string folder, string fileName)
     {
         var path = Path.Combine(folder, fileName);

@@ -75,7 +75,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
             var routeDefinition = broker.ListRoutes().FirstOrDefault(r => r.Id == route.RouteRef);
             var probe = routeDefinition is null ? null : broker.StatusProbe(routeDefinition);
             await using var watch = new BrowserRouteWatch(browser, probe, watchStop);
-            using var tracking = await TrackAsync(browser);
+            using var tracking = await TrackAsync(browser, resources);
             await using var context = await browser.NewContextAsync(new() { AcceptDownloads = false });
             context.SetDefaultTimeout(30000);
             if (username is null && await HasSessionAsync(id, ct))
@@ -498,7 +498,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
     // Máy không có Edge (đã gỡ / Windows bản N): Playwright báo "distribution 'msedge' is not found" → dùng Chromium kèm app.
     private static bool EdgeMissing(PlaywrightException ex) => ex.Message.Contains("is not found", StringComparison.Ordinal);
 
-    private static async Task<IBrowser> LaunchChromiumAsync(IPlaywright playwright, BrowserTypeLaunchOptions options)
+    internal static async Task<IBrowser> LaunchChromiumAsync(IPlaywright playwright, BrowserTypeLaunchOptions options, string purpose = "cửa sổ đăng nhập")
     {
         try
         {
@@ -511,7 +511,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
         catch (PlaywrightException ex) when (ex.Message.Contains("Executable doesn't exist", StringComparison.Ordinal))
         {
             if (await Task.Run(() => Microsoft.Playwright.Program.Main(["install", "chromium"])) != 0)
-                throw new InvalidOperationException("Không tải được Chromium cho cửa sổ đăng nhập. Kiểm tra mạng rồi thử lại.");
+                throw new InvalidOperationException($"Không tải được Chromium cho {purpose}. Kiểm tra mạng rồi thử lại.");
             return await playwright.Chromium.LaunchAsync(options);
         }
     }
@@ -622,7 +622,7 @@ public sealed class WebAccountSessions(IConnectionRepository connections, IAccou
         };
     }
 
-    private async Task<IDisposable> TrackAsync(IBrowser browser)
+    internal static async Task<IDisposable> TrackAsync(IBrowser browser, IRuntimeResources resources)
     {
         var cdp = await browser.NewBrowserCDPSessionAsync();
         try

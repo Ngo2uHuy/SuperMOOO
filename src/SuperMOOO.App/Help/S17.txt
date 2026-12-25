@@ -5,17 +5,26 @@ Dựng clip, voiceover, nhạc và phụ đề trên timeline; lưu dự án và
 
 Các bước:
 1. Dự án: "Dự án mới", "Mở dự án…", "Lưu" (Ctrl+S), "Lưu thành…". Hoàn tác / làm lại bằng Ctrl+Z / Ctrl+Y.
-2. Panel "Thêm vào timeline": bấm "Video", "Voiceover", "Nhạc nền", "Phụ đề", "Nhập SRT", hoặc kéo thả file vào màn.
+2. Panel "Thêm vào timeline": bấm "Video", "Voiceover", "Nhạc nền", "Phụ đề", "Nhập SRT", "Đồ hoạ động", hoặc kéo thả file vào màn.
 3. Chỉnh trên timeline: kéo thân clip để di chuyển, kéo 2 mép để cắt, bấm vào thước để đặt vạch đỏ.
 4. Dưới timeline: "Cắt đôi" (phím S), "Xoá" (Delete), Space phát/dừng xem trước, mũi tên ← / → để đưa clip đang chọn lên trước / ra sau, "Bắt dính", "Vừa khung".
 5. Panel "Thuộc tính clip": sửa điểm vào/ra, vị trí rồi "Áp dụng"; "Đổi nguồn" để thay file.
 6. Panel "Thiết lập dự án": tên, tỉ lệ, độ phân giải rồi "Áp dụng dự án".
-7. Thêm một video chưa cắt để phát nguồn ngay. Bấm "Xem bản dựng" để xem hình, âm thanh và phụ đề sau chỉnh sửa; sau đó "Xuất video" ở đầu màn. Xuất chạy trong hàng đợi (khung "Tác vụ của màn này" ở cuối màn): có thể rời màn, và xếp thêm nhiều bản xuất; mỗi bản dùng bản chụp timeline tại lúc bấm.
+7. "Đồ hoạ động": chọn mẫu (tìm theo tên, lọc theo loại), sửa chữ/màu/số ở bên phải, "Xem trước" để dựng nhanh nửa độ phân giải, rồi "Chèn vào timeline". Bản đầy đủ (1080p, 30 khung/giây) dựng trong khung Tác vụ của màn; xong tự chèn: "Nền trong suốt" → track "Đồ hoạ" tại vạch đỏ, phủ lên video; bỏ chọn → clip video thường nối vào cuối.
+8. Thêm một video chưa cắt để phát nguồn ngay. Bấm "Xem bản dựng" để xem hình, âm thanh và phụ đề sau chỉnh sửa; sau đó "Xuất video" ở đầu màn. Xuất chạy trong hàng đợi (khung "Tác vụ của màn này" ở cuối màn): có thể rời màn, và xếp thêm nhiều bản xuất; mỗi bản dùng bản chụp timeline tại lúc bấm.
 
 Mẹo:
+- "Xuất cho" ("Thiết lập dự án"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Bấm "Áp dụng dự án" để lưu vào dự án; bản xem trước theo tỉ lệ của preset, file xuất theo kích thước/bitrate của preset. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Khi sửa timeline, khung xem giữ bản cũ và báo cần cập nhật. Chỉ dựng lại khi bấm "Xem bản dựng" để tránh làm chậm thao tác.
 - Video gốc chưa áp dụng tỉ lệ khung hình hoặc thiết lập xuất của dự án.
 - Clip video tự nối liên tiếp nên không đặt vị trí tay được.
 - Thu phóng timeline bằng Ctrl + con lăn chuột.
 - "Bắt dính" làm clip tự dính vào mép clip khác và vạch đỏ.
 - "Chỉnh trong Timeline" ở S04 mở kịch bản review tại đây.
+- Clip track "Đồ hoạ" kéo/cắt như audio; "Ẩn đồ hoạ này" để tạm tắt. File đồ hoạ lưu ở thư mục đầu ra\MotionGraphics (MOV có alpha hoặc MP4).
+- Mẫu đồ hoạ lấy từ HyperFrames (Apache-2.0), chạy offline bằng Edge/Chromium ẩn; dựng mất khoảng 2–3 lần thời lượng mẫu.
+- Xuất timeline xong, app tự kiểm tra thành phẩm (đoạn đen > 1 giây, hình đứng yên > 3 giây, câm > 3 giây, âm lượng lệch xa −14 LUFS, đỉnh tiếng > −1 dBTP, sai thời lượng so với timeline…); vấn đề hiện thành cảnh báo khi xong và lưu ở file "<tên video>.qa.json" cạnh video.
+
+Lưu ý / lỗi thường gặp:
+- "Mẫu đồ hoạ không khởi động được": mẫu lỗi trên máy này, thử mẫu khác. Máy không có Edge thì lần đầu app tải Chromium (cần mạng).
+- Chèn lớp phủ cần có video và vạch đỏ đặt trước cuối video.

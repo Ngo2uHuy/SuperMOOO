@@ -21,6 +21,10 @@ public sealed class StorageService(AppPaths paths, ISettingsStore settings, ILog
             ct.ThrowIfCancellationRequested();
             result.Add(new FolderUsage(Path.GetFileName(dir), dir, DirectorySize(dir)));
         }
+        // Thư mục làm việc đặt model/worker cạnh DataRoot thay vì bên trong.
+        foreach (var (name, dir) in new[] { ("models", paths.Models), ("worker", paths.WorkerRoot) })
+            if (Directory.Exists(dir) && !WorkspaceLocation.IsSameOrInside(dir, paths.DataRoot))
+                result.Add(new FolderUsage(name, dir, DirectorySize(dir)));
         return result;
     }, ct);
 

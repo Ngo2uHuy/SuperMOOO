@@ -33,6 +33,8 @@ public sealed class ReviewOptions
     public string Language { get; set; } = "vi";
     public string? ProviderId { get; set; }
     public string? Model { get; set; }
+    /// <summary>Bài học kênh đã duyệt đưa vào prompt chọn cảnh + lời bình (S07).</summary>
+    public string? Lessons { get; set; }
     public bool Translate { get; set; }
     public bool Narration { get; set; } = true;
     public string VoiceId { get; set; } = "cpp_vieneu_ngoc_huyen";
@@ -41,6 +43,7 @@ public sealed class ReviewOptions
     public string Aspect { get; set; } = "Original";
     public string Fit { get; set; } = "Contain";
     public int Height { get; set; } = 720;
+    public ExportSettings? Export { get; set; }
     public double Fade { get; set; } = 0.25;
     public bool Captions { get; set; } = true;
     public string CaptionColor { get; set; } = "#FFCC00";
@@ -204,12 +207,12 @@ public sealed class MovieReviewService(LlmProviderRegistry llm, AsrService asr, 
                 ["storyboard"] = PipelineResult.Node(new StoryboardStepOptions
                 {
                     Mode = o.Mode, TargetSeconds = o.TargetSeconds, Ai = o.Ai, Style = o.Style, Language = target, Narration = o.Narration,
-                    ProviderId = o.ProviderId, Model = o.Model
+                    ProviderId = o.ProviderId, Model = o.Model, Lessons = o.Lessons
                 }),
                 ["narration"] = PipelineResult.Node(new NarrationOptions { VoiceId = o.VoiceId, DialogVoiceId = o.DialogVoiceId, Language = target, Speed = o.Speed }),
                 ["render"] = PipelineResult.Node(new RenderProjectOptions
                 {
-                    Aspect = o.Aspect, Fit = o.Fit, Height = o.Height, Fade = o.Fade, Captions = o.Captions, CaptionColor = o.CaptionColor,
+                    Aspect = o.Aspect, Fit = o.Fit, Height = o.Height, Export = o.Export, Fade = o.Fade, Captions = o.Captions, CaptionColor = o.CaptionColor,
                     CardCaptions = o.CardCaptions, Volume = o.Volume, MusicPath = o.MusicPath, MusicVolume = o.MusicVolume, ExportMode = o.ExportMode, Thumbnail = o.Thumbnail
                 })
             }

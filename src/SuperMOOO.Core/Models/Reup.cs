@@ -21,13 +21,15 @@ public sealed record AudioMixSettings(bool MuteOriginal = false, double Original
     bool SeparateVocals = false, string SeparationQuality = SuperMOOO.Core.Models.SeparationQuality.Default, string? BackgroundPath = null);
 public sealed record IntroOutro(string? IntroPath, string? OutroPath);
 public sealed record OutputOptions(int Height = 1080, int Fps = 30, string Encoder = "auto", string Preset = "medium",
-    int? BitrateKbps = null, bool StripMetadata = true, string WhenVoiceLonger = "FreezeLastFrame", string FileNameTemplate = "{name}_{preset}");
+    int? BitrateKbps = null, bool StripMetadata = true, string WhenVoiceLonger = "FreezeLastFrame", string FileNameTemplate = "{name}_{preset}",
+    ExportSettings? Export = null);
 
 public sealed record ReupEffectProfile(string PresetId, CanvasOptions Canvas, VideoEffects Video, LogoOptions? Logo,
     SubtitleBurn? Subtitles, AudioMixSettings Audio, IntroOutro? IntroOutro, OutputOptions Output);
 
 public sealed record RenderProject(string Name, IReadOnlyList<RenderClip> Clips, string Aspect, string Fit, int Height, int Fps,
     double FadeSeconds, bool Captions, string? VoiceId, string? MusicPath, double MusicVolume,
-    string? VoiceoverPath, double VoiceoverVolume, ExportMode ExportMode);        // Montage | Individual (port timeline_service.Project)
+    string? VoiceoverPath, double VoiceoverVolume, ExportMode ExportMode,        // Montage | Individual (port timeline_service.Project)
+    ExportSettings? Export = null);
 public sealed record RenderClip(string Path, double Start, double End, double Speed = 1, double Volume = 1,
     string Caption = "", string Narration = "", int Rotation = 0, bool FlipH = false, bool FlipV = false);

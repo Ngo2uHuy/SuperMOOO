@@ -20,6 +20,11 @@ public partial class KaraokeView : UserControl, IAsyncScreen
         preview.EmptyText = "Video karaoke phát được ở đây khi dựng xong (hoặc chọn tác vụ đã xong ở khung Tác vụ).";
         ClipHost.Content = preview;
         vm.ResultReady += (_, path) => preview.Open(path);
+        vm.PlayRequested += (_, line) =>
+        {
+            preview.Open(line.Path, autoPlay: true);
+            preview.Seek(line.Start);
+        };
         jobs.ResultSelected += (_, path) => vm.ShowResult(path);
         Loaded += OnLoaded;
     }

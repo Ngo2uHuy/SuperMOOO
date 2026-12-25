@@ -6,13 +6,17 @@ Biến một bài hát (file video hoặc file nhạc) thành video karaoke: tá
 Các bước:
 1. Kéo thả bài hát vào ô "Bài hát", bấm nút chọn file, hoặc dán link video (YouTube, TikTok, Facebook… mọi trang yt-dlp tải được). File thì app đọc thử và cho biết là video hay âm thanh; link thì được tải về khi bấm Tạo karaoke và mặc định lấy hình của chính video làm nền.
 2. Chọn "Ngôn ngữ lời". Nên chọn đúng ngôn ngữ thay vì Tự nhận diện, nhất là với tiếng Trung phồn thể, Thái, Khmer.
-3. Dán lời bài hát vào ô lời (mỗi dòng một câu hát) nếu có. Có lời dán thì chữ hiện đúng như lời dán, app chỉ lấy mốc thời gian từ giọng hát; để trống thì dùng chữ nhận diện được.
+3. Dán lời bài hát vào ô lời (mỗi dòng một câu hát) nếu có. Để trống thì app tự tìm lời theo thứ tự: LRCLIB (bật "Tự tìm lời bài hát trên mạng") → phụ đề do người đăng tải lên → lời trong mô tả video → chữ AI nghe từ giọng hát. Chữ AI nghe có thể sai.
 4. Chọn nền hình: hình của chính video bài hát (mặc định khi nguồn là video), một video khác (tự lặp hoặc cắt theo độ dài bài), một ảnh (có thể bật zoom chậm) hoặc màu nền.
-5. Mở "Âm thanh, chữ & xuất file" nếu cần: chế độ tách giọng, giữ giọng gốc nhỏ (0–30%), đổi tone (-6 đến +6 bán cung), tốc độ bài (80–120%), màu chữ, màu tô, font, tên bài hiện vài giây đầu, thư mục xuất.
-6. Bấm "Tạo karaoke". Tiến độ hiện ở khung "Tác vụ của màn này" bên phải; xong thì video phát ở khung xem trước.
-7. Bấm "Mở video" hoặc nút thư mục để lấy kết quả: video MP4, nhạc không lời (_beat.wav), phụ đề karaoke (.ass) và lời có mốc từng từ (.lrc).
+5. Mở "Âm thanh, chữ & xuất file" nếu cần: chế độ tách giọng, giữ giọng gốc nhỏ (0–30%), đổi tone (-6 đến +6 bán cung), tốc độ bài (80–120%), chỉnh lệch lời (-1 đến +1 giây), màu chữ, màu tô, font, tên bài hiện vài giây đầu, thư mục xuất.
+6. Bấm "Chuẩn bị lời" (pha 1): app tải bài, tách giọng, nhận diện và tìm lời. Xong thì hiện bảng "Duyệt lời" ghi rõ "Nguồn lời: …".
+7. Kiểm tra lời trong bảng: sửa chữ trực tiếp, xoá dòng thừa (phím Delete), "Chèn dòng" để thêm câu bị thiếu ngay dưới dòng đang chọn, bấm ▶ để nghe lại dòng đó ở khung xem trước. Có lời chuẩn thì bật "Sửa cả bài dạng văn bản", xoá hết rồi dán lời vào (mỗi dòng một câu hát); tắt công tắc hoặc bấm Dựng video là lời được áp vào bảng. Dòng tô vàng có từ AI nghe kém chắc; dòng tô xanh có từ AI đã sửa chính tả (cột "Từ AI sửa", dạng cũ → mới).
+8. Bấm "Dựng video" (pha 2): app khớp lại lời đã sửa với giọng hát rồi dựng, không tách giọng hay nhận diện lại. Sửa lời rồi dựng lại bao nhiêu lần cũng được.
+9. Muốn làm một lượt thì bấm "Tạo luôn": có lời chuẩn (dán, LRCLIB, phụ đề, mô tả) thì dựng ngay; chữ do AI nghe thì dừng ở bảng duyệt để bạn kiểm tra trước.
+10. Bấm "Mở video" hoặc nút thư mục để lấy kết quả: video MP4, nhạc không lời (_beat.wav), phụ đề karaoke (.ass) và lời có mốc từng từ (.lrc).
 
 Mẹo:
+- "Xuất cho" (dưới phần nền): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Giữ giọng gốc 10–20% giúp người hát bám giai điệu; 0% là nhạc beat sạch.
 - Đổi tone chỉ đổi cao độ, không đổi tốc độ; đổi tốc độ không đổi tone và lời tự chạy nhanh/chậm theo. Giọng gốc nhỏ (nếu bật) cũng được đổi tone/tốc độ cùng nhạc. Nền là hình video bài hát thì hình cũng chạy theo tốc độ mới.
 - Nhạc trong video và file _beat.wav được chuẩn hoá âm lượng về khoảng -14 LUFS (đỉnh -1,5 dB) nên các bài nghe đều tiếng nhau.
@@ -20,7 +24,12 @@ Mẹo:
 - Dán lời giúp khớp chính xác hơn hẳn, nhất là bài có điệp khúc lặp hoặc hát nhanh. Bỏ các dòng ghi chú kiểu "[Điệp khúc]", "Ver 2" khỏi lời dán.
 - Để trống ô Font thì app tự chọn font Windows đủ chữ theo ngôn ngữ (Thái: Leelawadee UI, Khmer: Khmer UI, Hàn: Malgun Gothic, Nhật: Yu Gothic UI, Trung: Microsoft YaHei/JhengHei).
 - Câu kế tiếp luôn hiện trước khoảng 1,5 giây; đoạn dạo hoặc nghỉ dài từ 4 giây sẽ có đếm ngược ● ● ● trước câu hát.
-- Nguồn là link: bật "Hiện tên bài vài giây đầu" và để trống tên thì dùng tiêu đề video. Phụ đề có sẵn trên video chưa được dùng làm lời; muốn khớp chính xác hãy dán lời.
+- Nguồn là link: bật "Hiện tên bài vài giây đầu" và để trống tên thì dùng tiêu đề video.
+- LRCLIB (lrclib.net) là kho lời bài hát mở: app chỉ gửi tên bài, nghệ sĩ (đoán từ tiêu đề video/tên file) và thời lượng. Lời tìm được phải khớp ít nhất 50% với giọng hát mới dùng (tránh nhầm bài trùng tên). Lời có mốc từng dòng thì app dùng làm điểm neo và tự bù lệch khi bản MV có đoạn dạo dài hơn.
+- Phụ đề chỉ lấy loại do người đăng tải lên (không dùng phụ đề tự sinh). Lời dán luôn được ưu tiên.
+- "Sửa chính tả lời bằng AI" (mặc định bật nếu đã cấu hình AI ở S16; chưa có thì tuỳ chọn bị khoá): chỉ chạy khi không có lời dán/LRCLIB/phụ đề/mô tả và lời là chữ AI nghe. App gửi tên bài, nghệ sĩ (nếu biết) và lời đã nghe tới nhà cung cấp AI đã chọn để sửa từ nghe nhầm theo ngữ cảnh bài hát; giữ nguyên số dòng và số từ mỗi dòng (dòng nào lệch thì giữ chữ gốc). Lỗi hoặc quá 90 giây thì bỏ qua và ghi cảnh báo. Nguồn lời ghi "AI nghe + AI sửa chính tả"; vẫn phải duyệt trước khi dựng.
+- Chữ vẫn chạy sớm hoặc trễ đều cả bài so với giọng: chỉnh "Chỉnh lệch lời" (+ là chữ chạy trễ hơn) rồi bấm Dựng video lại.
+- Đoạn hát mà lần nhận diện đầu bỏ sót được app nghe lại riêng; câu Whisper hay bịa trên đoạn nhạc ("hãy subscribe…", "cảm ơn các bạn đã xem…") tự bị loại.
 - Lời tiếng Thái, Khmer, Nhật, Trung được tô theo từng từ (Windows tách từ nếu máy có quy tắc cho ngôn ngữ đó; không có thì tô theo cụm từ nhận diện được).
 
 Lưu ý / lỗi thường gặp:

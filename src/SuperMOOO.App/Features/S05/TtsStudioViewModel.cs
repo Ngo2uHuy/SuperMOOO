@@ -70,6 +70,11 @@ public sealed partial class TtsStudioViewModel(TtsStudioService studio, VoiceEff
     [ObservableProperty] public partial bool HasAudio { get; set; }
     [ObservableProperty] public partial HistoryItem? SelectedHistory { get; set; }
 
+    // Chất giọng riêng của giọng đang chọn (lưu theo giọng, áp ở mọi màn)
+    [ObservableProperty] public partial double TonePitch { get; set; }
+    [ObservableProperty] public partial double ToneWarmth { get; set; }
+    [ObservableProperty] public partial double ToneBrightness { get; set; }
+
     // Xử lý audio AI
     [ObservableProperty] public partial string AudioFile { get; set; } = "";
     [ObservableProperty] public partial bool DoDenoise { get; set; }
@@ -136,6 +141,34 @@ public sealed partial class TtsStudioViewModel(TtsStudioService studio, VoiceEff
     {
         if (!_loading) _ = ReloadVoicesAsync();
     }
+
+    partial void OnSelectedVoiceChanged(VoiceInfo? value)
+    {
+        var tone = value is null ? new VoiceTone() : studio.GetTone(value.Id);
+        (TonePitch, ToneWarmth, ToneBrightness) = (tone.PitchSemitones, tone.Warmth, tone.Brightness);
+    }
+
+    private VoiceTone CurrentTone => new(TonePitch, ToneWarmth, ToneBrightness);
+
+    [RelayCommand]
+    private Task PreviewToneAsync() => GuardAsync(async () =>
+    {
+        var voice = SelectedVoice ?? throw new InvalidOperationException("Chưa chọn giọng đọc.");
+        player.Play((await studio.PreviewToneAsync(voice.Id, Language?.Code, CurrentTone)).Path);
+    });
+
+    [RelayCommand]
+    private Task SaveToneAsync() => GuardAsync(async () =>
+    {
+        var voice = SelectedVoice ?? throw new InvalidOperationException("Chưa chọn giọng đọc.");
+        await studio.SaveToneAsync(voice.Id, CurrentTone);
+        Status = CurrentTone.IsNeutral ? $"Đã bỏ chất giọng riêng của \"{voice.DisplayName}\"."
+            : $"Đã lưu chất giọng cho \"{voice.DisplayName}\": áp ở mọi màn dùng giọng này.";
+        Dialogs.Info("Chất giọng", Status);
+    });
+
+    [RelayCommand]
+    private void ResetTone() => (TonePitch, ToneWarmth, ToneBrightness) = (0, 0, 0);
 
     [RelayCommand]
     private Task ReloadVoicesAsync() => LoadVoicesAsync(null);

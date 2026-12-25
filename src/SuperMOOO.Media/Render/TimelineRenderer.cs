@@ -23,7 +23,7 @@ public sealed class TimelineRenderer(ProjectRenderer renderer, FfmpegRunner ffmp
             if (!File.Exists(group.Key)) throw new FileNotFoundException("Không tìm thấy media: " + group.Key);
             var info = await probe.ProbeAsync(group.Key, ct);
             foreach (var clip in group)
-                if (clip.Out > info.Duration.TotalSeconds + 0.02 || (clip.Track == TimelineTrack.Video ? info.Video is null : info.Audio is null))
+                if (clip.Out > info.Duration.TotalSeconds + 0.02 || (clip.Track is TimelineTrack.Video or TimelineTrack.Overlay ? info.Video is null : info.Audio is null))
                     throw new ArgumentException("Nguồn đã thay đổi hoặc không có luồng media phù hợp: " + group.Key);
         }
         var work = Path.Combine(paths.CacheDir("preview"), "timeline-" + Guid.NewGuid().ToString("N"));
@@ -33,7 +33,7 @@ public sealed class TimelineRenderer(ProjectRenderer renderer, FfmpegRunner ffmp
             var height = preview ? 360 : project.Height;
             var video = new RenderProject(project.Name, project.Clips.Where(c => c.Track == TimelineTrack.Video)
                 .Select(c => new RenderClip(c.Path, c.In, c.Out, Volume: c.Muted ? 0 : c.Volume)).ToArray(),
-                project.Aspect, "Contain", height, project.Fps, 0, false, null, null, 0, null, 0, ExportMode.Montage);
+                project.Aspect, "Contain", height, project.Fps, 0, false, null, null, 0, null, 0, ExportMode.Montage, preview ? null : project.Export);
             var baseFile = Path.Combine(work, "video.mp4");
             await renderer.RenderAsync(video, baseFile, null,
                 new Progress<ProgressInfo>(p => progress?.Report(p with { Fraction = p.Fraction * 0.8 })), ct);
@@ -51,25 +51,44 @@ public sealed class TimelineRenderer(ProjectRenderer renderer, FfmpegRunner ffmp
                 labels.Add($"[a{i}]");
             }
             graph.Add($"{string.Concat(labels)}amix=inputs={labels.Count}:duration=first:normalize=0,alimiter=limit=0.95:latency=1[a]");
+            // Khung đã khớp preset ở bước dựng clip; ở đây chỉ cần bitrate/GOP/AAC của preset.
+            var plan = preview ? null : ExportPlan.Resolve(project.Export, (0, 0), project.Fps);
             var cues = project.Clips.Where(c => c.Track == TimelineTrack.Subtitle && !c.Muted).OrderBy(c => c.Start)
                 .Select((c, i) => new SubtitleCue(i + 1, TimeSpan.FromSeconds(c.Start), TimeSpan.FromSeconds(c.End), c.Text)).ToArray();
-            if (cues.Length > 0)
+            var overlays = project.Clips.Where(c => c.Track == TimelineTrack.Overlay && !c.Muted).ToArray();
+            var reencode = cues.Length > 0 || overlays.Length > 0;
+            if (reencode)
             {
                 var info = await probe.ProbeAsync(baseFile, ct);
                 var w = info.Video!.Width;
                 var h = info.Video.Height;
-                await File.WriteAllTextAsync(Path.Combine(work, "captions.ass"), AssWriter.Write(new SubtitleDocument(cues),
-                    new SubtitleStyle(FontSize: Math.Max(16, h / 22), PositionY: 88), new AssOptions(w, h, "Output")), ct);
-                graph.Add("[0:v:0]ass=filename=captions.ass[v]");
+                // Lớp phủ theo thứ tự clip (sau đè trước), co vừa khung và căn giữa; phụ đề vẽ trên cùng.
+                var current = "[0:v:0]";
+                for (var i = 0; i < overlays.Length; i++)
+                {
+                    var clip = overlays[i];
+                    args.AddRange(["-ss", Fmt.N(clip.In, 6), "-t", Fmt.N(clip.Duration, 6), "-i", clip.Path]);
+                    graph.Add($"[{audio.Length + 1 + i}:v:0]setpts=PTS-STARTPTS+{Fmt.N(clip.Start, 6)}/TB,scale={w}:{h}:force_original_aspect_ratio=decrease,format=yuva420p[o{i}]");
+                    graph.Add($"{current}[o{i}]overlay=(W-w)/2:(H-h)/2:eof_action=pass[ov{i}]");
+                    current = $"[ov{i}]";
+                }
+                if (cues.Length > 0)
+                {
+                    await File.WriteAllTextAsync(Path.Combine(work, "captions.ass"), AssWriter.Write(new SubtitleDocument(cues),
+                        new SubtitleStyle(FontSize: Math.Max(16, h / 22), PositionY: 88), new AssOptions(w, h, "Output")), ct);
+                    graph.Add($"{current}ass=filename=captions.ass[v]");
+                }
+                else graph.Add($"{current}null[v]");
             }
-            args.AddRange(["-filter_complex", string.Join(';', graph), "-map", cues.Length > 0 ? "[v]" : "0:v:0", "-map", "[a]"]);
-            if (cues.Length > 0)
+            args.AddRange(["-filter_complex", string.Join(';', graph), "-map", reencode ? "[v]" : "0:v:0", "-map", "[a]"]);
+            if (reencode)
             {
                 var encoder = resources is not null && encoders is not null ? await encoders.SelectAsync(resources.Plan.Encoder, ct) : EncoderProfile.X264;
-                args.AddRange(encoder.VideoArgs("veryfast", null, preview ? 26 : 21));
+                args.AddRange(plan?.VideoArgs(encoder, "veryfast") ?? encoder.VideoArgs("veryfast", null, preview ? 26 : 21));
             }
             else args.AddRange(["-c:v", "copy"]);
-            args.AddRange(["-c:a", "aac", "-ar", "48000", "-ac", "2", "-t", Fmt.N(project.Duration, 6), "-movflags", "+faststart"]);
+            args.AddRange(plan is null ? ["-c:a", "aac", "-ar", "48000", "-ac", "2"] : [.. plan.AudioArgs(), "-ac", "2"]);
+            args.AddRange(["-t", Fmt.N(project.Duration, 6), "-movflags", "+faststart"]);
             var rendered = Path.Combine(work, "rendered.mp4");
             await ffmpeg.RunAsync(new FfmpegJob(args, rendered, duration, work, "Trộn timeline"),
                 new Progress<ProgressInfo>(p => progress?.Report(p with { Fraction = 0.8 + p.Fraction * 0.2 })), ct);

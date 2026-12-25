@@ -10,11 +10,13 @@ Các bước (Video YouTube):
 
 Các bước (Talkshow):
 1. Chọn nhà cung cấp ở "AI viết kịch bản" và model, rồi bấm "AI viết kịch bản"; API key / địa chỉ máy chủ lấy từ Cài đặt. Lựa chọn này chỉ áp dụng cho Talkshow, không đổi AI mặc định của app. Hoặc bấm "Nạp kịch bản mẫu" để dùng ngay.
-2. Sửa lời thoại; mỗi đoạn bắt đầu bằng MC: hoặc KHÁCH:.
-3. Bấm "Xem trước sân khấu" để kiểm tra màn xanh, rồi xuất video và "Mở video".
-4. Nhiều talkshow: bấm "Dựng hàng loạt…" ở đầu màn (cạnh "Dựng talkshow"), chọn nhiều file .txt (mỗi file là lời thoại MC:/KHÁCH:, tên file = tên chương trình). Mọi video dùng chung giọng, sân khấu và thiết lập đang chọn; mỗi file là một tác vụ.
+2. Bật "Áp dụng bài học từ kênh" và chọn kênh (hoặc "Tất cả kênh") để AI viết theo bài học đã duyệt ở S11 → "Bài học từ kênh"; dòng bên cạnh báo đang áp dụng bao nhiêu bài học.
+3. Sửa lời thoại; mỗi đoạn bắt đầu bằng MC: hoặc KHÁCH:.
+4. Bấm "Xem trước sân khấu" để kiểm tra màn xanh, rồi xuất video và "Mở video".
+5. Nhiều talkshow: bấm "Dựng hàng loạt…" ở đầu màn (cạnh "Dựng talkshow"), chọn nhiều file .txt (mỗi file là lời thoại MC:/KHÁCH:, tên file = tên chương trình). Mọi video dùng chung giọng, sân khấu và thiết lập đang chọn; mỗi file là một tác vụ.
 
 Mẹo:
+- "Xuất cho" (Video YouTube: mục "Hình ảnh & xuất file"; Talkshow: cạnh "Phụ đề"/"Key màn xanh"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Talkshow vẫn dựng sân khấu 16:9 rồi khớp vào khung nền tảng, phụ đề vẽ trên khung cuối. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Màn nhớ lần dựng trước: ngôn ngữ, giọng, tốc độ, độ phân giải, Ken Burns/Fade/sóng âm, màu sóng, kiểu xếp slide, thư mục kịch bản/slide, intro/outro và thư mục xuất (đường dẫn không còn tồn tại thì bỏ qua).
 - Ở khung "Tác vụ của màn này": "Thử lại từ bước lỗi" giữ bước đã xong, "Chạy lại từ đầu" chạy lại toàn bộ tác vụ đang chọn.
 - Bấm "Tải danh sách" để lấy model của nhà cung cấp đã chọn; ô Model AI cho chọn hoặc nhập tên. Chuyển nhà cung cấp sẽ đổi về model cấu hình/mặc định tương ứng.

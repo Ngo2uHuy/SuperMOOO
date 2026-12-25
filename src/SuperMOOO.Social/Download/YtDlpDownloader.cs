@@ -37,7 +37,7 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
 
     internal const string FilePrefix = "AIVS_FILE:";
     internal const string InfoPrefix = "AIVS_INFO:";
-    private const string InfoFields = "%(.{id,title,uploader,channel,duration,thumbnail,webpage_url,view_count})j";
+    private const string InfoFields = "%(.{id,title,uploader,channel,duration,thumbnail,webpage_url,view_count,track,artist,album,description})j";
 
     [GeneratedRegex(@"\[download\]\s+(?<p>\d+(?:\.\d+)?)%")]
     private static partial Regex ProgressLine();
@@ -206,6 +206,42 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
             var info = resolved?.Info ?? (sink.Json is { } json ? ParseInfo(url, json) : new RemoteMediaInfo(url, PlatformDetector.Detect(url) ?? "other",
                 null, Path.GetFileNameWithoutExtension(final), null, null, null, new Dictionary<string, string>()));
             return new DownloadResult(final, new FileInfo(final).Length, info);
+        }
+        finally
+        {
+            TryDelete(work);
+        }
+    }
+
+    // Lượt gọi riêng (không gộp vào lúc tải video): thiếu phụ đề hay yt-dlp lỗi phụ đề không được làm hỏng việc tải.
+    public async Task<string?> FetchSubtitleAsync(string url, IReadOnlyList<string> languages, CancellationToken ct)
+    {
+        url = RequireUrl(url);
+        if (PlexSource.Handles(url) || ReelShortSource.Handles(url) || HongguoSource.Handles(url) || languages.Count == 0) return null;
+        var work = Directory.CreateDirectory(Path.Combine(paths.CacheDir("dl-tmp"), Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var headers = await HeadersFor(url, ct);
+            var args = new List<string> { "--skip-download", "--write-subs", "--sub-langs", string.Join(',', languages), "--convert-subs", "srt",
+                "--no-playlist", "--playlist-items", "1", "--no-warnings", "-o", Path.Combine(work, "sub.%(ext)s") };
+            args.AddRange(CommonArguments(router.ProxyUriForTools(), FfmpegDirectory(), headers));
+            args.Add("--");
+            args.Add(url);
+
+            ProcessResult result;
+            await using (await SharedAsync(headers, ct)) result = await runner.RunAsync(new ProcessSpec(tools.Resolve(ToolKind.YtDlp), args), new LineSink(), ct);
+            if (result.ExitCode != 0)
+            {
+                log.LogInformation("yt-dlp không lấy được phụ đề: {Error}", MapError(result.OutputTail));
+                return null;
+            }
+
+            var files = Directory.GetFiles(work, "sub.*.srt").Order(StringComparer.OrdinalIgnoreCase).ToList();
+            string LanguageOf(string f) => Path.GetFileNameWithoutExtension(f)["sub.".Length..];
+            var pick = languages.Select(l => l.Replace(".*", "")).Where(l => l.Length > 0 && l[0] != '-')
+                .Select(l => files.FirstOrDefault(f => LanguageOf(f).StartsWith(l, StringComparison.OrdinalIgnoreCase))).FirstOrDefault(f => f is not null)
+                ?? files.FirstOrDefault();
+            return pick is null ? null : await File.ReadAllTextAsync(pick, ct);
         }
         finally
         {
@@ -456,6 +492,9 @@ public sealed partial class YtDlpDownloader(IToolLocator tools, IProcessRunner r
         var extra = new Dictionary<string, string>();
         if (json.TryGetProperty("view_count", out var views) && views.ValueKind == JsonValueKind.Number)
             extra["view_count"] = views.GetRawText();
+        // Karaoke tra lời bài hát theo tên bài/nghệ sĩ (YouTube Music có sẵn) và tìm lời trong mô tả.
+        foreach (var key in new[] { "track", "artist", "album", "description" })
+            if (Text(json, key) is { Length: > 0 } value) extra[key] = value;
 
         TimeSpan? duration = json.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number
             ? TimeSpan.FromSeconds(d.GetDouble()) : null;

@@ -201,4 +201,28 @@ public sealed class DestinationRepository(IDbConnectionFactory factory) : IDesti
             """, new { connectionId, at, ids = current.Select(d => d.RemoteId).ToList() }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
     }
+
+    public async Task SetWebDestinationAsync(string connectionId, SocialPlatform platform, string title, bool active, DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var at = ToMs(now);
+        var remoteId = ConnectionModes.WebDestinationRemoteId;
+        await using var db = await factory.OpenAsync().ConfigureAwait(false);
+        // WHERE trong DO UPDATE: S23 gọi mỗi lần nạp lại, hàng đã đúng thì không ghi.
+        await db.ExecuteAsync(new CommandDefinition(active
+            ? """
+              INSERT INTO pub_destinations(id, connection_id, platform, remote_id, title, url, uploads_playlist_id, attributes_json,
+                capabilities_json, enabled, synced_at, removed_at, created_at, updated_at)
+              VALUES (@id, @connectionId, @platform, @remoteId, @title, NULL, NULL, '{}', '[]', 1, @at, NULL, @at, @at)
+              ON CONFLICT(connection_id, remote_id) DO UPDATE SET
+                platform = excluded.platform, title = excluded.title, removed_at = NULL, updated_at = excluded.updated_at
+              WHERE pub_destinations.removed_at IS NOT NULL OR pub_destinations.title <> excluded.title
+                OR pub_destinations.platform <> excluded.platform
+              """
+            : """
+              UPDATE pub_destinations SET removed_at = @at, updated_at = @at
+              WHERE connection_id = @connectionId AND remote_id = @remoteId AND removed_at IS NULL
+              """,
+            new { id = Guid.NewGuid().ToString("N"), connectionId, platform = platform.ToString(), remoteId, title, at }, cancellationToken: ct));
+    }
 }

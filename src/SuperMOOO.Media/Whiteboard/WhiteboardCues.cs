@@ -183,7 +183,7 @@ public static partial class WhiteboardCues
             return cues;
         }
 
-        var texts = SplitText(narration, max);
+        var texts = SplitText(SpeechTags.Strip(narration), max);
         var total = texts.Sum(p => p.Length);
         if (total == 0) total = 1;
         var t = 0.0;

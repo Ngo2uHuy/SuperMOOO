@@ -54,10 +54,14 @@ public sealed class AutoRequest
     public string Style { get; set; } = "Kịch tính";
     public string? ProviderId { get; set; }
     public string? Model { get; set; }
+    /// <summary>Bài học kênh đã duyệt (chỉ thị hệ thống) cho chế độ dùng AI viết lời bình.</summary>
+    public string? Lessons { get; set; }
     public string VoiceId { get; set; } = "cpp_vieneu_ngoc_huyen";
     public double Speed { get; set; } = 1.0;
     public string Aspect { get; set; } = "16:9";
     public int Resolution { get; set; } = 720;
+    /// <summary>Preset "Xuất cho"; có thì thay Aspect/Resolution/Fit ở mọi bước dựng; null = như cũ.</summary>
+    public ExportSettings? Export { get; set; }
     public string Fit { get; set; } = "contain";
     public double Volume { get; set; } = 0.15;
     public string? MusicPath { get; set; }
@@ -98,6 +102,7 @@ public sealed class AutoWorkflowService(LocalizeService localize, ReupStudioServ
     public async Task<IReadOnlyList<AutoJob>> StartAsync(AutoRequest r, CancellationToken ct = default)
     {
         var sources = await PreflightAsync(r, ct);
+        using var automated = Quality.QualityGate.BeginAutomated();
         var started = new List<AutoJob>();
         var singleText = sources.Count == 0;
         foreach (var source in singleText ? [""] : sources)
@@ -192,7 +197,7 @@ public sealed class AutoWorkflowService(LocalizeService localize, ReupStudioServ
     private static LocalizeOptions LocalizeFor(AutoRequest r) => new()
     {
         SourceLanguage = r.SourceLanguage, TargetLanguage = r.TargetLanguage, Translate = r.Translate, Dub = r.Mode == AutoModes.Localize,
-        VoiceId = r.VoiceId, Speed = r.Speed, BurnSubtitles = r.Captions, AspectRatio = r.Aspect.ToLowerInvariant(), OutputResolution = r.Resolution,
+        VoiceId = r.VoiceId, Speed = r.Speed, BurnSubtitles = r.Captions, AspectRatio = r.Aspect.ToLowerInvariant(), OutputResolution = r.Resolution, Export = r.Export,
         Fit = r.Fit, OriginalVolume = Math.Min(r.Volume, 1), BgmEnabled = !string.IsNullOrWhiteSpace(r.MusicPath),
         BgmFiles = string.IsNullOrWhiteSpace(r.MusicPath) ? [] : [r.MusicPath], BgmVolume = r.MusicVolume,
         UseAsr = string.IsNullOrWhiteSpace(r.SrtPath), UseEditedSubtitles = false, SrtPath = r.SrtPath, Delivery = r.Delivery
@@ -201,8 +206,8 @@ public sealed class AutoWorkflowService(LocalizeService localize, ReupStudioServ
     private static ReviewOptions ReviewFor(AutoRequest r) => new()
     {
         Mode = r.Mode, TargetSeconds = r.TargetSeconds, Ai = r.Ai, Style = r.Style, SourceLanguage = r.SourceLanguage, Language = r.TargetLanguage,
-        ProviderId = r.ProviderId, Model = r.Model,
-        Translate = r.Translate, Narration = r.Narration, VoiceId = r.VoiceId, Speed = r.Speed, Aspect = r.Aspect, Fit = r.Fit, Height = r.Resolution,
+        ProviderId = r.ProviderId, Model = r.Model, Lessons = r.Lessons,
+        Translate = r.Translate, Narration = r.Narration, VoiceId = r.VoiceId, Speed = r.Speed, Aspect = r.Aspect, Fit = r.Fit, Height = r.Resolution, Export = r.Export,
         Captions = r.Captions, Volume = Math.Min(r.Volume, 1), MusicPath = r.MusicPath, MusicVolume = r.MusicVolume, SrtPath = r.SrtPath,
         OutputFolder = r.OutputFolder, Delivery = r.Delivery
     };
@@ -210,13 +215,14 @@ public sealed class AutoWorkflowService(LocalizeService localize, ReupStudioServ
     private ReupEffectProfile ReupProfile(AutoRequest r)
     {
         var p = reup.DefaultProfile(r.ReupPreset);
-        return p with
+        var profile = p with
         {
             Canvas = p.Canvas with { Aspect = r.Aspect.Equals("original", StringComparison.OrdinalIgnoreCase) ? "Original" : r.Aspect, Fit = char.ToUpperInvariant(r.Fit[0]) + r.Fit[1..].ToLowerInvariant() },
             Video = p.Video with { Speed = r.Speed },
             Audio = p.Audio with { OriginalVolume = r.Volume, BgmPath = r.MusicPath, BgmVolume = r.MusicVolume },
             Output = p.Output with { Height = r.Resolution }
         };
+        return Media.Ffmpeg.ExportPlan.ApplyTo(profile, r.Export);
     }
 
     private async Task<string> StartScriptAsync(AutoRequest r, string source, CancellationToken ct)
@@ -236,8 +242,9 @@ public sealed class AutoWorkflowService(LocalizeService localize, ReupStudioServ
             ["stepOptions"] = new JsonObject
             {
                 ["tts"] = PipelineResult.Node(new TtsStepOptions { VoiceId = r.VoiceId, Language = LanguageCatalog.LocaleCode(r.TargetLanguage), Speed = r.Speed }),
-                ["slides"] = PipelineResult.Node(new SlideshowStepOptions { Height = r.Resolution }),
-                ["background"] = PipelineResult.Node(new BackgroundVideoOptions { Height = r.Resolution })
+                ["slides"] = PipelineResult.Node(new SlideshowStepOptions { Height = r.Resolution, Export = r.Export }),
+                ["background"] = PipelineResult.Node(new BackgroundVideoOptions { Height = r.Resolution, Export = r.Export }),
+                ["burn"] = PipelineResult.Node(new BurnSubtitlesOptions { Export = r.Export })
             }
         };
         if (slide is not null) input["slide"] = slide;

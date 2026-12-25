@@ -77,6 +77,16 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <TextBlock Text="{Binding FitWarning}" Foreground="#B54708" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"
+                         ToolTip="Chỉ cảnh báo, vẫn đăng được. Dựng lại với &quot;Xuất cho&quot; đúng nền tảng nếu cần.">
+                <TextBlock.Style>
+                  <Style TargetType="TextBlock">
+                    <Style.Triggers>
+                      <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBlock.Style>
+              </TextBlock>
               <Border BorderBrush="#AAB1BF" BorderThickness="1" CornerRadius="5" Padding="14" Background="#FAFAFC">
                 <StackPanel>
                   <TextBlock Text="＋  Kéo thả hoặc chọn tệp" HorizontalAlignment="Center" Foreground="#555B65" Margin="0,0,0,8"/>
@@ -323,7 +333,8 @@
                 <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,0,0,8"><TextBlock Text="{Binding At}" FontWeight="SemiBold" FontSize="12"/><TextBlock Text="{Binding Target}" Style="{StaticResource PostHint}"/><TextBlock Text="{Binding Content}" Style="{StaticResource PostHint}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Caption}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
               </ItemsControl>
               <TextBlock Text="{Binding PlanStatus}" Style="{StaticResource PostHint}"/>
-              <Expander Header="Tuỳ chọn hẹn giờ" Margin="0,12,0,0"><CheckBox Content="YouTube tự công khai đúng giờ" IsChecked="{Binding UseNativeSchedule}" Margin="0,8,0,0"/></Expander>
+              <Expander Header="Tuỳ chọn hẹn giờ" Margin="0,12,0,0"><StackPanel><CheckBox Content="YouTube tự công khai đúng giờ" IsChecked="{Binding UseNativeSchedule}" Margin="0,8,0,0"/>
+                <TextBlock Text="Kênh phiên web (đăng tay) luôn theo lịch của app: tới giờ hẹn bài mới chuyển sang &quot;Đăng có hỗ trợ&quot;." TextWrapping="Wrap" Opacity="0.7" Margin="0,4,0,0"/></StackPanel></Expander>
             </StackPanel>
           </Border>
         </StackPanel>

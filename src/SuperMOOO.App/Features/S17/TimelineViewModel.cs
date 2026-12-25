@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using SuperMOOO.App.Controls;
 using SuperMOOO.Core.Jobs;
+using SuperMOOO.Media.MotionGraphics;
 using SuperMOOO.Media.Render;
 using SuperMOOO.Media.Subtitles;
 using SuperMOOO.Workflows.Timeline;
@@ -15,6 +16,7 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     private readonly IMediaProbe _probe;
     private readonly TimelineRenderer _renderer;
     private readonly TimelineExportService _export;
+    private readonly MotionGraphicsService _motion;
     private readonly AppPaths _paths;
     private readonly List<TimelineProject> _undo = [];
     private readonly List<TimelineProject> _redo = [];
@@ -26,12 +28,14 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     private string? _renderedSources;
     public bool IsPreviewCurrent { get; private set; }
 
-    public TimelineViewModel(IMediaProbe probe, TimelineRenderer renderer, TimelineExportService export, AppPaths paths, JobTracker tracker, IDialogService dialogs)
+    public TimelineViewModel(IMediaProbe probe, TimelineRenderer renderer, TimelineExportService export, MotionGraphicsService motion, AppPaths paths,
+        JobTracker tracker, IDialogService dialogs)
         : base(tracker, dialogs)
     {
         _probe = probe;
         _renderer = renderer;
         _export = export;
+        _motion = motion;
         _paths = paths;
         _saved = Project;
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsRunning)) OnPropertyChanged(nameof(CanEdit)); };
@@ -39,7 +43,8 @@ public sealed partial class TimelineViewModel : JobViewModelBase
 
     protected override string? JobsOwner => JobOwner.Screen("S17");
     public ObservableCollection<TimelineClip> Clips { get; } = [];
-    public static IReadOnlyList<string> Aspects { get; } = ["16:9", "9:16", "1:1", "Original"];
+    public static IReadOnlyList<string> Aspects { get; } = ["16:9", "9:16", "1:1", "4:5", "Original"];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public static IReadOnlyList<int> Heights { get; } = [360, 480, 720, 1080, 2160];
     [ObservableProperty] public partial TimelineProject Project { get; set; } = TimelineProject.Empty;
     [ObservableProperty] public partial TimelineClip? SelectedClip { get; set; }
@@ -61,7 +66,8 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     public bool HasSelection => SelectedClip is not null;
     public bool NoSelection => SelectedClip is null;
     public bool IsMedia => SelectedClip is { Track: not TimelineTrack.Subtitle };
-    public string MuteLabel => IsSubtitle ? "Ẩn phụ đề này" : "Tắt tiếng clip";
+    public string MuteLabel => IsSubtitle ? "Ẩn phụ đề này" : SelectedClip?.Track == TimelineTrack.Overlay ? "Ẩn đồ hoạ này" : "Tắt tiếng clip";
+    public bool HasVolume => SelectedClip is { Track: not (TimelineTrack.Subtitle or TimelineTrack.Overlay) };
     public string VolumeLabel => $"Âm lượng: {ClipVolume:0.##}×";
     public bool CanPosition => SelectedClip is { Track: not TimelineTrack.Video };
     public bool IsSubtitle => SelectedClip?.Track == TimelineTrack.Subtitle;
@@ -79,7 +85,7 @@ public sealed partial class TimelineViewModel : JobViewModelBase
     {
         ClipIn = Number(value?.In ?? 0); ClipOut = Number(value?.Out ?? 0); ClipPosition = Number(value?.Start ?? 0);
         ClipText = value?.Text ?? ""; ClipVolume = value?.Volume ?? 1; ClipMuted = value?.Muted ?? false;
-        foreach (var name in new[] { nameof(HasSelection), nameof(NoSelection), nameof(CanPosition), nameof(IsSubtitle), nameof(IsMedia), nameof(MuteLabel) })
+        foreach (var name in new[] { nameof(HasSelection), nameof(NoSelection), nameof(CanPosition), nameof(IsSubtitle), nameof(IsMedia), nameof(HasVolume), nameof(MuteLabel) })
             OnPropertyChanged(name);
     }
 
@@ -93,6 +99,8 @@ public sealed partial class TimelineViewModel : JobViewModelBase
         Clips.Clear(); foreach (var clip in Project.Clips) Clips.Add(clip);
         SelectedClip = Clips.FirstOrDefault(c => c.Id == selection);
         ProjectName = Project.Name; Aspect = Project.Aspect; Height = Project.Height;
+        ExportPicker.Load(Project.Export);
+        ExportPicker.DurationSeconds = Duration;
         Playhead = Math.Clamp(Playhead, 0, Duration);
         foreach (var name in new[] { nameof(Duration), nameof(IsDirty), nameof(ProjectTitle), nameof(Timing) }) OnPropertyChanged(name);
         UpdatePreview();
@@ -234,12 +242,12 @@ public sealed partial class TimelineViewModel : JobViewModelBase
             foreach (var path in files)
             {
                 var info = await _probe.ProbeAsync(path, ct);
-                if (track == TimelineTrack.Video ? info.Video is null : info.Audio is null) throw new ArgumentException("File không có luồng media phù hợp: " + path);
+                if (track is TimelineTrack.Video or TimelineTrack.Overlay ? info.Video is null : info.Audio is null) throw new ArgumentException("File không có luồng media phù hợp: " + path);
                 var start = track == TimelineTrack.Video ? 0 : Playhead;
                 var clip = TimelineClip.Media(track, Path.GetFullPath(path), info.Duration.TotalSeconds, start);
                 if (track != TimelineTrack.Video)
                 {
-                    if (Duration - start < TimelineEditing.MinDuration) throw new ArgumentException("Thêm video và đặt playhead trước cuối video để chèn audio.");
+                    if (Duration - start < TimelineEditing.MinDuration) throw new ArgumentException("Thêm video và đặt playhead trước cuối video để chèn audio hoặc đồ hoạ.");
                     clip = clip with { Out = Math.Min(clip.Out, Duration - start), Volume = track == TimelineTrack.Music ? 0.2 : 1 };
                 }
                 list.Add(clip);
@@ -248,6 +256,20 @@ public sealed partial class TimelineViewModel : JobViewModelBase
             TimelineEditing.Validate(next);
         }, "Đọc media…");
         if (next is not null) Edit(() => Commit(next, next.Clips.LastOrDefault()?.Id));
+    }
+
+    /// <summary>Dựng mẫu đồ hoạ thành job trong khung Tác vụ của màn rồi chèn: nền trong suốt thành lớp phủ tại vạch đỏ, nền đặc nối vào cuối video.</summary>
+    public async Task InsertMotionAsync(MotionRenderRequest request)
+    {
+        if (IsRunning) return;
+        if (request.Transparent && Duration - Playhead < TimelineEditing.MinDuration)
+        {
+            Dialogs.Error("Thêm video và đặt vạch đỏ trước cuối video để chèn lớp phủ đồ hoạ.");
+            return;
+        }
+        var done = await RunJobAsync(ct => _motion.EnqueueAsync(request, ct), "Dựng đồ hoạ động…");
+        if (done?.Result?["path"]?.GetValue<string>() is { } path)
+            await AddPathsAsync([path], request.Transparent ? TimelineTrack.Overlay : TimelineTrack.Video);
     }
 
     [RelayCommand] private void AddSubtitle() => Edit(() =>
@@ -276,7 +298,12 @@ public sealed partial class TimelineViewModel : JobViewModelBase
         Commit(TimelineEditing.Replace(Project, clip with { In = Parse(ClipIn), Out = Parse(ClipOut),
             Start = clip.Track == TimelineTrack.Video ? clip.Start : Parse(ClipPosition), Text = ClipText, Volume = ClipVolume, Muted = ClipMuted }), clip.Id);
     });
-    [RelayCommand] private void ApplyProject() => Edit(() => Commit(Project with { Name = ProjectName.Trim(), Aspect = Aspect, Height = Height }));
+    // Preset "Xuất cho" quyết định khung/bitrate khi xuất; tỉ lệ dự án theo preset để bản xem trước cùng khổ.
+    [RelayCommand] private void ApplyProject() => Edit(() => Commit(Project with
+    {
+        Name = ProjectName.Trim(), Aspect = ExportPicker.Export is { } export ? ExportTargets.Find(export.Target).Aspect : Aspect, Height = Height,
+        Export = ExportPicker.Export
+    }));
     [RelayCommand] private void Split() => Edit(() => { if (SelectedClip is { } clip) Commit(TimelineEditing.Split(Project, clip.Id, Playhead), clip.Id); });
     [RelayCommand] private void Delete() => Edit(() => { if (SelectedClip is { } clip) Commit(Project with { Clips = Project.Clips.Where(c => c.Id != clip.Id).ToArray() }); });
     [RelayCommand] private void MoveEarlier() => MoveSelected(-1);

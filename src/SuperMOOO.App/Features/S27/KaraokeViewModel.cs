@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.RegularExpressions;
+using SuperMOOO.AI.Keys;
+using SuperMOOO.AI.Llm;
 using SuperMOOO.App.Controls;
 using SuperMOOO.Core.Jobs;
 using SuperMOOO.Infrastructure.Shell;
@@ -30,12 +32,33 @@ public sealed class KaraokeUiSettings
     public string FontName { get; set; } = "";
     public bool ShowTitle { get; set; }
     public string OutputFolder { get; set; } = "";
+    public ExportSettings? Export { get; set; }
+    public bool OnlineLyrics { get; set; } = true;
+    public bool? AiSpellFix { get; set; }
+    public string LlmProvider { get; set; } = "";
+    public string LlmModel { get; set; } = "";
+    public double LyricsOffset { get; set; }
+    /// <summary>karaoke_prepared.json của lần "Chuẩn bị lời" gần nhất: mở lại màn vẫn sửa lời và dựng tiếp được.</summary>
+    public string PreparedFile { get; set; } = "";
+}
+
+/// <summary>Một dòng lời ở bảng duyệt; Doubtful = từ AI nghe kém chắc (tô nổi).</summary>
+public sealed partial class KaraokeReviewLine(double start, string text, string doubtful, string corrected = "") : ObservableObject
+{
+    public double Start { get; } = start;
+    public string Time => TimeSpan.FromSeconds(Start).ToString(@"m\:ss\.f");
+    public string Doubtful { get; } = doubtful;
+    /// <summary>Từ AI đã sửa chính tả ("cũ → mới").</summary>
+    public string Corrected { get; } = corrected;
+    public bool HasCorrection => Corrected.Length > 0;
+    public bool HasDoubt => Doubtful.Length > 0;
+    [ObservableProperty] public partial string Text { get; set; } = text;
 }
 
 /// <summary>S27: một bài hát (video/audio) → video karaoke; chạy thành job trên màn, kết quả xem ở khung bên phải.</summary>
 [Service(ServiceLifetime.Transient)]
 public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe probe, ShellService shell, ISettingsStore settings,
-    JobTracker tracker, IDialogService dialogs) : JobViewModelBase(tracker, dialogs)
+    JobTracker tracker, IDialogService dialogs, LlmProviderRegistry llm, ApiKeyPool keys) : JobViewModelBase(tracker, dialogs)
 {
     protected override string JobsOwner => JobOwner.Screen("S27");
 
@@ -51,6 +74,7 @@ public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe
 
     public IReadOnlyList<KaraokeLanguage> Languages => KaraokeService.Languages;
     public IReadOnlyList<string> SeparationQualities { get; } = [Core.Models.SeparationQuality.Roformer, Core.Models.SeparationQuality.Mdx];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public ObservableCollection<string> Results { get; } = [];
 
     [ObservableProperty] public partial string SourcePath { get; set; } = "";
@@ -84,6 +108,39 @@ public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty] public partial string OutputFolder { get; set; } = "";
     [ObservableProperty] public partial string? OutputVideo { get; set; }
+    [ObservableProperty] public partial bool OnlineLyrics { get; set; } = true;
+    [ObservableProperty] public partial double LyricsOffset { get; set; }
+    /// <summary>Chỉ chạy khi lời cuối cùng là chữ AI nghe; cần LLM đã cấu hình (S16).</summary>
+    [ObservableProperty] public partial bool AiSpellFix { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LlmMissing))]
+    public partial bool LlmReady { get; set; }
+    public bool LlmMissing => !LlmReady;
+    private LlmPickerModel? _llmPicker;
+    public LlmPickerModel Llm => _llmPicker ??= new(llm, settings, Dialogs);
+
+    /// <summary>Bảng duyệt lời của pha "Chuẩn bị lời".</summary>
+    public ObservableCollection<KaraokeReviewLine> ReviewLines { get; } = [];
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPrepared))]
+    [NotifyCanExecuteChangedFor(nameof(BuildCommand))]
+    public partial string? PreparedFile { get; set; }
+    [ObservableProperty] public partial string PreparedSource { get; set; } = "";
+    [ObservableProperty] public partial string ReviewNote { get; set; } = "";
+    [ObservableProperty] public partial string ReviewWarnings { get; set; } = "";
+    /// <summary>Chữ do AI nghe (không có nguồn lời chuẩn): bắt buộc duyệt, hiện cảnh báo vàng.</summary>
+    [ObservableProperty] public partial bool NeedsReview { get; set; }
+    public bool HasPrepared => PreparedFile is not null;
+    [ObservableProperty] public partial KaraokeReviewLine? SelectedReviewLine { get; set; }
+    /// <summary>Sửa cả bài dạng văn bản (dán lời mới đè lên); tắt thì áp lại vào bảng.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GridMode))]
+    public partial bool TextMode { get; set; }
+    public bool GridMode => !TextMode;
+    [ObservableProperty] public partial string ReviewText { get; set; } = "";
+
+    /// <summary>Phát lại một dòng ở khung xem trước (file bài hát gốc, có giọng) để nghe và sửa lời.</summary>
+    public event EventHandler<(string Path, double Start)>? PlayRequested;
 
     public bool IsVideoBackground => Background.Code == KaraokeBackground.Video;
     public bool IsImageBackground => Background.Code == KaraokeBackground.Image;
@@ -98,11 +155,21 @@ public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe
 
     private string _audioBackground = KaraokeBackground.Color;
 
-    public Task LoadAsync()
+    public async Task LoadAsync()
     {
         var s = settings.Get<KaraokeUiSettings>(SettingsKey);
         Language = Languages.FirstOrDefault(l => l.Code == s.Language) ?? Languages[0];
-        if (!s.Saved) return Task.CompletedTask;
+        if (s.LlmProvider.Length > 0 && LlmProviderSpec.All.Any(p => p.Id == s.LlmProvider))
+        {
+            Llm.ProviderId = s.LlmProvider;
+            if (s.LlmModel.Length > 0) Llm.Model = s.LlmModel;
+        }
+
+        // Máy chưa có LLM (key hoặc máy chủ local) thì tắt tuỳ chọn; có thì mặc định bật.
+        LlmReady = Llm.ProviderId == "local" || await keys.HasKeyAsync(Llm.ProviderId);
+        AiSpellFix = LlmReady && (s.AiSpellFix ?? true);
+        if (!s.Saved) return;
+        ExportPicker.Load(s.Export);
         if (SeparationQualities.Contains(s.SeparationQuality)) SeparationQuality = s.SeparationQuality;
         VocalPercent = Math.Clamp(s.VocalPercent, 0, 30);
         if (s.AudioBackground is KaraokeBackground.Video or KaraokeBackground.Image or KaraokeBackground.Color) _audioBackground = s.AudioBackground;
@@ -115,7 +182,9 @@ public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe
         FontName = s.FontName;
         ShowTitle = s.ShowTitle;
         if (Directory.Exists(s.OutputFolder)) OutputFolder = s.OutputFolder;
-        return Task.CompletedTask;
+        OnlineLyrics = s.OnlineLyrics;
+        LyricsOffset = Math.Clamp(s.LyricsOffset, -1, 1);
+        if (File.Exists(s.PreparedFile)) await LoadReviewAsync(s.PreparedFile);
     }
 
     private void SaveSettings() => _ = settings.SetAsync(SettingsKey, new KaraokeUiSettings
@@ -123,7 +192,8 @@ public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe
         Saved = true, Language = Language?.Code ?? "auto", SeparationQuality = SeparationQuality, VocalPercent = VocalPercent,
         AudioBackground = SourceIsVideo ? _audioBackground : Background.Code, BackgroundVideo = BackgroundVideo, BackgroundImage = BackgroundImage,
         BackgroundColor = BackgroundColor, Zoom = Zoom, TextColor = TextColor, SungColor = SungColor, FontName = FontName.Trim(),
-        ShowTitle = ShowTitle, OutputFolder = OutputFolder
+        ShowTitle = ShowTitle, OutputFolder = OutputFolder, Export = ExportPicker.Settings, OnlineLyrics = OnlineLyrics, LyricsOffset = LyricsOffset,
+        AiSpellFix = AiSpellFix, LlmProvider = Llm.ProviderId, LlmModel = Llm.Model, PreparedFile = PreparedFile ?? ""
     });
 
     partial void OnSourcePathChanged(string value) => _ = InspectSourceAsync(value.Trim().Trim('"'));
@@ -190,35 +260,140 @@ public sealed partial class KaraokeViewModel(KaraokeService karaoke, IMediaProbe
     /// <summary>Kết quả của lần dựng vừa xong hoặc của job đã xong được chọn ở khung tác vụ.</summary>
     public void ShowResult(string video)
     {
+        // Tác vụ "Chuẩn bị lời" đã xong chọn ở khung tác vụ: mở lại bảng duyệt thay vì phát file JSON.
+        if (Path.GetFileName(video).Equals("karaoke_lines.json", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Path.Combine(Path.GetDirectoryName(video)!, "karaoke_prepared.json") is var prepared && File.Exists(prepared)) _ = LoadReviewAsync(prepared);
+            return;
+        }
+
         OutputVideo = video;
         if (!Results.Contains(video)) Results.Insert(0, video);
         ResultReady?.Invoke(this, video);
     }
 
+    /// <summary>Pha 1: tải, tách giọng, nhận diện, tìm lời → bảng duyệt.</summary>
     [RelayCommand]
-    private async Task StartAsync()
+    private Task PrepareAsync() => PrepareCoreAsync(false);
+
+    /// <summary>Tạo luôn: chuẩn bị lời rồi dựng ngay nếu lời từ nguồn chuẩn; chữ do AI nghe thì dừng ở bảng duyệt.</summary>
+    [RelayCommand]
+    private Task StartAsync() => PrepareCoreAsync(true);
+
+    private async Task PrepareCoreAsync(bool build)
     {
         var source = SourcePath.Trim().Trim('"');
         if (source.Length == 0) { Dialogs.Error("Chọn, kéo thả file bài hát hoặc dán link video."); return; }
-        if (Background.Code == KaraokeBackground.Source && !SourceIsVideo) { Dialogs.Error("Bài hát là file âm thanh: chọn nền là video khác, ảnh hoặc màu."); return; }
-        if (!Hex.IsMatch(TextColor.Trim()) || !Hex.IsMatch(SungColor.Trim()) || IsColorBackground && !Hex.IsMatch(BackgroundColor.Trim()))
+        if (Options(false) is not { } options) return;
+        SaveSettings();
+        var job = await RunJobAsync(ct => karaoke.PrepareAsync(source, options, ct), "Đang chuẩn bị lời karaoke…");
+        if (job is null || PipelineResult.Value(job.Result, "karaokePrepared") is not { } prepared) return;
+        await LoadReviewAsync(prepared);
+        if (!HasPrepared) return;
+        if (!build || NeedsReview)
         {
-            Dialogs.Error("Màu nhập dạng #RRGGBB, ví dụ #FF6600.");
+            if (build) Dialogs.Info("Cần duyệt lời", "Lời do AI nghe, có thể sai — kiểm tra ở bảng \"Duyệt lời\" rồi bấm Dựng video.");
             return;
         }
 
-        var options = new KaraokeOptions
+        await BuildAsync();
+    }
+
+    private async Task LoadReviewAsync(string file)
+    {
+        try
+        {
+            var p = await KaraokePrepared.LoadAsync(file);
+            TextMode = false;
+            ReviewLines.Clear();
+            foreach (var line in p.Lines) ReviewLines.Add(new KaraokeReviewLine(line.Start, line.Text, string.Join(", ", line.Doubtful), string.Join(", ", line.Corrected ?? [])));
+            PreparedSource = p.Source;
+            NeedsReview = p.NeedsReview;
+            ReviewNote = $"Nguồn lời: {p.SourceNote} · {p.Lines.Count} dòng";
+            ReviewWarnings = string.Join("\n", p.Warnings.Where(w => !w.StartsWith("Nguồn lời:", StringComparison.Ordinal)));
+            PreparedFile = file;
+            SaveSettings();
+        }
+        catch (Exception ex) when (IsExpected(ex) || ex is System.Text.Json.JsonException)
+        {
+            PreparedFile = null;
+            Dialogs.Error(ex.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void PlayLine(KaraokeReviewLine? line)
+    {
+        if (line is not null && File.Exists(PreparedSource)) PlayRequested?.Invoke(this, (PreparedSource, Math.Max(0, line.Start - 0.5)));
+    }
+
+    [RelayCommand]
+    private void InsertLine()
+    {
+        var at = SelectedReviewLine is { } s ? ReviewLines.IndexOf(s) + 1 : ReviewLines.Count;
+        var line = new KaraokeReviewLine(SelectedReviewLine?.Start ?? 0, "", "");
+        ReviewLines.Insert(at, line);
+        SelectedReviewLine = line;
+    }
+
+    partial void OnTextModeChanged(bool value)
+    {
+        if (value) ReviewText = string.Join("\n", ReviewLines.Select(l => l.Text.Trim()));
+        else ApplyReviewText();
+    }
+
+    private void ApplyReviewText()
+    {
+        var lines = ReviewText.Replace("\r", "").Split('\n').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+        var old = ReviewLines.ToList();
+        if (lines.SequenceEqual(old.Select(l => l.Text.Trim()))) return;
+        ReviewLines.Clear();
+        for (var i = 0; i < lines.Count; i++)
+        {
+            // Mốc ở bảng chỉ để nghe lại; số dòng đổi thì lấy mốc theo tỉ lệ vị trí, lúc dựng app khớp lại với giọng hát.
+            var o = old.Count == 0 ? null : old[old.Count == lines.Count ? i : (int)((long)i * old.Count / lines.Count)];
+            ReviewLines.Add(o is not null && o.Text.Trim() == lines[i] ? o : new KaraokeReviewLine(o?.Start ?? 0, lines[i], ""));
+        }
+    }
+
+    /// <summary>Pha 2: khớp lại lời trong bảng duyệt (đã sửa) rồi dựng video; tách giọng/nhận diện dùng lại kết quả đã có.</summary>
+    [RelayCommand(CanExecute = nameof(HasPrepared))]
+    private async Task BuildAsync()
+    {
+        if (TextMode) TextMode = false;
+        if (PreparedFile is not { } prepared || Options(true) is not { } options) return;
+        var lyrics = string.Join("\n", ReviewLines.Select(l => l.Text.Trim()).Where(t => t.Length > 0));
+        if (lyrics.Length == 0) { Dialogs.Error("Bảng duyệt chưa có dòng lời nào."); return; }
+        SaveSettings();
+        var job = await RunJobAsync(ct => karaoke.BuildAsync(prepared, lyrics, options, ct), "Đang dựng video karaoke…");
+        if (job is not null && PipelineResult.Value(job.Result, "video") is { } video) ShowResult(video);
+    }
+
+    private KaraokeOptions? Options(bool building)
+    {
+        if (!building && Background.Code == KaraokeBackground.Source && !SourceIsVideo)
+        {
+            Dialogs.Error("Bài hát là file âm thanh: chọn nền là video khác, ảnh hoặc màu.");
+            return null;
+        }
+
+        if (!Hex.IsMatch(TextColor.Trim()) || !Hex.IsMatch(SungColor.Trim()) || IsColorBackground && !Hex.IsMatch(BackgroundColor.Trim()))
+        {
+            Dialogs.Error("Màu nhập dạng #RRGGBB, ví dụ #FF6600.");
+            return null;
+        }
+
+        return new KaraokeOptions
         {
             Language = Language?.Code ?? "auto", Lyrics = Lyrics, SeparationQuality = SeparationQuality, VocalVolume = Math.Round(VocalPercent) / 100,
             Background = Background.Code, BackgroundPath = IsVideoBackground ? BackgroundVideo : IsImageBackground ? BackgroundImage : null,
             BackgroundColor = BackgroundColor.Trim(), Zoom = Zoom, TextColor = TextColor.Trim(), SungColor = SungColor.Trim(),
             FontName = FontName.Trim().Length > 0 ? FontName.Trim() : null, ShowTitle = ShowTitle, Title = ShowTitle && Title.Trim().Length > 0 ? Title : null,
             PitchSemitones = (int)Math.Round(PitchSemitones), TempoPercent = (int)Math.Round(TempoPercent),
-            OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null
+            OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null, Export = ExportPicker.Export,
+            OnlineLyrics = OnlineLyrics, LyricsOffset = Math.Round(LyricsOffset, 2),
+            AiSpellFix = AiSpellFix && LlmReady, LlmProvider = Llm.ProviderId, LlmModel = Llm.Model
         };
-        SaveSettings();
-        var job = await RunJobAsync(ct => karaoke.StartAsync(source, options, ct), "Đang tạo video karaoke…");
-        if (job is not null && PipelineResult.Value(job.Result, "video") is { } video) ShowResult(video);
     }
 
     [RelayCommand]

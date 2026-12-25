@@ -21,6 +21,7 @@ public sealed class YouTubeCreatorOptions
     public string WaveformColor { get; set; } = "#00FFCC";
     public string? IntroPath { get; set; }
     public string? OutroPath { get; set; }
+    public ExportSettings? Export { get; set; }
     public SlideOrder SlideOrder { get; set; } = SlideOrder.Random;
     public string? OutputFolder { get; set; }
 }
@@ -66,9 +67,9 @@ public sealed partial class YouTubeCreatorService(IJobQueue jobs, ProjectIndex p
                     ["tts"] = PipelineResult.Node(new TtsStepOptions { VoiceId = o.VoiceId, Language = o.Language, Speed = o.Speed }),
                     ["slides"] = PipelineResult.Node(new SlideshowStepOptions
                     {
-                        Height = o.Height, KenBurns = o.KenBurns, Fade = o.Fade, Waveform = o.Waveform, WaveformColor = o.WaveformColor
+                        Height = o.Height, KenBurns = o.KenBurns, Fade = o.Fade, Waveform = o.Waveform, WaveformColor = o.WaveformColor, Export = o.Export
                     }),
-                    ["introOutro"] = PipelineResult.Node(new IntroOutroOptions { IntroPath = o.IntroPath, OutroPath = o.OutroPath })
+                    ["introOutro"] = PipelineResult.Node(new IntroOutroOptions { IntroPath = o.IntroPath, OutroPath = o.OutroPath, Export = o.Export })
                 }
             };
             if (!string.IsNullOrWhiteSpace(script.Text)) input["script"] = script.Text;

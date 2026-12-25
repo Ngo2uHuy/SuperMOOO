@@ -25,11 +25,12 @@ public sealed class ComponentSetupReceipt
 public static class ComponentSetup
 {
     public const string JobType = "setup.components";
-    private static readonly string[] Components = ["worker", "models", Path.Combine("lipsync", "musetalk")];
+    private static string[] Components(AppPaths paths) => [paths.WorkerRoot, paths.Models, Path.Combine(paths.DataRoot, "lipsync", "musetalk")];
     private static string RegistryDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SuperMOOO.Setup");
     private static string InstallRoot => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-    private static string ReceiptPath(AppPaths paths) => Path.Combine(RegistryDir,
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paths.DataRoot.ToUpperInvariant()))) + ".json");
+    private static string ReceiptPath(AppPaths paths) => ReceiptPath(paths.DataRoot);
+    private static string ReceiptPath(string dataRoot) => Path.Combine(RegistryDir,
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(dataRoot.ToUpperInvariant()))) + ".json");
 
     public static bool Required(AppPaths paths)
     {
@@ -70,9 +71,9 @@ public static class ComponentSetup
     private static Dictionary<string, long> Inventory(AppPaths paths)
     {
         var files = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
-        foreach (var relative in Components)
+        foreach (var root in Components(paths))
         {
-            var root = Path.Combine(paths.DataRoot, relative);
+            // Thư mục làm việc tách Models/Worker khỏi DataRoot: khoá tương đối có thể là ..\Models\…, chỉ dùng để so sánh.
             if (!Directory.Exists(root)) continue;
             if (File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
                 throw new InvalidOperationException("Thư mục thành phần không được là liên kết: " + root);
@@ -91,6 +92,19 @@ public static class ComponentSetup
         File.Move(target + ".partial", target, overwrite: true);
     }
 
+    /// <summary>Sau khi chuyển sang thư mục làm việc: biên nhận đi theo DataRoot mới, không thì app tưởng chưa cài thành phần.</summary>
+    public static void MoveReceipt(string oldDataRoot, string newDataRoot)
+    {
+        var from = ReceiptPath(oldDataRoot);
+        var to = ReceiptPath(newDataRoot);
+        if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase) || !File.Exists(from)) return;
+        if (JsonSerializer.Deserialize<ComponentSetupReceipt>(File.ReadAllText(from)) is not { } receipt) return;
+        receipt.DataRoot = newDataRoot;
+        File.WriteAllText(to + ".partial", JsonSerializer.Serialize(receipt));
+        File.Move(to + ".partial", to, overwrite: true);
+        File.Delete(from);
+    }
+
     /// <summary>Gỡ app là xoá sạch dữ liệu app (chủ dự án yêu cầu, không hỏi lại); chỉ giữ video đã xuất ở thư mục Videos.</summary>
     public static void StartUninstallCleanup()
     {
@@ -100,6 +114,13 @@ public static class ComponentSetup
             foreach (var file in Directory.EnumerateFiles(RegistryDir, "*.json"))
                 if (JsonSerializer.Deserialize<ComponentSetupReceipt>(File.ReadAllText(file)) is { DataRoot.Length: > 0 } receipt)
                     roots.Add(Path.GetFullPath(receipt.DataRoot));
+        // Thư mục làm việc: xoá các thư mục con của app, giữ ThanhPham/TaiVe (video đã xuất, file đã tải).
+        if (WorkspaceLocation.ReadPointer() is { } pointer)
+        {
+            foreach (var folder in new[] { AppPaths.DataFolder, AppPaths.ModelsFolder, AppPaths.WorkerFolder, AppPaths.ToolsFolder, AppPaths.TempFolder })
+                roots.Add(Path.Combine(pointer.Root, folder));
+            foreach (var kept in pointer.Keep.Values) roots.Add(kept);
+        }
 
         // Hook Velopack chỉ có 30 giây; tiến trình riêng (đặt ở %TEMP% vì thư mục biên nhận cũng bị xoá) chờ file hết khoá rồi dọn.
         var plan = Path.Combine(Path.GetTempPath(), "SuperMOOO-uninstall-" + Guid.NewGuid().ToString("N"));
@@ -155,9 +176,9 @@ public static class ComponentSetup
                 if (-not $root) { continue }
                 $full = [IO.Path]::GetFullPath($root).TrimEnd('\')
                 if (-not (Test-Path -LiteralPath $full)) { continue }
-                # Chỉ xoá thư mục dữ liệu của app (có aivs.db hoặc tên *.Data), không bao giờ xoá gốc ổ hay thư mục hồ sơ người dùng.
+                # Chỉ xoá thư mục dữ liệu của app (có aivs.db, tên *.Data, hoặc thư mục con cạnh dấu supermooo.workspace), không bao giờ xoá gốc ổ hay thư mục hồ sơ người dùng.
                 $forbidden = @([IO.Path]::GetPathRoot($full), $env:USERPROFILE, $env:LOCALAPPDATA, $env:APPDATA) | ForEach-Object { $_.TrimEnd('\') }
-                $isAppData = (Test-Path -LiteralPath (Join-Path $full 'aivs.db')) -or ((Split-Path -Leaf $full) -like '*.Data')
+                $isAppData = (Test-Path -LiteralPath (Join-Path $full 'aivs.db')) -or ((Split-Path -Leaf $full) -like '*.Data') -or (Test-Path -LiteralPath (Join-Path (Split-Path -Parent $full) 'supermooo.workspace'))
                 if (-not $isAppData -or ($forbidden -contains $full)) { "Bỏ qua $full" | Add-Content -LiteralPath $log; continue }
                 if ((Get-Item -LiteralPath $full -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($full); continue }
                 # Python của AI worker/MuseTalk chạy từ venv trong thư mục dữ liệu sẽ giữ khoá file.
@@ -191,8 +212,8 @@ public sealed class ComponentSetupJobHandler(WorkerEnvironmentInstaller installe
             ComponentSetup.RecordInstalled(paths);
             var environment = new Dictionary<string, string>
             {
-                ["HF_HOME"] = Path.Combine(paths.DataRoot, "worker", "huggingface"),
-                ["HF_HUB_CACHE"] = Path.Combine(paths.DataRoot, "worker", "huggingface", "hub"),
+                ["HF_HOME"] = Path.Combine(paths.WorkerRoot, "huggingface"),
+                ["HF_HUB_CACHE"] = Path.Combine(paths.WorkerRoot, "huggingface", "hub"),
                 ["PYTHONUNBUFFERED"] = "1", ["PYTHONUTF8"] = "1"
             };
             var proxy = network.ProxyUriForTools() ?? "";

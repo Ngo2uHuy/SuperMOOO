@@ -107,13 +107,14 @@
 
                   <ui:CardExpander Style="{StaticResource Advanced}" Header="Hình ảnh &amp; xuất file" Icon="{ui:SymbolIcon VideoClip24}">
                     <StackPanel>
+                      <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />
                           <ColumnDefinition Width="12" />
                           <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <c:Field Header="Độ phân giải (chiều cao)">
+                        <c:Field Header="Độ phân giải (chiều cao)" Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}">
                           <ComboBox ItemsSource="{x:Static local:YouTubeCreatorViewModel.Heights}" SelectedItem="{Binding Height}" />
                         </c:Field>
                         <c:Field Grid.Column="2" Header="Màu sóng âm">

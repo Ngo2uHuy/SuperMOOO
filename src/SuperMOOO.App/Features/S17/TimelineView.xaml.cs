@@ -11,7 +11,7 @@ namespace SuperMOOO.App.Features.S17;
 public partial class TimelineView : UserControl
 {
     private readonly TimelineViewModel _vm;
-    public TimelineView(TimelineViewModel vm, MediaPreviewPane preview, ScreenJobsViewModel jobs)
+    public TimelineView(TimelineViewModel vm, MediaPreviewPane preview, ScreenJobsViewModel jobs, IServiceProvider services)
     {
         InitializeComponent(); _vm = vm; DataContext = vm;
         ScreenJobs.Attach(jobs, JobOwner.Screen("S17"));
@@ -38,6 +38,13 @@ public partial class TimelineView : UserControl
             else if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None && e.OriginalSource is not System.Windows.Controls.Primitives.ButtonBase) { preview.TogglePlay(); e.Handled = true; }
         };
         Unloaded += (_, _) => preview.Pause();
+        MotionButton.Click += async (_, _) =>
+        {
+            var dialog = (MotionGraphicsDialog)services.GetService(typeof(MotionGraphicsDialog))!;
+            dialog.Owner = Window.GetWindow(this);
+            preview.Pause();
+            if (dialog.ShowDialog() == true && dialog.Result is { } request) await vm.InsertMotionAsync(request);
+        };
     }
     private void FitClick(object sender, RoutedEventArgs e) => _vm.Zoom = Math.Clamp((TimelineScroll.ViewportWidth - 190) / Math.Max(1, _vm.Project.Clips.Select(c => c.End).DefaultIfEmpty(0).Max()), 0.1, 150);
     private void TimelineScrolled(object sender, ScrollChangedEventArgs e) => TimelineCanvas.InvalidateVisual();

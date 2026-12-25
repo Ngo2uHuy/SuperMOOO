@@ -55,6 +55,7 @@ public sealed class LocalizeUiSettings
     public bool SeparateVocals { get; set; }
     public string SeparationQuality { get; set; } = "";
     public string AspectRatio { get; set; } = "";
+    public ExportSettings? Export { get; set; }
     public bool BlurEnabled { get; set; }
     public bool BlurOnlyDuringSubtitles { get; set; }
     public bool BlurOnText { get; set; }
@@ -125,6 +126,7 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
     public IReadOnlyList<string> DenoiseModes { get; } = ["Off", "Fast", "Ai"];
     public IReadOnlyList<string> SeparationQualities { get; } = [Core.Models.SeparationQuality.Roformer, Core.Models.SeparationQuality.Mdx];
     public IReadOnlyList<string> Aspects { get; } = ["original", "1:1", "4:5", "3:4", "9:16", "16:9"];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public IReadOnlyList<string> Fonts { get; } = ["Arial", "Segoe UI", "Roboto", "Montserrat", "Be Vietnam Pro", "Tahoma"];
     public IReadOnlyList<MaskRegionPreset> MaskRegions { get; } = [MaskRegionPreset.Bottom, MaskRegionPreset.BottomThick, MaskRegionPreset.Top, MaskRegionPreset.Center];
     public IReadOnlyList<MaskStyle> MaskStyles { get; } = [MaskStyle.Blur, MaskStyle.Gradient, MaskStyle.BlackBox];
@@ -272,6 +274,7 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
         MuteOriginal = ui.MuteOriginal; OriginalDb = ui.OriginalDb; VoiceDb = ui.VoiceDb; SmartAudio = ui.SmartAudio; SeparateVocals = ui.SeparateVocals;
         SeparationQuality = SeparationQualities.Contains(ui.SeparationQuality) ? ui.SeparationQuality : Core.Models.SeparationQuality.Default;
         AspectRatio = Aspects.Contains(ui.AspectRatio) ? ui.AspectRatio : "original";
+        ExportPicker.Load(ui.Export ?? ExportTargets.FromLegacyAspect(AspectRatio));
         BlurEnabled = ui.BlurEnabled; BlurOnlyDuringSubtitles = ui.BlurOnlyDuringSubtitles; BlurOnText = ui.BlurOnText; InpaintSubtitles = ui.InpaintSubtitles;
         InpaintFast = ui.InpaintFast; BlurStrength = ui.BlurStrength; BlurFeather = ui.BlurFeather; BlurBoxText = ui.BlurBoxText;
         FontName = ui.FontName; FontSize = ui.FontSize; TextColor = ui.TextColor; BackColor = ui.BackColor; BoxBackground = ui.BoxBackground;
@@ -292,7 +295,7 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
         BurnSubtitles = BurnSubtitles, Mirror = Mirror, CutMeta = CutMeta, ReuseCache = ReuseCache, DenoiseMode = DenoiseMode, AsrModel = AsrModel,
         Speed = Speed, AutoFit = AutoFit, SkipFailedSentences = SkipFailedSentences,
         MuteOriginal = MuteOriginal, OriginalDb = OriginalDb, VoiceDb = VoiceDb, SmartAudio = SmartAudio, SeparateVocals = SeparateVocals,
-        SeparationQuality = SeparationQuality, AspectRatio = AspectRatio,
+        SeparationQuality = SeparationQuality, AspectRatio = AspectRatio, Export = ExportPicker.Settings,
         BlurEnabled = BlurEnabled, BlurOnlyDuringSubtitles = BlurOnlyDuringSubtitles, BlurOnText = BlurOnText, InpaintSubtitles = InpaintSubtitles,
         InpaintFast = InpaintFast, BlurStrength = BlurStrength, BlurFeather = BlurFeather, BlurBoxText = BlurBoxText,
         FontName = FontName, FontSize = FontSize, TextColor = TextColor, BackColor = BackColor, BoxBackground = BoxBackground,
@@ -708,7 +711,7 @@ public sealed partial class LocalizeViewModel(LocalizeService localize, Subtitle
             VoiceId = SelectedVoice?.Id ?? "", Speed = Speed, AutoFit = AutoFit, SkipFailedSentences = SkipFailedSentences,
             MuteOriginal = MuteOriginal, OriginalVolume = Linear(OriginalDb), VoiceVolume = Linear(VoiceDb), SmartAudio = SmartAudio, SeparateVocals = SeparateVocals, SeparationQuality = SeparationQuality,
             BgmEnabled = BgmEnabled, BgmFiles = [.. BgmSlots.Select(s => s.Path).Where(p => p.Length > 0)], BgmVolume = BgmPercent / 100,
-            AspectRatio = AspectRatio,
+            AspectRatio = AspectRatio, Export = ExportPicker.Export,
             BlurBox = BlurEnabled ? ParseBox(BlurBoxText, "Vùng làm mờ") : null,
             BlurStrength = (int)BlurStrength, BlurFeather = (int)BlurFeather, BlurOnlyDuringSubtitles = BlurOnlyDuringSubtitles,
             BlurOnText = BlurOnText, InpaintSubtitles = InpaintSubtitles, InpaintFast = InpaintFast,

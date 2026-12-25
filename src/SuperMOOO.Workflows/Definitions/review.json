@@ -52,6 +52,10 @@
       "kind": "render_project"
     },
     {
+      "id": "qa",
+      "kind": "quality_check"
+    },
+    {
       "id": "deliver",
       "kind": "deliver",
       "when": "deliver"

@@ -8,11 +8,16 @@ Các bước:
 2. Bấm "Kiểm tra ngay" để chạy một lượt; theo dõi ở khung "Tác vụ của màn này".
 3. Tab "Chỉ số": chọn thực thể và chỉ số (views, likes, comments, followers, shares) ; biểu đồ tự hiện khi đổi thực thể hoặc chỉ số ("Xem biểu đồ" để tải lại).
 4. Tab "Nhật ký API": xem lượng API đã dùng hôm nay (YouTube, Meta, TikTok) và nhật ký thao tác.
+5. Tab "Bài học từ kênh": chọn kênh đã kết nối, bấm "Phân tích". App so nhóm video tốt/kém của kênh (theo % xem trung bình, thiếu thì thời lượng xem trung bình, cuối cùng là lượt xem) về độ dài tiêu đề, kiểu mở đầu tiêu đề (câu hỏi/số liệu/kể chuyện), độ dài video, chủ đề (thẻ), tương tác và giờ đăng; AI đang chọn ở Cài đặt tóm tắt thành 3–6 bài học kèm số liệu dẫn chứng.
+6. Bấm "Duyệt" bài học muốn dùng, "Bỏ" bài không hợp. Chỉ bài Đã duyệt được đưa vào prompt AI viết kịch bản ở S03 (Talkshow) và S07 (Review/Tóm tắt có AI).
 
 Mẹo:
 - App tự kiểm tra mỗi 30 phút cho mục đến hạn.
 - Social listening gồm YouTube Data API, Meta Ads Library, Trang Facebook, hồ sơ TikTok, thực thể đã lưu.
 - Cần key/token ở Cài đặt > Nền tảng.
+- Bài học từ kênh cần ít nhất 6 video đã đăng qua app, có từ 100 lượt xem, đăng trước 3 ngày và đã đồng bộ thống kê; thiếu thì app báo cần thêm bao nhiêu video. Bật "YouTube Analytics" ở Cài đặt rồi kết nối lại tài khoản để có % xem trung bình (chính xác hơn lượt xem).
+- Phân tích lại chỉ thay các bài Đề xuất cũ; bài đã Duyệt/Bỏ giữ nguyên.
+- YouTube API không trả lượt hiển thị thumbnail và CTR nên chưa dùng được hai số này.
 
 Lưu ý / lỗi thường gặp:
 - Thêm kênh/hashtag từ tab "Xu hướng" ở màn Phân tích viral cũng vào danh sách theo dõi ở đây.

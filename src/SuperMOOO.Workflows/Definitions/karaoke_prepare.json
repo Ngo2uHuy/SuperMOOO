@@ -1,0 +1,30 @@
+{
+  "id": "karaoke_prepare",
+  "title": "Karaoke: chuẩn bị lời",
+  "steps": [
+    {
+      "id": "download",
+      "kind": "download",
+      "when": "download"
+    },
+    {
+      "id": "probe",
+      "kind": "probe",
+      "options": {
+        "requireVideo": false
+      }
+    },
+    {
+      "id": "separate",
+      "kind": "separate_vocals",
+      "options": {
+        "keepVocals": true,
+        "required": true
+      }
+    },
+    {
+      "id": "lyrics",
+      "kind": "karaoke_lyrics"
+    }
+  ]
+}

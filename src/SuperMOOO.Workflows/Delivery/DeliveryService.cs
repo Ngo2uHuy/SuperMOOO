@@ -100,6 +100,9 @@ public sealed class DeliveryService(PublicationService publications, IPublicatio
     /// <returns>Số bài mới; 0 khi mọi kênh đã có bài của video này (chạy lại hoặc trùng).</returns>
     public async Task<int> PlanAsync(DeliveryPlan plan, CancellationToken ct = default)
     {
+        // Kiểm tra thành phẩm có mục "Lỗi" (đen/câm/hỏng/đọc sai…) thì không tự đăng: tạo bài nháp chờ người duyệt.
+        if (plan.Mode == DeliveryModes.Automatic && await Media.Quality.OutputQualityChecker.ReadAsync(plan.Path, ct) is { HasErrors: true })
+            plan = plan with { Mode = DeliveryModes.Review };
         var contentId = await RegisterContentAsync(plan.Path, plan.Title, plan.IsReupload, ct);
         var existing = (await repository.ListByOriginAsync(plan.Origin, plan.DedupeAcrossRefs ? null : plan.OriginRef, 10_000, ct))
             .Select(p => p.PlanKey).OfType<string>().ToHashSet(StringComparer.Ordinal);

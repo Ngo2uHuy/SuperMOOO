@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using SuperMOOO.Publishing.Algorithms;
 using SuperMOOO.Publishing.Connectors;
 using SuperMOOO.Publishing.Contracts;
@@ -26,7 +27,8 @@ public sealed class PublicationService(
     IPublishSettingsStore settings,
     IAuditLog audit,
     PublishDispatcher dispatcher,
-    IClock clock)
+    IClock clock,
+    ILogger<PublicationService> log)
 {
     public const int MaxItemsPerRequest = 200;
     public const int PublishMaxAttempts = 8;
@@ -118,7 +120,7 @@ public sealed class PublicationService(
         var dispatch = new Dictionary<string, DateTimeOffset>();
         foreach (var p in planned)
         {
-            var native = mode == PublishMode.Schedule && r.UseNativeSchedule;
+            var native = p.Variant.PublishAtUtc is not null;
             if (mode != PublishMode.Draft) dispatch[p.PublicationId] = native ? now : p.At;
             pubs.Add(new Publication
             {
@@ -181,7 +183,7 @@ public sealed class PublicationService(
         if (risk.Any(w => w.Level == RiskLevels.Warning) && !r.AcknowledgeWarnings)
             return new CreatePublicationsResultDto(false, false, true, [], [.. warnings, .. risk], []);
 
-        var native = mode == PublishMode.Schedule && r.UseNativeSchedule;
+        var native = prepared.Variant.PublishAtUtc is not null;
         if (!await publications.RequeueAsync(new PublicationRequeue(pub.Id, [PublicationStatus.Draft], PublicationStatus.Scheduled, native ? now : at.Value,
                 Schedule: (at, native), IntentionalRepost: pub.IntentionalRepost || r.AllowRepost), ct))
             throw Invalid("Bài đã đổi trạng thái; tải lại danh sách.");
@@ -205,10 +207,14 @@ public sealed class PublicationService(
         var connection = destination is null ? null : await connections.GetAsync(destination.ConnectionId, ct);
         if (detail is null || video is null) { errors.Add($"{label}: không tìm thấy nội dung hoặc file media."); return null; }
         if (destination is null || connection is null) { errors.Add($"{label}: không tìm thấy kênh đích."); return null; }
-        if (mode != PublishMode.Draft && await ConnectionModes.GetAsync(settings, connection.Id, ct) == ConnectionModes.WebSession)
+        // Phiên web không upload qua API (bài đến hạn chờ người dùng tự đăng) nên bỏ các điều kiện chỉ dành cho API: token, capability, scope TikTok.
+        bool web;
+        try { web = await ConnectionModes.GetAsync(settings, connection.Id, ct) == ConnectionModes.WebSession; }
+        catch (InvalidOperationException e) when (mode == PublishMode.Draft)
         {
-            errors.Add($"{label}: {ConnectionModes.WebUploadPending}");
-            return null;
+            // Nháp chưa đăng: giá trị lưu hỏng không chặn lưu nháp; lúc đăng/hẹn giờ vẫn báo để người dùng chọn lại ở S23.
+            log.LogWarning("Phương án kết nối của {ConnectionId} không hợp lệ, lưu nháp theo API: {Message}", connection.Id, e.Message);
+            web = false;
         }
         label = $"\"{Short(detail.Item.Title)}\" → \"{destination.Title}\"";
         if (destination.RemovedUtc is not null || !destination.Enabled) { errors.Add($"{label}: kênh không còn khả dụng (đồng bộ lại kênh)."); return null; }
@@ -220,7 +226,7 @@ public sealed class PublicationService(
         var connector = registry.Find(destination.Platform);
         if (connector is null) { errors.Add($"{label}: nền tảng chưa có connector."); return null; }
 
-        if (mode != PublishMode.Draft)
+        if (mode != PublishMode.Draft && !web)
         {
             if (connection.ApiStatus != ApiStatus.Connected)
                 errors.Add($"{label}: tài khoản \"{connection.DisplayName}\" chưa kết nối API hoặc cần kết nối lại.");
@@ -228,7 +234,8 @@ public sealed class PublicationService(
                      is { } blocked)
                 errors.Add($"{label}: {blocked}");
         }
-        var native = mode == PublishMode.Schedule && useNative;
+        // Phiên web không có lịch phía nền tảng: luôn theo lịch app, tới giờ mới chuyển "Đăng có hỗ trợ".
+        var native = mode == PublishMode.Schedule && useNative && !web;
         if (native && at < clock.UtcNow + MinNativeLead)
             errors.Add($"{label}: hẹn giờ bằng nền tảng cần giờ đăng sau ít nhất {MinNativeLead.TotalMinutes:0} phút.");
 
@@ -237,7 +244,7 @@ public sealed class PublicationService(
         {
             var tikTok = TikTokPostRules.Normalize(item.TikTok ?? new TikTokPostSettingsDto(TikTokPostModes.Inbox));
             // Nháp được lưu form dở dang; chỉ bắt buộc đủ điều kiện khi đăng/hẹn giờ.
-            if (mode != PublishMode.Draft)
+            if (mode != PublishMode.Draft && !web)
                 foreach (var e in TikTokPostRules.Validate(tikTok, await PlatformFlags.TikTokAuditedAsync(settings, ct), connection.Scopes))
                     errors.Add($"{label}: {e}");
             platformJson = PlatformPostSettings.Serialize(tikTok);
@@ -313,7 +320,9 @@ public sealed class PublicationService(
         if (pub.RemoteId is null && pub.FinalChunkSentUtc is not null)
             throw Invalid("Không chắc video đã lên hay chưa: không thử lại tự động để tránh đăng trùng.");
         var connection = await ConnectionOfAsync(pub, ct);
-        if (connection.ApiStatus != ApiStatus.Connected) throw Invalid("Tài khoản chưa kết nối API; kết nối lại trước.");
+        // Phiên web: thử lại chỉ đưa bài về "Đăng có hỗ trợ", không cần API.
+        if (connection.ApiStatus != ApiStatus.Connected && await ConnectionModes.GetAsync(settings, connection.Id, ct) != ConnectionModes.WebSession)
+            throw Invalid("Tài khoản chưa kết nối API; kết nối lại trước.");
         var to = pub.RemoteId is null ? PublicationStatus.RetryScheduled : PublicationStatus.Processing;
         if (!await publications.RequeueAsync(new PublicationRequeue(pub.Id, [pub.Status], to, clock.UtcNow), ct))
             throw Invalid("Bài đã đổi trạng thái; tải lại danh sách.");
@@ -367,6 +376,71 @@ public sealed class PublicationService(
         await ResolveActionsAsync(pub.Id, ct);
         await audit.WriteAsync("ui", "publication.unknown." + r.Resolution, pub.Id, null, ct);
         return null;
+    }
+
+    /// <summary>
+    /// "Đăng có hỗ trợ" (tài khoản phiên web): người dùng đã tự đăng trên nền tảng và dán link. Link phải đúng nền tảng của kênh;
+    /// tách được id video thì ghi remote_posts (YouTube, TikTok), không thì chỉ lưu link (Facebook/Instagram).
+    /// </summary>
+    public async Task<object?> CompleteManualAsync(string id, string url, CancellationToken ct)
+    {
+        var pub = await publications.GetAsync(id, ct) ?? throw NotFound();
+        if (!PublicationRules.IsManualPost(pub)) throw Invalid("Bài không còn chờ đăng thủ công; tải lại danh sách.");
+        var destination = await destinations.GetAsync(pub.DestinationId, ct) ?? throw NotFound();
+        var text = (url ?? "").Trim();
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http") || !ManualHostOk(destination.Platform, u.Host))
+            throw Invalid($"Dán link bài trên {destination.Platform} (vd. {ManualUrlExample(destination.Platform)}).");
+        var remoteId = ManualRemoteId(destination.Platform, u, registry.Find(destination.Platform));
+        var now = clock.UtcNow;
+        RemotePost? post = null;
+        if (remoteId is not null)
+        {
+            if ((await publications.RemoteIdsOnDestinationAsync(destination.Id, ct)).Contains(remoteId))
+                throw Invalid("Video này đã gắn với một bài khác trên kênh.");
+            post = new RemotePost
+            {
+                Id = Guid.NewGuid().ToString("N"), PublicationId = pub.Id, DestinationId = destination.Id, Platform = destination.Platform,
+                RemoteId = remoteId, Url = text, Title = pub.Title, DiscoveredBy = "Manual", LastSyncedUtc = now, CreatedUtc = now
+            };
+        }
+        if (!await publications.CompleteManualAsync(pub.Id, now, text, post, ct))
+            throw Invalid("Bài đã đổi trạng thái (không còn chờ đăng thủ công); tải lại danh sách.");
+        await ResolveActionsAsync(pub.Id, ct);
+        await audit.WriteAsync("ui", "publication.manual.complete", pub.Id, null, ct);
+        return null;
+    }
+
+    private static bool ManualHostOk(SocialPlatform platform, string host)
+    {
+        static bool Is(string host, string domain) =>
+            host.Equals(domain, StringComparison.OrdinalIgnoreCase) || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase);
+        return platform switch
+        {
+            SocialPlatform.YouTube => Is(host, "youtube.com") || Is(host, "youtu.be"),
+            SocialPlatform.TikTok => Is(host, "tiktok.com"),
+            SocialPlatform.Facebook => Is(host, "facebook.com") || Is(host, "fb.watch") || Is(host, "fb.com"),
+            SocialPlatform.Instagram => Is(host, "instagram.com"),
+            _ => false
+        };
+    }
+
+    private static string ManualUrlExample(SocialPlatform platform) => platform switch
+    {
+        SocialPlatform.YouTube => "https://www.youtube.com/watch?v=...",
+        SocialPlatform.TikTok => "https://www.tiktok.com/@kenh/video/...",
+        SocialPlatform.Facebook => "https://www.facebook.com/...",
+        _ => "link bài đăng"
+    };
+
+    /// <summary>YouTube: watch?v= / youtu.be / shorts; TikTok: /video/&lt;số&gt;; nền tảng khác chỉ lưu link (id dạng page_post khó tách đúng).</summary>
+    private static string? ManualRemoteId(SocialPlatform platform, Uri u, ISocialConnector? connector)
+    {
+        if (platform == SocialPlatform.YouTube) return connector?.ParseRemoteId(u.AbsoluteUri);
+        if (platform != SocialPlatform.TikTok) return null;
+        var segments = u.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var i = Array.IndexOf(segments, "video");
+        return i >= 0 && i + 1 < segments.Length && segments[i + 1].Length is > 0 and <= 32 && segments[i + 1].All(char.IsAsciiDigit)
+            ? segments[i + 1] : null;
     }
 
     /// <summary>Kết nối lại thành công: bài bị chặn vì mất quyền được xếp lại (giữ giờ hẹn nếu chưa tới).</summary>
@@ -484,7 +558,7 @@ public sealed class PublicationService(
 
     private async Task ResolveActionsAsync(string publicationId, CancellationToken ct)
     {
-        foreach (var kind in new[] { ActionKinds.PublishNeedsAction, ActionKinds.PublishFailed, ActionKinds.PublishUnknown })
+        foreach (var kind in new[] { ActionKinds.PublishNeedsAction, ActionKinds.PublishFailed, ActionKinds.PublishUnknown, ActionKinds.PublishAwaitingUser })
             await actions.ResolveByRefAsync(kind, publicationId, ct);
     }
 

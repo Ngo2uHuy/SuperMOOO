@@ -18,7 +18,11 @@ public partial class WhiteboardView : UserControl, IAsyncScreen
         DataContext = viewModel;
         clip.EmptyText = "Video vẽ tay phát được ở đây khi dựng xong (chọn job đã xong ở khung Tác vụ).";
         ClipHost.Content = clip;
-        jobs.JobSucceeded += _ => Application.Current?.Dispatcher.BeginInvoke(async () => await viewModel.RefreshLibraryCommand.ExecuteAsync(null));
+        jobs.JobSucceeded += job => Application.Current?.Dispatcher.BeginInvoke(async () =>
+        {
+            await viewModel.RefreshLibraryCommand.ExecuteAsync(null);
+            await viewModel.OnJobSucceededAsync(job);
+        });
         jobs.ResultSelected += (_, path) => clip.Open(path);
         Unloaded += (_, _) =>
         {

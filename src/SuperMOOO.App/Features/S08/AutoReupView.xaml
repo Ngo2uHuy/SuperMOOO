@@ -176,6 +176,7 @@
                       <c:Field Header="Mẫu biến đổi video (khi chọn Reup)" Margin="0">
                         <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding Preset}" DisplayMemberPath="Name" />
                       </c:Field>
+                      <c:ExportTargetPicker DataContext="{Binding ExportPicker}" Margin="0,12,0,0" />
                     </StackPanel>
                   </ui:Card>
                   <ui:Card Style="{StaticResource Section}">
@@ -188,7 +189,7 @@
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
-                          <ui:TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Mặc định: %LOCALAPPDATA%\SuperMOOO.Data\output\AutoReup" />
+                          <ui:TextBox Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Mặc định: &lt;thư mục xuất&gt;\AutoReup (thư mục làm việc: ThanhPham\AutoReup)" />
                           <ui:Button Grid.Column="2" Content="Chọn thư mục…" Icon="{ui:SymbolIcon Folder24}" Command="{Binding BrowseOutputFolderCommand}" />
                         </Grid>
                       </c:Field>

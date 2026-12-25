@@ -14,6 +14,7 @@ Các bước (tự động, tab "3. Chạy tự động"):
 2. Theo dõi ở khung "Tác vụ của màn này"; xong bấm "Mở video".
 
 Mẹo:
+- "Xuất cho" (thẻ "Phụ đề & hình"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Chọn nền tảng thì ô tỉ lệ/độ phân giải tuỳ chỉnh ẩn đi. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Thả nhiều phim vào màn: phim đầu vào ô "Phim nguồn", các phim còn lại vào danh sách chạy hàng loạt. Lựa chọn lần chạy trước (ngôn ngữ, giọng, khổ hình, thư mục xuất…) được nhớ cho lần mở sau.
 - Chọn Nhà cung cấp AI và Model AI ở tab Kịch bản hoặc Chạy tự động trước khi tạo lời bình; có thể bấm Tải danh sách hoặc nhập tên model.
 - Muốn tinh chỉnh bằng dòng thời gian, bấm "Chỉnh trong Timeline" để mở màn Dựng video (Timeline).

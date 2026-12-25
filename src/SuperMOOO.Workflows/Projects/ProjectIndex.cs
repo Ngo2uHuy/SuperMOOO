@@ -19,8 +19,7 @@ public sealed class ProjectIndex(IProjectStore store, ISettingsStore settings)
 
     public string OutputRoot()
     {
-        var root = settings.Get<PathsSettings>("paths").OutputRoot;
-        return string.IsNullOrWhiteSpace(root) ? AppPaths.DefaultOutputRoot : root;
+        return AppPaths.OutputRootFor(settings.Get<PathsSettings>("paths").OutputRoot);
     }
 
     /// <summary>Thư mục dự án cho một nguồn; nguồn khác đường dẫn nhưng trùng tên thì thêm mã ngắn để không ghi đè nhau.</summary>

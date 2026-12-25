@@ -88,6 +88,42 @@
                       <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding Format}" />
                     </c:Field>
                   </Grid>
+                  <c:Field Header="Chất giọng riêng của giọng đang chọn" Hint="Lưu theo giọng, tự áp ở mọi màn dùng giọng này (lồng tiếng, hội thoại, sách nói…).">
+                    <StackPanel>
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="12" />
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="12" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <c:Field Header="Cao độ ±6" Margin="0">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" MinWidth="32" Text="{Binding TonePitch, StringFormat={}{0:+0.#;-0.#;0}}" />
+                            <Slider Minimum="-6" Maximum="6" Value="{Binding TonePitch}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
+                          </DockPanel>
+                        </c:Field>
+                        <c:Field Grid.Column="2" Header="Độ ấm (dB)" Margin="0">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" MinWidth="28" Text="{Binding ToneWarmth, StringFormat={}{0:+0;-0;0}}" />
+                            <Slider Minimum="-6" Maximum="6" Value="{Binding ToneWarmth}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                          </DockPanel>
+                        </c:Field>
+                        <c:Field Grid.Column="4" Header="Độ sáng (dB)" Margin="0">
+                          <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" MinWidth="28" Text="{Binding ToneBrightness, StringFormat={}{0:+0;-0;0}}" />
+                            <Slider Minimum="-6" Maximum="6" Value="{Binding ToneBrightness}" TickFrequency="1" IsSnapToTickEnabled="True" />
+                          </DockPanel>
+                        </c:Field>
+                      </Grid>
+                      <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <ui:Button Content="Nghe thử chất giọng" Icon="{ui:SymbolIcon Speaker224}" Command="{Binding PreviewToneCommand}" Margin="0,0,8,0" />
+                        <ui:Button Content="Lưu cho giọng này" Icon="{ui:SymbolIcon Save24}" Command="{Binding SaveToneCommand}" Margin="0,0,8,0" />
+                        <ui:Button Content="Đặt lại" Icon="{ui:SymbolIcon ArrowReset24}" Command="{Binding ResetToneCommand}" />
+                      </StackPanel>
+                    </StackPanel>
+                  </c:Field>
                 </StackPanel>
               </ui:Card>
 

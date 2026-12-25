@@ -1,0 +1,213 @@
+<UserControl x:Class="SuperMOOO.App.Features.S28.AudiobookView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:c="clr-namespace:SuperMOOO.App.Controls"
+ xmlns:local="clr-namespace:SuperMOOO.App.Features.S28">
+ <DockPanel Margin="{StaticResource PagePadding}">
+  <c:ScreenHeader DockPanel.Dock="Top" Title="Sách nói" Description="Ghép chương audio hoặc đọc văn bản, giữ lời gốc, dịch hoặc kể lại bằng AI, rồi dựng video và audio sách nói có mốc chương.">
+   <StackPanel Orientation="Horizontal">
+    <ui:Button Content="Lưu dự án" Command="{Binding SaveCommand}" IsEnabled="{Binding CanEdit}" />
+    <ui:Button Content="Chuẩn bị lời" Command="{Binding PrepareCommand}" IsEnabled="{Binding NeedsPrepare}" Icon="{ui:SymbolIcon TextEditStyle24}" Margin="8,0,0,0" />
+    <ui:Button Content="Đọc &amp; dựng" Command="{Binding ProduceCommand}" Appearance="Primary" Icon="{ui:SymbolIcon Play24}" Margin="8,0,0,0" />
+   </StackPanel>
+  </c:ScreenHeader>
+  <c:SplitView PrimaryRatio="1.3">
+   <c:SplitView.Primary>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel Margin="0,0,16,0" IsEnabled="{Binding CanEdit}">
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="1. Dự án sách nói" />
+      <WrapPanel Margin="0,0,0,8">
+       <ui:Button Content="Dự án mới" Command="{Binding NewCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Mở dự án" Command="{Binding OpenCommand}" Margin="0,0,8,8" />
+      </WrapPanel>
+      <TextBlock Text="{Binding ProjectPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+      <c:Field Header="Tên sách"><ui:TextBox Text="{Binding Project.Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" /></c:Field>
+      <c:Field Header="Tác giả (ghi vào metadata)"><ui:TextBox Text="{Binding Project.Author, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" /></c:Field>
+     </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="2. Chương" />
+      <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" Text="Kéo-thả file vào danh sách: mỗi file audio/video hoặc .txt là một chương, .epub tách mỗi trang nội dung thành một chương. Tên chương lấy từ tên file, sắp xếp tự nhiên (Chương 2 trước Chương 10)." />
+      <ListBox x:Name="ChapterList" ItemsSource="{Binding Chapters}" SelectedItem="{Binding Selected}" MinHeight="90" MaxHeight="320" AllowDrop="True" DragOver="FileDragOver" Drop="ChapterDrop" Margin="0,0,0,12">
+       <ListBox.ItemTemplate>
+        <DataTemplate>
+         <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,0,12,0" />
+          <TextBlock x:Name="Kind" Text="audio/video" Opacity="0.7" Margin="0,0,12,0" />
+          <TextBlock Text="{Binding ClipStart, StringFormat=từ giây {0:0}}" Opacity="0.7" Margin="0,0,12,0" Visibility="{Binding ClipStart, Converter={StaticResource NotEmptyToVis}}" />
+          <TextBlock Text="{Binding DurationSeconds, StringFormat={}{0:0} giây}" Opacity="0.7" />
+         </StackPanel>
+         <DataTemplate.Triggers><DataTrigger Binding="{Binding IsText}" Value="True"><Setter TargetName="Kind" Property="Text" Value="văn bản" /></DataTrigger></DataTemplate.Triggers>
+        </DataTemplate>
+       </ListBox.ItemTemplate>
+      </ListBox>
+      <WrapPanel>
+       <ui:Button Content="Thêm file…" Command="{Binding AddFilesCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Xoá khỏi sách" Command="{Binding RemoveChapterCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Chuyển lên" Command="{Binding MoveChapterCommand}" CommandParameter="up" Margin="0,0,8,8" />
+       <ui:Button Content="Chuyển xuống" Command="{Binding MoveChapterCommand}" CommandParameter="down" Margin="0,0,8,8" />
+       <ui:Button Content="Sắp theo tên" Command="{Binding SortChaptersCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Nghe chương" Command="{Binding PlaySourceCommand}" Margin="0,0,8,8" />
+      </WrapPanel>
+      <CheckBox Content="Gộp tất cả thành 1 chương (một mốc, tiêu đề là tên sách)" IsChecked="{Binding Project.Options.MergeChapters}" Margin="0,0,0,12" />
+      <Expander Header="Tự tách chương theo khoảng lặng (một file dài)" Margin="0,0,0,12">
+       <StackPanel Margin="0,8,0,0">
+        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" Text="Chọn chương audio dài rồi bấm Tách. Điểm cắt đặt giữa khoảng lặng; kết quả hiện thành các chương để sửa tên. Bỏ một điểm cắt: chọn chương ngay sau điểm đó rồi bấm Gộp với chương trước." />
+        <WrapPanel>
+         <c:Field Header="Ngưỡng lặng (dB)" Width="150" Margin="0,0,12,12"><ui:TextBox Text="{Binding SplitThresholdDb}" /></c:Field>
+         <c:Field Header="Khoảng lặng tối thiểu (giây)" Width="200" Margin="0,0,12,12"><ui:TextBox Text="{Binding SplitMinSilence}" /></c:Field>
+         <c:Field Header="Chương tối thiểu (phút)" Width="180" Margin="0,0,12,12"><ui:TextBox Text="{Binding SplitMinChapterMinutes}" /></c:Field>
+        </WrapPanel>
+        <WrapPanel>
+         <ui:Button Content="Tách chương đã chọn" Command="{Binding SplitBySilenceCommand}" Margin="0,0,8,8" />
+         <ui:Button Content="Gộp với chương trước" Command="{Binding MergeWithPreviousCommand}" Margin="0,0,8,8" />
+        </WrapPanel>
+       </StackPanel>
+      </Expander>
+      <StackPanel DataContext="{Binding Selected}" Visibility="{Binding Converter={StaticResource NotEmptyToVis}}">
+       <c:Field Header="Tên chương"><ui:TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" MaxLength="300" LostFocus="ChapterTitleChanged" /></c:Field>
+       <TextBlock Text="{Binding SourcePath}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" />
+       <c:Field Header="Lời đọc (sửa được trước khi đọc)" Hint="Chế độ dịch/kể lại: bấm Chuẩn bị lời để điền. Chương văn bản ở chế độ giữ nguyên được đọc đúng lời này.">
+        <ui:TextBox Text="{Binding Text}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="180" MaxHeight="420" VerticalScrollBarVisibility="Auto" />
+       </c:Field>
+       <Expander Header="Lời gốc (văn bản hoặc nhận diện giọng)" Margin="0,0,0,8">
+        <ui:TextBox Text="{Binding SourceText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="300" VerticalScrollBarVisibility="Auto" Margin="0,8,0,0" />
+       </Expander>
+       <TextBlock Text="{Binding ImagePath, StringFormat=Ảnh riêng: {0}}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8" Visibility="{Binding ImagePath, Converter={StaticResource NotEmptyToVis}}" />
+      </StackPanel>
+      <WrapPanel>
+       <ui:Button Content="Ảnh riêng cho chương…" Command="{Binding PickChapterImageCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Bỏ ảnh riêng" Command="{Binding ClearChapterImageCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Chuẩn bị lại chương này" Command="{Binding ResetPreparedCommand}" Margin="0,0,8,8" />
+      </WrapPanel>
+     </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="3. Lời đọc" />
+      <RadioButton Content="Giữ nguyên audio gốc (chỉ ghép, chuẩn hoá âm lượng)" IsChecked="{Binding ModeKeep}" GroupName="s28mode" Margin="0,0,0,6" />
+      <RadioButton Content="Dịch sang ngôn ngữ khác rồi đọc lại" IsChecked="{Binding ModeTranslate}" GroupName="s28mode" Margin="0,0,0,6" />
+      <RadioButton Content="Kể lại / tóm tắt bằng AI rồi đọc lại" IsChecked="{Binding ModeRetell}" GroupName="s28mode" Margin="0,0,0,12" />
+      <WrapPanel>
+       <c:Field Header="Ngôn ngữ gốc" Width="280" Margin="0,0,12,12"><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.SourceLanguages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SourceLanguage}" /></c:Field>
+       <c:Field Header="Ngôn ngữ đích" Width="280" Margin="0,0,12,12" IsEnabled="{Binding NeedsPrepare}"><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.TargetLanguages}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding TargetLanguage}" /></c:Field>
+      </WrapPanel>
+      <c:Field Header="Ngữ cảnh dịch (trống = tên sách)" IsEnabled="{Binding ModeTranslate}"><ui:TextBox Text="{Binding Project.Options.TranslationContext}" MaxLength="300" /></c:Field>
+      <StackPanel IsEnabled="{Binding ModeRetell}">
+       <c:Field Header="Kiểu kể lại"><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.RetellStyles}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Project.Options.RetellStyle}" /></c:Field>
+       <c:Field Header="Yêu cầu thêm cho AI" Hint="Ví dụ: giọng kể ấm áp cho thiếu nhi; giữ nguyên tên nhân vật."><ui:TextBox Text="{Binding Project.Options.RetellExtra}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" MaxLength="1000" /></c:Field>
+       <c:LlmPicker DataContext="{Binding Retell}" />
+      </StackPanel>
+      <ui:Button Content="Chuẩn bị lời (pha 1)" Command="{Binding PrepareCommand}" IsEnabled="{Binding NeedsPrepare}" HorizontalAlignment="Left" Margin="0,12,0,0" />
+      <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Pha 1 nhận diện lời chương audio, dịch hoặc viết lại rồi lưu vào dự án. Sửa lời từng chương ở mục 2, sau đó bấm Đọc &amp; dựng. Chương đã chuẩn bị với cùng cấu hình không làm lại." />
+     </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="4. Giọng đọc" />
+      <c:Field Header="Giọng" Hint="Theo ngôn ngữ đích (hoặc ngôn ngữ gốc ở chế độ giữ nguyên, cho chương văn bản). Gồm cả giọng clone.">
+       <DockPanel>
+        <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Stop24}" ToolTip="Dừng phát" Command="{Binding StopAudioCommand}" />
+        <ui:Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Icon="{ui:SymbolIcon Speaker224}" ToolTip="Nghe thử với đầu lời chương đang chọn" Command="{Binding PreviewVoiceCommand}" />
+        <ComboBox ItemsSource="{Binding Voices}" SelectedItem="{Binding SelectedVoice}" DisplayMemberPath="DisplayName" />
+       </DockPanel>
+      </c:Field>
+      <c:Field Header="Tốc độ đọc">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Project.Options.Speed, StringFormat={}{0:0.00}x}" />
+        <Slider Minimum="0.7" Maximum="1.5" Value="{Binding Project.Options.Speed}" TickFrequency="0.05" IsSnapToTickEnabled="True" />
+       </DockPanel>
+      </c:Field>
+      <CheckBox Content="Dùng lại chương đã đọc/đã xử lý (không đọc lại khi lời và giọng không đổi)" IsChecked="{Binding Project.Options.ReuseCache}" />
+     </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="5. Âm thanh" />
+      <c:Field Header="Chuẩn âm lượng đầu ra" Hint="Đo hai lượt (loudnorm) rồi chỉnh cả chương một mức, không bơm to nhỏ. ACX là chuẩn nộp sách nói (Audible)."><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.LoudnessPresets}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Project.Options.Loudness}" /></c:Field>
+      <CheckBox Content="Làm sạch giọng gốc (khử nhiễu nhẹ + giảm tiếng xì), chỉ chế độ giữ nguyên" IsChecked="{Binding Project.Options.CleanVoice}" Margin="0,0,0,12" />
+      <c:Field Header="Nghỉ giữa chương">
+       <DockPanel>
+        <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Project.Options.ChapterGapSeconds, StringFormat={}{0:0.0} giây}" />
+        <Slider Minimum="0" Maximum="5" Value="{Binding Project.Options.ChapterGapSeconds}" TickFrequency="0.5" IsSnapToTickEnabled="True" />
+       </DockPanel>
+      </c:Field>
+      <c:Field Header="Nhạc nền (lặp hết sách, tự hạ khi có lời)">
+       <StackPanel>
+        <TextBlock Text="{Binding Project.Options.BgmPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+        <WrapPanel><ui:Button Content="Chọn nhạc nền…" Command="{Binding PickBgmCommand}" Margin="0,0,8,8" /><ui:Button Content="Bỏ nhạc nền" Command="{Binding ClearBgmCommand}" Margin="0,0,8,8" /></WrapPanel>
+        <DockPanel>
+         <TextBlock DockPanel.Dock="Right" Style="{StaticResource ValueText}" Text="{Binding Project.Options.BgmVolume, StringFormat={}{0:P0}}" />
+         <Slider Minimum="0" Maximum="0.5" Value="{Binding Project.Options.BgmVolume}" TickFrequency="0.01" IsSnapToTickEnabled="True" />
+        </DockPanel>
+       </StackPanel>
+      </c:Field>
+     </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="6. Hình (video)" />
+      <WrapPanel>
+       <c:Field Header="Nền" Width="200" Margin="0,0,12,12"><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.Backgrounds}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Project.Options.Background}" /></c:Field>
+       <c:Field Header="Màu nền (#RRGGBB)" Width="160" Margin="0,0,12,12"><ui:TextBox Text="{Binding Project.Options.BackgroundColor}" MaxLength="7" /></c:Field>
+       <c:Field Header="Chiều cao (16:9)" Width="140" Margin="0,0,12,12" Visibility="{Binding ExportPicker.IsOriginal, Converter={StaticResource BoolToVis}}"><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.Heights}" SelectedItem="{Binding Project.Options.Height}" /></c:Field>
+      </WrapPanel>
+      <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
+      <TextBlock Text="{Binding Project.Options.BackgroundPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6" />
+      <ui:Button Content="Chọn ảnh / video nền…" Command="{Binding PickBackgroundCommand}" HorizontalAlignment="Left" Margin="0,0,0,12" />
+      <WrapPanel>
+       <c:Field Header="Hình động ở đáy" Width="220" Margin="0,0,12,12"><ComboBox ItemsSource="{x:Static local:AudiobookViewModel.Visualizers}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding Project.Options.Visualizer}" /></c:Field>
+       <c:Field Header="Hiện tiêu đề chương (giây)" Width="200" Margin="0,0,12,12"><ui:TextBox Text="{Binding Project.Options.TitleSeconds}" /></c:Field>
+      </WrapPanel>
+      <WrapPanel>
+       <CheckBox Content="Hiện tiêu đề chương" IsChecked="{Binding Project.Options.ShowChapterTitle}" Margin="0,0,16,8" />
+       <CheckBox Content="Phụ đề lời đọc (gắn vào video + xuất .srt)" IsChecked="{Binding Project.Options.Subtitles}" Margin="0,0,16,8" />
+      </WrapPanel>
+      <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Ảnh/màu tĩnh dựng 5 khung/giây nên video dài hàng giờ vẫn nhanh; sóng âm, phổ âm hoặc video nền dựng 25 khung/giây (chậm hơn). Chế độ giữ nguyên + phụ đề sẽ nhận diện giọng từng chương." />
+     </StackPanel>
+    </ui:Card>
+    <ui:Card Style="{StaticResource Section}">
+     <StackPanel>
+      <TextBlock Style="{StaticResource CardTitle}" Text="7. Xuất" />
+      <WrapPanel>
+       <CheckBox Content="Video MP4" IsChecked="{Binding Project.Options.ExportVideo}" Margin="0,0,16,8" />
+       <CheckBox Content="Audio M4B (có chương)" IsChecked="{Binding Project.Options.ExportM4b}" Margin="0,0,16,8" />
+       <CheckBox Content="Audio MP3" IsChecked="{Binding Project.Options.ExportMp3}" Margin="0,0,16,8" />
+       <CheckBox Content="Mốc chương .txt (dán mô tả YouTube)" IsChecked="{Binding Project.Options.ExportChapterList}" Margin="0,0,16,8" />
+      </WrapPanel>
+      <c:Field Header="Thư mục xuất (trống = cạnh file dự án)">
+       <DockPanel>
+        <ui:Button DockPanel.Dock="Right" Content="Chọn…" Command="{Binding PickOutputFolderCommand}" Margin="8,0,0,0" />
+        <ui:TextBox Text="{Binding Project.OutputFolder}" />
+       </DockPanel>
+      </c:Field>
+      <WrapPanel>
+       <ui:Button Content="Đọc &amp; dựng (pha 2)" Command="{Binding ProduceCommand}" Appearance="Primary" Margin="0,0,8,8" />
+       <ui:Button Content="Phát kết quả" Command="{Binding PlayOutputCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Mở thư mục kết quả" Command="{Binding OpenOutputCommand}" Margin="0,0,8,8" />
+       <ui:Button Content="Dọn file tạm" Command="{Binding CleanTempCommand}" Margin="0,0,8,8" />
+      </WrapPanel>
+      <CheckBox Content="Tự dọn file tạm sau khi xuất xong (mất cache nên lần dựng sau chậm hơn)" IsChecked="{Binding Project.Options.AutoCleanTemp}" />
+      <TextBlock Text="{Binding TempInfo}" Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,4,0,0" />
+      <TextBlock Text="{Binding Project.OutputVideoPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Project.OutputM4bPath}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding Project.OutputMp3Path}" Style="{StaticResource Hint}" TextWrapping="Wrap" />
+     </StackPanel>
+    </ui:Card>
+   </StackPanel>
+  </ScrollViewer>
+   </c:SplitView.Primary>
+   <c:SplitView.Secondary>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel>
+    <ui:Card Style="{StaticResource Section}"><StackPanel><TextBlock Text="Nghe / xem trước" Style="{StaticResource CardTitle}" /><ContentControl x:Name="PreviewHost" Height="350" /></StackPanel></ui:Card>
+    <c:JobStatusBar Margin="0,12,0,0" />
+    <c:ScreenJobsPanel x:Name="ScreenJobs" Margin="0,12,0,0" />
+   </StackPanel>
+  </ScrollViewer>
+   </c:SplitView.Secondary>
+  </c:SplitView>
+ </DockPanel>
+</UserControl>

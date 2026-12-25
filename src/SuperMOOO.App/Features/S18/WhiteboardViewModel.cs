@@ -16,6 +16,7 @@ using SuperMOOO.Infrastructure.Tabular;
 using SuperMOOO.Media.Subtitles;
 using SuperMOOO.Publishing.OAuth;
 using SuperMOOO.Workflows.Delivery;
+using SuperMOOO.Workflows;
 using SuperMOOO.Workflows.Steps;
 using SuperMOOO.Workflows.TtsStudio;
 using SuperMOOO.Workflows.Whiteboard;
@@ -28,7 +29,7 @@ public sealed record WhiteboardChoice(string Value, string Label);
 [Service(ServiceLifetime.Transient)]
 public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, ImageProviderRegistry images, IDialogService dialogs,
     WhiteboardService whiteboard, WhiteboardPreviewFeed feed, ISettingsStore settings, OAuthConnectService oauth, SubtitleStylePresets stylePresets,
-    WhiteboardLibraryService library, VoiceSpeed voiceSpeed, IAudioPlayer player, ShellService shell, ModelProfileService models, LlmProviderRegistry llm) : ObservableObject
+    WhiteboardLibraryService library, VoiceSpeed voiceSpeed, IAudioPlayer player, ShellService shell, ModelProfileService models, LlmProviderRegistry llm, WhiteboardRepairService repair) : ObservableObject
 {
     public LlmPickerModel ScriptAi { get; } = new(llm, settings, dialogs);
 
@@ -135,7 +136,17 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
 
     private string[] TopicList() => Topics.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-    partial void OnAspectChanged(string value) => RenderPreview();
+    /// <summary>Chỉ preset 16:9/9:16 (ảnh và cảnh vẽ chỉ có hai khổ này); chọn preset thì khung theo preset.</summary>
+    public ExportTargetPickerModel ExportPicker { get; } = new(t => t.Aspect is "16:9" or "9:16");
+
+    partial void OnAspectChanged(string value)
+    {
+        // Đổi khung tay thì chuyển preset sang khổ cùng nền tảng (nếu có), không thì về "Giữ nguyên".
+        if (ExportPicker.Target is { IsPreset: true } t && t.Aspect != value)
+            ExportPicker.Load(ExportTargets.ForPlatform(t.Platform).FirstOrDefault(x => x.Aspect == value) is { } same
+                ? new ExportSettings(same.Id, ExportPicker.Quality, ExportPicker.Fit) : null);
+        RenderPreview();
+    }
 
     partial void OnSelectedHandChanged(WhiteboardChoice value) => OnPropertyChanged(nameof(IsCustomHand));
 
@@ -167,18 +178,20 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
         SelectedEncoder = Encoders.FirstOrDefault(x => x.Value == f.Encoder) ?? Encoders[0];
         SelectedHand = Hands.FirstOrDefault(x => x.Value == f.Hand.ToString()) ?? Hands[0];
         (CustomHandPath, OutputFolder) = (f.CustomHandPath, f.OutputFolder);
+        ExportPicker.Load(f.Export);
     }
 
     private Task SaveFormAsync() => settings.SetAsync("whiteboard", new WhiteboardFormSettings
     {
         Style = SelectedStyle.Value, Tone = SelectedTone.Value, CustomTone = CustomTone, Language = Language, SceneCount = NumScenes, Aspect = Aspect, Speed = Speed,
         Fps = Fps, Quality = SelectedQuality.Value, Encoder = SelectedEncoder.Value, DrawSpeed = DrawSpeed, ColorFadeSec = ColorFadeSec, TailHoldSec = TailHoldSec,
-        Hand = Enum.Parse<WhiteboardHandStyle>(SelectedHand.Value), CustomHandPath = CustomHandPath, OutputFolder = OutputFolder
+        Hand = Enum.Parse<WhiteboardHandStyle>(SelectedHand.Value), CustomHandPath = CustomHandPath, OutputFolder = OutputFolder, Export = ExportPicker.Export
     });
 
     public async Task LoadAsync()
     {
         feed.SceneReady += OnSceneReady;
+        ExportPicker.Changed += (_, _) => { if (ExportPicker.Target.IsPreset) Aspect = ExportPicker.Target.Aspect; };
         ImageSource = images.Selected.Id;
         Branding.Load();
         LoadForm();
@@ -377,6 +390,100 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
 
     private static string? Empty(string s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
+    // ---- Tab "Sửa cảnh" ----
+    public ObservableCollection<RepairSceneItem> RepairScenes { get; } = [];
+    [ObservableProperty] public partial string RepairTitle { get; set; } = "Chọn video ở tab Thư viện rồi bấm \"Sửa cảnh\".";
+    [ObservableProperty] public partial bool HasRepair { get; set; }
+    private string? _repairVideoDir;
+    private string? _repairDir;
+
+    [RelayCommand]
+    private async Task EditScenesAsync(WhiteboardLibraryItem item)
+    {
+        _repairVideoDir = item.Dir;
+        if (await LoadRepairAsync()) TabIndex = 3;
+        else dialogs.Error("Video này dựng trước khi có tính năng sửa cảnh nên không còn dữ liệu từng cảnh. Dựng lại video mới để sửa được.");
+    }
+
+    [RelayCommand]
+    private Task ReloadRepairAsync() => LoadRepairAsync();
+
+    private async Task<bool> LoadRepairAsync()
+    {
+        if (_repairVideoDir is null) return false;
+        try
+        {
+            var info = await repair.LoadAsync(_repairVideoDir);
+            RepairScenes.Clear();
+            HasRepair = info is not null;
+            _repairDir = info?.Dir;
+            if (info is null) return false;
+            RepairTitle = $"{info.Title} · {info.Scenes.Count} cảnh";
+            foreach (var scene in info.Scenes) RepairScenes.Add(new RepairSceneItem(scene));
+            return true;
+        }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            dialogs.Error($"Không đọc được dữ liệu cảnh: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Job sửa cảnh / dựng lại của màn vừa xong (gọi trên UI thread): nạp lại danh sách cảnh và báo bằng toast.</summary>
+    public async Task OnJobSucceededAsync(JobSnapshot job)
+    {
+        if (PipelineResult.Value(job.Result, "repairOp") is not { } op) return;
+        await LoadRepairAsync();
+        dialogs.Info("Sửa cảnh", op switch { "image" => "Đã tạo lại ảnh cảnh.", "voice" => "Đã đọc lại lời cảnh.", _ => "Đã dựng lại video." });
+        if (op == "rebuild") await RefreshLibraryAsync();
+    }
+
+    private async Task RunRepairAsync(Func<string, Task<string>> enqueue, string message)
+    {
+        if (_repairDir is null) return;
+        try
+        {
+            using var owner = JobOwner.Begin(JobOwner.Screen("S18"));
+            await enqueue(_repairDir);
+            dialogs.Info("Sửa cảnh", message);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            dialogs.Error(e.Message);
+        }
+    }
+
+    [RelayCommand]
+    private Task RegenerateImageAsync(RepairSceneItem scene) =>
+        RunRepairAsync(dir => repair.RegenerateImageAsync(dir, scene.Index, scene.ImagePrompt), $"Đang tạo lại ảnh cảnh {scene.Index} (theo dõi ở khung Tác vụ).");
+
+    [RelayCommand]
+    private Task RewriteVoiceAsync(RepairSceneItem scene) =>
+        RunRepairAsync(dir => repair.RewriteVoiceAsync(dir, scene.Index, scene.Narration), $"Đang đọc lại lời cảnh {scene.Index} (theo dõi ở khung Tác vụ).");
+
+    [RelayCommand]
+    private Task RebuildVideoAsync() =>
+        RunRepairAsync(dir => repair.RebuildAsync(dir), "Đang dựng lại video: chỉ vẽ lại cảnh đã đổi rồi ghép (theo dõi ở khung Tác vụ).");
+
+    [RelayCommand]
+    private async Task ToggleLockAsync(RepairSceneItem scene)
+    {
+        if (_repairDir is null) return;
+        try { await repair.SetLockedAsync(_repairDir, scene.Index, scene.Locked); }
+        catch (Exception e) when (e is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            scene.Locked = !scene.Locked;
+            dialogs.Error(e.Message);
+        }
+    }
+
+    [RelayCommand]
+    private void PlayScene(RepairSceneItem scene)
+    {
+        try { player.Play(scene.AudioPath); }
+        catch (Exception e) when (e is IOException or InvalidOperationException) { dialogs.Error($"Không nghe được: {e.Message}"); }
+    }
+
     [RelayCommand]
     private async Task StartAsync()
     {
@@ -397,7 +504,7 @@ public sealed partial class WhiteboardViewModel(VoiceCatalogService voices, Imag
                     Fps = Fps, Quality = SelectedQuality.Value, Encoder = SelectedEncoder.Value, DrawSpeed = DrawSpeed, ColorFadeSec = ColorFadeSec, TailHoldSec = TailHoldSec,
                     Hand = Enum.Parse<WhiteboardHandStyle>(SelectedHand.Value), CustomHandPath = IsCustomHand ? Empty(CustomHandPath) : null
                 }, ImageProvider = ImageSource.Length > 0 ? ImageSource : null, Branding = Branding.Build(),
-                IntroPath = Empty(IntroPath), OutroPath = Empty(OutroPath),
+                IntroPath = Empty(IntroPath), OutroPath = Empty(OutroPath), Export = ExportPicker.Export,
                 Delivery = DeliverEnabled ? new DeliveryOptions
                 {
                     Mode = DeliveryMode, DestinationIds = Destinations.SelectedIds, Title = DeliveryTitle, Caption = DeliveryCaption,

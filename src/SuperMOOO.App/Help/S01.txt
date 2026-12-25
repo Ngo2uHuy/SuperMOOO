@@ -14,6 +14,7 @@ Các bước:
 7. Bấm "Chạy video đang chọn", hoặc "Chạy hàng loạt…" (cạnh nút chính ở đầu màn) để đưa cả danh sách vào hàng đợi, mỗi nguồn một tác vụ.
 
 Mẹo:
+- "Xuất cho" (tab "4. Hình & tiếng" → "Tỉ lệ khung & tệp chèn"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Chọn nền tảng thì ô "Tỉ lệ khung (tuỳ chỉnh)" ẩn đi. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Thả thư mục vào ô Nguồn là quét ngay các video trong đó. Lựa chọn lần chạy trước (ngôn ngữ, giọng, tốc độ, kiểu phụ đề, khổ hình…) được nhớ cho lần mở sau; bật/tắt và âm lượng nhạc nền lưu ngay khi đổi.
 - "Bóc phụ đề gốc" chỉ chạy ASR rồi mở Biên tập phụ đề để bạn sửa trước.
 - Kéo thanh "Khung xem trước" để xem một khung hình; "Chụp khung / làm ảnh bìa" lưu ảnh.
@@ -26,6 +27,7 @@ Mẹo:
 - "Tách giọng gốc": AI tách bỏ lời gốc, giữ nhạc và hiệu ứng để làm tiếng gốc khi trộn (ducking chỉ hạ nhẹ ~5 dB). Chọn "Chất lượng cao (RoFormer)" (mặc định, sạch lời và giữ nhạc tốt hơn, ~4–5× thời lượng video trên CPU, RAM ~2,1 GB) hoặc "Nhanh (MDX Voc_FT)" (~0,6×, RAM ~1,3 GB). Kết quả lưu cache theo video + model nên chạy lại không tách lại.
 - Dịch vụ dịch/ASR chọn ở Cài đặt → Model AI.
 - Theo dõi tiến độ ở khung "Tác vụ của màn này"; kết quả mở bằng "Mở kết quả" / "Mở thư mục kết quả".
+- Xong mỗi video, app tự kiểm tra thành phẩm (đoạn đen > 1 giây, hình đứng yên > 3 giây, câm > 3 giây, âm lượng lệch xa mức −14 LUFS của nền tảng, đỉnh tiếng > −1 dBTP, thiếu hình/tiếng, file hỏng, sai thời lượng hoặc kích thước "Xuất cho"); vấn đề hiện thành cảnh báo của tác vụ và lưu ở file "<tên video>.qa.json" cạnh video. Kiểm tra lại file bất kỳ ở S13 → "Kiểm tra thành phẩm".
 
 Lưu ý / lỗi thường gặp:
 - Tự tìm vùng/che theo chữ/xoá phụ đề cần AI worker và model "textdet"/"inpaint": vào Cài đặt → AI worker → "Tải model".

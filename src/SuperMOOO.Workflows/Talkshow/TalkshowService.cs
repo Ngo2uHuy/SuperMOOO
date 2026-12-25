@@ -83,6 +83,7 @@ public sealed class TalkshowProject
     public string Music { get; set; } = "";
     public double MusicVolume { get; set; } = 0.06;
     public int Height { get; set; } = 720;
+    public ExportSettings? Export { get; set; }
     public bool Captions { get; set; } = true;
     public bool ScreenKey { get; set; } = true;
     public string? OutputFolder { get; set; }
@@ -104,7 +105,7 @@ public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor sta
     public static string DefaultScenery => Path.Combine(AssetsFolder, "coast.png");
 
     public async Task<IReadOnlyList<TalkshowTurn>> GenerateScriptAsync(string topic, string prompt, int minutes, string language,
-        IProgress<ProgressInfo>? progress, CancellationToken ct, string? providerId = null, string? model = null)
+        IProgress<ProgressInfo>? progress, CancellationToken ct, string? providerId = null, string? model = null, string? lessons = null)
     {
         if (string.IsNullOrWhiteSpace(topic) && string.IsNullOrWhiteSpace(prompt)) throw new ArgumentException("Chọn chủ đề hoặc nhập prompt.");
         if (topic == Topics[^1] && string.IsNullOrWhiteSpace(prompt)) throw new ArgumentException("Nhập prompt cho chủ đề tự chọn.");
@@ -134,7 +135,10 @@ public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor sta
                 ["ending"] = i == parts - 1 ? "Kết thúc có sự thấu hiểu và lời chào ngắn. " : "Chưa kết thúc câu chuyện; mở đường cho phần tiếp theo. ",
                 ["context"] = context.Length > 0 ? "Các đoạn gần nhất để nối mạch:\n" + context[^Math.Min(3500, context.Length)..] : ""
             });
-            var text = (await provider.CompleteAsync(new LlmRequest([new ChatMessage(ChatRole.User, instruction)], Model: model, MaxTokens: 8192, Temperature: 0.8), ct)).Text;
+            ChatMessage[] messages = string.IsNullOrWhiteSpace(lessons)
+                ? [new ChatMessage(ChatRole.User, instruction)]
+                : [new ChatMessage(ChatRole.System, lessons), new ChatMessage(ChatRole.User, instruction)];
+            var text = (await provider.CompleteAsync(new LlmRequest(messages, Model: model, MaxTokens: 8192, Temperature: 0.8), ct)).Text;
             turns.AddRange(TalkshowScript.Parse(text, validate: false));
             if (turns.Count > TalkshowScript.MaxTurns) throw new FormatException($"Kịch bản vượt {TalkshowScript.MaxTurns} lượt thoại; giảm thời lượng.");
         }
@@ -175,7 +179,7 @@ public sealed class TalkshowService(LlmProviderRegistry llm, StageCompositor sta
                 ["stage"] = PipelineResult.Node(new TalkshowStageOptions
                 {
                     Host = p.Host, Guest = p.Guest, Language = p.Language, Stage = stagePath, Scenery = scenery,
-                    Music = p.Music, MusicVolume = p.MusicVolume, Height = p.Height, Captions = p.Captions, ScreenKey = p.ScreenKey
+                    Music = p.Music, MusicVolume = p.MusicVolume, Height = p.Height, Captions = p.Captions, ScreenKey = p.ScreenKey, Export = p.Export
                 })
             }
         };

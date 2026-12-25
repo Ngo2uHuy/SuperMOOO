@@ -38,7 +38,16 @@ public sealed class KaraokeOptions
     public int PitchSemitones { get; set; }
     /// <summary>Tốc độ bài 80–120 %; mốc lời tự co giãn theo.</summary>
     public int TempoPercent { get; set; } = 100;
+    public ExportSettings? Export { get; set; }
     public string? OutputFolder { get; set; }
+    /// <summary>Không dán lời thì tra LRCLIB (chỉ gửi tên bài, nghệ sĩ, thời lượng).</summary>
+    public bool OnlineLyrics { get; set; } = true;
+    /// <summary>Chữ do AI nghe thì nhờ LLM sửa chính tả (giữ số dòng/số từ).</summary>
+    public bool AiSpellFix { get; set; }
+    public string? LlmProvider { get; set; }
+    public string? LlmModel { get; set; }
+    /// <summary>Chỉnh lệch lời -1..+1 s (dương = chữ chạy trễ hơn).</summary>
+    public double LyricsOffset { get; set; }
 }
 
 /// <summary>S27: một bài (video/audio) → tách giọng → nhận diện lời trên giọng → khớp lời → video karaoke + nhạc không lời + .ass/.lrc.</summary>
@@ -88,7 +97,22 @@ public sealed class KaraokeService(IJobQueue jobs, ProjectIndex projects)
     public static IReadOnlyList<string> SplitLyrics(string? text) =>
         (text ?? "").Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
 
-    public async Task<string> StartAsync(string source, KaraokeOptions o, CancellationToken ct = default)
+    /// <summary>Một lượt: chuẩn bị lời rồi dựng luôn (không duyệt).</summary>
+    public Task<string> StartAsync(string source, KaraokeOptions o, CancellationToken ct = default) => EnqueueAsync("karaoke", source, o, null, ct);
+
+    /// <summary>Pha 1 của S27: tải, tách giọng, nhận diện và tìm lời; kết quả state "karaokePrepared" để duyệt.</summary>
+    public Task<string> PrepareAsync(string source, KaraokeOptions o, CancellationToken ct = default) => EnqueueAsync("karaoke_prepare", source, o, null, ct);
+
+    /// <summary>Pha 2: khớp lại lời đã duyệt (<paramref name="lyrics"/>) với transcript đã lưu rồi dựng; tách giọng lấy từ cache.</summary>
+    public async Task<string> BuildAsync(string prepared, string lyrics, KaraokeOptions o, CancellationToken ct = default)
+    {
+        var p = await KaraokePrepared.LoadAsync(prepared, ct);
+        if (!File.Exists(p.Source)) throw new FileNotFoundException("Không còn file bài hát đã chuẩn bị. Bấm \"Chuẩn bị lời\" lại.", p.Source);
+        if (lyrics.Length > MaxLyricsChars) throw new ArgumentException($"Lời bài hát tối đa {MaxLyricsChars:N0} ký tự.");
+        return await EnqueueAsync("karaoke_build", p.Source, o, new KaraokeAlignOptions { Prepared = prepared, Lyrics = lyrics }, ct);
+    }
+
+    private async Task<string> EnqueueAsync(string pipeline, string source, KaraokeOptions o, KaraokeAlignOptions? align, CancellationToken ct)
     {
         var isUrl = SourceKinds.IsUrl(source);
         if (!isUrl && !File.Exists(source)) throw new FileNotFoundException("Không tìm thấy file bài hát.", source);
@@ -98,6 +122,7 @@ public sealed class KaraokeService(IJobQueue jobs, ProjectIndex projects)
         if (o.VocalVolume is < 0 or > 0.3) throw new ArgumentException("Giữ giọng gốc từ 0 đến 30%.");
         if (o.PitchSemitones is < -6 or > 6) throw new ArgumentException("Đổi tone từ -6 đến +6 bán cung.");
         if (o.TempoPercent is < 80 or > 120) throw new ArgumentException("Tốc độ từ 80 đến 120%.");
+        if (o.LyricsOffset is < -1 or > 1) throw new ArgumentException("Chỉnh lệch lời từ -1 đến +1 giây.");
         if (Languages.All(l => l.Code != o.Language)) throw new ArgumentException("Chọn ngôn ngữ lời trong danh sách.");
         switch (o.Background)
         {
@@ -118,19 +143,23 @@ public sealed class KaraokeService(IJobQueue jobs, ProjectIndex projects)
             ["stepOptions"] = new JsonObject
             {
                 ["separate"] = PipelineResult.Node(new SeparateVocalsOptions { Quality = o.SeparationQuality, KeepVocals = true, Required = true }),
-                ["lyrics"] = PipelineResult.Node(new KaraokeLyricsOptions { Language = o.Language, Lyrics = o.Lyrics }),
+                ["lyrics"] = PipelineResult.Node(new KaraokeLyricsOptions { Language = o.Language, Lyrics = o.Lyrics, OnlineLyrics = o.OnlineLyrics,
+                    AiSpellFix = o.AiSpellFix, LlmProvider = o.LlmProvider, LlmModel = o.LlmModel }),
+                ["align"] = align is null ? null : PipelineResult.Node(align),
                 ["render"] = PipelineResult.Node(new KaraokeRenderOptions
                 {
                     Background = o.Background, BackgroundPath = o.BackgroundPath, BackgroundColor = o.BackgroundColor, Zoom = o.Zoom,
                     VocalVolume = o.VocalVolume, TextColor = o.TextColor, SungColor = o.SungColor,
                     FontName = string.IsNullOrWhiteSpace(o.FontName) ? null : o.FontName.Trim(), Title = string.IsNullOrWhiteSpace(o.Title) ? null : o.Title.Trim(),
-                    ShowTitle = o.ShowTitle, PitchSemitones = o.PitchSemitones, TempoPercent = o.TempoPercent
+                    ShowTitle = o.ShowTitle, PitchSemitones = o.PitchSemitones, TempoPercent = o.TempoPercent, Export = o.Export,
+                    LyricsOffset = o.LyricsOffset
                 })
             }
         };
         // Link: tên file kết quả lấy theo file yt-dlp tải về (tên video) thay vì mã url_xxxx.
         if (!isUrl) input["name"] = name;
         SourceKinds.MarkDownload(input);
-        return await jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"Karaoke: {name}", PipelineResult.Pipeline("karaoke", input), JobLane.Media), ct);
+        var label = pipeline switch { "karaoke_prepare" => "Karaoke (chuẩn bị lời)", "karaoke_build" => "Karaoke (dựng)", _ => "Karaoke" };
+        return await jobs.EnqueueAsync(new JobRequest(JobTypes.Pipeline, $"{label}: {name}", PipelineResult.Pipeline(pipeline, input), JobLane.Media), ct);
     }
 }

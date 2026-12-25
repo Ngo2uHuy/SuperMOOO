@@ -91,6 +91,7 @@
                   <ui:Card Style="{StaticResource Section}">
                     <StackPanel>
                       <TextBlock Style="{StaticResource CardTitle}" Text="Khung hình" />
+                      <c:ExportTargetPicker DataContext="{Binding ExportPicker}" />
                       <Grid>
                         <Grid.ColumnDefinitions>
                           <ColumnDefinition Width="*" />

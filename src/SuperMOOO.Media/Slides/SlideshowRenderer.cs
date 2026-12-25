@@ -6,7 +6,7 @@ namespace SuperMOOO.Media.Slides;
 
 /// <param name="Slide">Ảnh (Ken Burns) hoặc video nền (lặp cho đủ thời lượng giọng).</param>
 public sealed record SlideshowOptions(string Slide, string Voiceover, int Height = 1080, bool KenBurns = true, bool Fade = true,
-    bool Waveform = true, string WaveformColor = "#00FFCC", string? Intro = null, string? Outro = null, int Fps = 30);
+    bool Waveform = true, string WaveformColor = "#00FFCC", string? Intro = null, string? Outro = null, int Fps = 30, ExportSettings? Export = null);
 
 /// <summary>Một slide + giọng đọc → video YouTube: Ken Burns bằng zoompan, sóng âm bằng showwaves, fade, intro/outro.</summary>
 [Service]
@@ -20,9 +20,10 @@ public sealed class SlideshowRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, In
         var voice = await AudioInput.FromFileAsync(o.Voiceover, probe, ct);
         if (!File.Exists(o.Slide)) throw new FileNotFoundException("Không tìm thấy slide.", o.Slide);
 
-        var h = Math.Clamp(o.Height, 360, 2160);
-        var w = Fmt.Even(h * 16.0 / 9);
         var fps = Math.Clamp(o.Fps, 15, 60);
+        var plan = ExportPlan.Resolve(o.Export, (0, 0), fps);
+        var h = plan?.Height ?? Math.Clamp(o.Height, 360, 2160);
+        var w = plan?.Width ?? Fmt.Even(h * 16.0 / 9);
         var seconds = voice.Duration.TotalSeconds;
         var isVideo = VideoExt.Contains(Path.GetExtension(o.Slide).ToLowerInvariant());
         var frames = Math.Max(1, (int)Math.Ceiling(seconds * fps));
@@ -33,7 +34,8 @@ public sealed class SlideshowRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, In
             bg = $"[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
                  + $"zoompan=z='1+0.2*on/{frames}':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps={fps},setsar=1";
         else
-            bg = $"[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}";
+            bg = plan is null ? $"[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps}"
+                : $"{plan.FitGraph("0:v", "fit", (0, 0))};[fit]fps={fps}";
         if (o.Fade && seconds >= 3) bg += $",fade=t=in:st=0:d=1,fade=t=out:st={Fmt.N(Math.Max(0.5, seconds - 1), 2)}:d=1";
         bg += "[bg]";
 
@@ -52,12 +54,12 @@ public sealed class SlideshowRenderer(FfmpegRunner ffmpeg, IMediaProbe probe, In
             var body = hasExtras ? Path.Combine(work, "body.mp4") : output;
             var encoder = resources is not null && encoders is not null ? await encoders.SelectAsync(resources.Plan.Encoder, ct) : EncoderProfile.X264;
             await ffmpeg.RunAsync(new FfmpegJob([.. slideIn, "-i", voice.Path, "-filter_complex", graph, "-map", "[vout]", "-map", "1:a",
-                .. encoder.VideoArgs("veryfast", null, 23), "-c:a", "aac", "-b:a", "192k",
+                .. plan?.VideoArgs(encoder, "veryfast") ?? encoder.VideoArgs("veryfast", null, 23), .. plan?.AudioArgs() ?? ["-c:a", "aac", "-b:a", "192k"],
                 "-t", Fmt.N(seconds, 3), "-movflags", "+faststart"], body, voice.Duration, Label: "Dựng video slide"), progress, ct);
 
             if (hasExtras)
                 await concat.ConcatAsync(new[] { o.Intro, body, o.Outro }.Where(f => !string.IsNullOrWhiteSpace(f)).Select(f => f!).ToList(),
-                    output, w, h, fps, new OutputOptions(Preset: "faster", StripMetadata: false), progress, ct);
+                    output, w, h, fps, new OutputOptions(Preset: "faster", StripMetadata: false, Export: o.Export), progress, ct);
         }
         finally
         {

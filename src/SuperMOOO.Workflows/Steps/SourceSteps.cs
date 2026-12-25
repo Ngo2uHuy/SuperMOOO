@@ -28,7 +28,10 @@ public sealed class DownloadStep(IDownloader downloader, DownloadFolders folders
             var result = await downloader.DownloadAsync(new DownloadRequest(url, folders.Resolve(o.Folder), o.Format, o.NoWatermark,
                 Io.Str(c, "cookiePlatform")), c.Progress, ct);
             await outputs.RegisterOutputAsync(result.FilePath, "download", ct);
-            return Io.Out([("source", result.FilePath), ("sourceUrl", url), ("sourceTitle", result.Info.Title ?? "")], result.FilePath);
+            var extra = result.Info.Extra;
+            return Io.Out([("source", result.FilePath), ("sourceUrl", url), ("sourceTitle", result.Info.Title ?? ""), ("sourceUploader", result.Info.Author ?? ""),
+                ("sourceTrack", extra.GetValueOrDefault("track") ?? ""), ("sourceArtist", extra.GetValueOrDefault("artist") ?? ""),
+                ("sourceAlbum", extra.GetValueOrDefault("album") ?? ""), ("sourceDescription", extra.GetValueOrDefault("description") ?? "")], result.FilePath);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

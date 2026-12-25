@@ -33,6 +33,7 @@ public sealed class ReupUiSettings
     public string Fit { get; set; } = "";
     public int Height { get; set; }
     public int Fps { get; set; }
+    public ExportSettings? Export { get; set; }
 }
 
 /// <summary>S06: preset + hiệu ứng reup, giọng đọc kịch bản, xem trước đúng filter graph xuất (D2), xuất đơn/hàng loạt qua pipeline `reup`.</summary>
@@ -83,6 +84,7 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
     public static IReadOnlyList<string> TimeBases { get; } = ["Source", "Output"];
 
     public ReupSettingsModel Settings { get; } = new();
+    public ExportTargetPickerModel ExportPicker { get; } = new(allowCustom: true);
     public SubtitleEditorViewModel Subtitles => subtitleEditor;
     public IReadOnlyList<ReupPreset> Presets => reup.Presets;
     public IReadOnlyList<VoiceEffect> Effects => effects.All;
@@ -132,12 +134,17 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
         if (ReupStudioViewModel.Fits.Contains(saved.Fit)) Settings.Fit = saved.Fit;
         if (Heights.Contains(saved.Height)) Settings.Height = saved.Height;
         if (FpsChoices.Contains(saved.Fps)) Settings.Fps = saved.Fps;
+        ExportPicker.Load(saved.Export ?? ExportTargets.FromLegacyAspect(saved.Aspect));
+        ExportPicker.Changed += (_, _) => { ApplyExportTarget(); SaveSettings(); };
         if (!string.IsNullOrWhiteSpace(saved.OutputFolder) && Directory.Exists(saved.OutputFolder)) OutputFolder = saved.OutputFolder;
 
         Settings.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ReupSettingsModel.Encoder)) RefreshEncodePresets();
+            else if (e.PropertyName is nameof(ReupSettingsModel.Aspect) or nameof(ReupSettingsModel.Height) or nameof(ReupSettingsModel.Fit)
+                     or nameof(ReupSettingsModel.BlurBackground) or nameof(ReupSettingsModel.Fps)) SyncExportPicker();
         };
+        SyncExportPicker();
         await GuardAsync(async () =>
         {
             Encoders.Add("auto");
@@ -173,7 +180,7 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
     private void SaveSettings() => _ = settings.SetAsync("ui.s06", new ReupUiSettings
     {
         PresetId = SelectedPreset?.Id ?? "", Language = Language?.Code ?? "", VoiceId = SelectedVoice?.Id, OutputFolder = OutputFolder,
-        Aspect = Settings.Aspect, Fit = Settings.Fit, Height = Settings.Height, Fps = Settings.Fps
+        Aspect = Settings.Aspect, Fit = Settings.Fit, Height = Settings.Height, Fps = Settings.Fps, Export = ExportPicker.Settings
     });
 
     partial void OnSelectedSourceChanged(string? value)
@@ -225,7 +232,42 @@ public sealed partial class ReupStudioViewModel(ReupStudioService reup, Subtitle
         RefreshEncodePresets();
     }
 
-    private ReupEffectProfile BuildProfile() => Settings.Build(SubtitleEntries.ToDocument(subtitleEditor.Entries, useTranslation: false));
+    private ReupEffectProfile BuildProfile()
+    {
+        var profile = Settings.Build(SubtitleEntries.ToDocument(subtitleEditor.Entries, useTranslation: false));
+        return profile with { Output = profile.Output with { Export = ExportPicker.Export } };
+    }
+
+    private bool _applyingExport;
+
+    /// <summary>Preset "Xuất cho" điền sẵn các ô Khung hình/Đầu ra; vẫn sửa tay được sau đó (bitrate/GOP/AAC theo preset khi xuất).</summary>
+    private void ApplyExportTarget()
+    {
+        if (ExportPicker.Target.IsOriginal) Settings.Aspect = "Original";
+        if (ExportPicker.Export is not { } export || ExportPlan.Resolve(export, (0, 0), 30) is not { } plan) return;
+        _applyingExport = true;
+        try
+        {
+            (Settings.Aspect, Settings.Fit, Settings.BlurBackground) = (plan.ReupCanvas.Aspect, plan.ReupCanvas.Fit, plan.ReupCanvas.BlurBackground);
+            Settings.Height = Math.Min(plan.Width, plan.Height);
+            Settings.Fps = 30;
+            Settings.Bitrate = "";
+        }
+        finally { _applyingExport = false; }
+    }
+
+    /// <summary>
+    /// Picker luôn khớp các ô Khung hình/Đầu ra: nạp mẫu Reup hoặc sửa tay thì chọn preset cùng tỉ lệ + cạnh ngắn (30 fps),
+    /// không preset nào khớp thì "Tuỳ chỉnh"; ô Bitrate có số vẫn giữ preset (số đó thay bitrate của preset).
+    /// </summary>
+    private void SyncExportPicker()
+    {
+        if (_applyingExport) return;
+        var fit = Settings.Fit.Equals("Cover", StringComparison.OrdinalIgnoreCase) ? ExportFits.Crop : Settings.BlurBackground ? ExportFits.Blur : ExportFits.Pad;
+        var match = ExportTargets.Match(Settings.Aspect, Settings.Height, fit, ExportPicker.Settings);
+        if (match is null || (!match.IsOriginal && Settings.Fps != 30)) match = ExportPicker.Settings with { Target = ExportTargets.CustomId };
+        if (match != ExportPicker.Settings) ExportPicker.Load(match);
+    }
 
     /// <summary>Nguồn thêm bằng nút hoặc kéo-thả: file đơn → xem thử/xuất; nhiều file → xử lý hàng loạt.</summary>
     public async Task AddSourcesAsync(IEnumerable<string> paths)

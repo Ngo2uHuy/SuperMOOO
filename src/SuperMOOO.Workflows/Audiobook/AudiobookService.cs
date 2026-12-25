@@ -78,6 +78,48 @@ internal static partial class AudiobookStore
         return result;
     }
 
+    // Đuôi file trung gian renderer tạo trong render\ (WAV chương/sách, concat list, hình chương, ass, text tiêu đề, cues cache, ffmeta).
+    private static readonly string[] TempExtensions = [".wav", ".mp4", ".concat", ".ass", ".txt", ".json", ".ffmeta", ".tmp"];
+
+    /// <summary>Thư mục render của dự án (không tạo mới).</summary>
+    internal static string RenderFolder(string path, AudiobookProject project) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, Path.GetFileNameWithoutExtension(path) + ".assets", project.Id, "render");
+
+    /// <summary>
+    /// File trung gian trong render\ của dự án. Chỉ liệt kê đúng thư mục này theo đuôi đã biết và bỏ file trùng đường dẫn xuất cuối,
+    /// phòng khi người dùng đặt thư mục xuất trùng thư mục render.
+    /// </summary>
+    internal static List<FileInfo> TempFiles(string folder, AudiobookProject project)
+    {
+        if (!Directory.Exists(folder)) return [];
+        var keep = new[] { project.OutputVideoPath, project.OutputM4bPath, project.OutputMp3Path, project.ChaptersPath, project.SubtitlePath }
+            .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => Path.GetFullPath(p!)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)
+            .Where(f => TempExtensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase) && !keep.Contains(f.FullName))];
+    }
+
+    /// <summary>Xoá file trung gian (và thư mục con rỗng); file đang bị khoá thì bỏ qua. Trả số file và byte đã xoá.</summary>
+    internal static (int Files, long Bytes) CleanTemp(string folder, AudiobookProject project)
+    {
+        int files = 0;
+        long bytes = 0;
+        foreach (var file in TempFiles(folder, project))
+        {
+            try
+            {
+                var length = file.Length;
+                file.Delete();
+                files++;
+                bytes += length;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* đang dùng, dọn lần sau */ }
+        }
+        if (Directory.Exists(folder))
+            foreach (var dir in Directory.EnumerateDirectories(folder, "*", SearchOption.AllDirectories).OrderByDescending(d => d.Length))
+                try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (IOException) { /* thư mục đang mở */ }
+        return (files, bytes);
+    }
+
     /// <summary>Đường dẫn + kích thước + giờ sửa: đủ phát hiện file nguồn đổi mà không phải băm file audio hàng giờ.</summary>
     internal static object Stamp(string path)
     {
@@ -184,6 +226,21 @@ public sealed partial class AudiobookService(IJobQueue jobs, AudiobookTranscribe
 
     public Task RenderAsync(AudiobookProject project, string path, IProgress<ProgressInfo>? progress, CancellationToken ct) =>
         renderer.RenderAsync(project, path, progress, ct);
+
+    /// <summary>Số file và dung lượng trung gian trong thư mục render của dự án (WAV chương/sách, hình chương, cache đọc).</summary>
+    public (int Files, long Bytes) MeasureTemp(AudiobookProject project, string path)
+    {
+        var files = AudiobookStore.TempFiles(AudiobookStore.RenderFolder(path, project), project);
+        return (files.Count, files.Sum(f => f.Length));
+    }
+
+    /// <summary>Dọn file trung gian; từ chối khi còn tác vụ sách nói đang chạy/chờ (không phân biệt được dự án nên chặn chung).</summary>
+    public async Task<(int Files, long Bytes)> CleanTempAsync(AudiobookProject project, string path, CancellationToken ct = default)
+    {
+        var active = await jobs.ListAsync(new JobQuery(JobType, [JobStatus.Queued, JobStatus.Running], Limit: 1), ct);
+        if (active.Count > 0) throw new InvalidOperationException("Đang có tác vụ sách nói chạy hoặc chờ. Đợi xong rồi dọn file tạm.");
+        return AudiobookStore.CleanTemp(AudiobookStore.RenderFolder(path, project), project);
+    }
 
     /// <summary>
     /// Tách một chương audio dài thành nhiều chương ở giữa các khoảng lặng (silencedetect). Điểm cắt chọn tham lam từ đầu file:
@@ -297,7 +354,11 @@ public sealed partial class AudiobookService(IJobQueue jobs, AudiobookTranscribe
             var translated = await translator.TranslateAsync(batch.Select(b => b.Text).ToList(), new TranslateOptions(source, target, context), ct);
             if (translated.Count != batch.Length) throw new InvalidOperationException($"Bộ dịch trả {translated.Count} câu cho {batch.Length} câu nguồn.");
             for (var k = 0; k < batch.Length; k++)
-                result.Append(translated[k].Trim()).Append(batch[k].EndsParagraph ? "\n\n" : " ");
+            {
+                result.Append(translated[k].Trim());
+                if (batch[k].PauseAfter is { } pause) result.Append(' ').Append(SubtitleTimingGenerator.PauseTagText(pause));
+                result.Append(batch[k].EndsParagraph ? "\n\n" : " ");
+            }
         }
         return result.ToString().Trim();
     }
@@ -370,7 +431,10 @@ public sealed class AudiobookJobHandler(IServiceProvider services) : IJobHandler
                 return new JsonObject { ["projectPath"] = path };
             }
             await service.RenderAsync(project, path, context.Progress, ct);
-            return new JsonObject { ["projectPath"] = path, ["outputPath"] = project.OutputVideoPath ?? project.OutputM4bPath ?? project.OutputMp3Path };
+            var warnings = project.OutputVideoPath is { } video
+                ? await Media.Ffmpeg.ExportPlan.CheckAsync(services.GetRequiredService<IMediaProbe>(), project.Options.Export, video, null, ct) : [];
+            return new JsonObject { ["projectPath"] = path, ["outputPath"] = project.OutputVideoPath ?? project.OutputM4bPath ?? project.OutputMp3Path,
+                ["state"] = warnings.Count > 0 ? new JsonObject { ["warnings"] = string.Join('\n', warnings) } : null };
         }
         finally { gate.Release(); }
     }

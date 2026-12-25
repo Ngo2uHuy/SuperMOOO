@@ -74,6 +74,7 @@ public sealed class MovieReviewUiSettings
     public double Fade { get; set; }
     public string Aspect { get; set; } = "";
     public int Height { get; set; }
+    public ExportSettings? Export { get; set; }
     public double Volume { get; set; }
     public string MusicPath { get; set; } = "";
     public double MusicVolume { get; set; }
@@ -106,6 +107,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
         [new("review", "Review có nhận xét"), new("summary", "Tóm tắt theo diễn biến"), new("highlights", "Các điểm nổi bật")];
 
     public static IReadOnlyList<string> Aspects { get; } = ["Original", "9:16", "16:9", "1:1", "4:5", "3:4"];
+    public ExportTargetPickerModel ExportPicker { get; } = new();
     public static IReadOnlyList<int> Heights { get; } = [360, 480, 720, 1080];
     public IReadOnlyList<LanguageChoice> Languages { get; } = [.. LanguageCatalog.All.Select(l => new LanguageChoice(l.Code, $"{l.Name} ({l.Code})"))];
     public IReadOnlyList<ScriptStyle> Styles => review.Styles;
@@ -222,6 +224,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
         CardCaptions = ui.CardCaptions; GenerateThumbnail = ui.GenerateThumbnail; Captions = ui.Captions; Fade = ui.Fade;
         Aspect = Aspects.Contains(ui.Aspect) ? ui.Aspect : "Original";
         Height = Heights.Contains(ui.Height) ? ui.Height : 720;
+        ExportPicker.Load(ui.Export ?? ExportTargets.FromLegacyAspect(Aspect));
         Volume = ui.Volume; MusicVolume = ui.MusicVolume; EachSceneOwnFile = ui.EachSceneOwnFile;
         // Tệp/thư mục đã bị xoá thì bỏ, tránh job fail vì đường dẫn cũ.
         MusicPath = File.Exists(ui.MusicPath) ? ui.MusicPath : "";
@@ -234,7 +237,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
     {
         Saved = true, Language = Language?.Code ?? "", Style = SelectedStyle?.Id ?? "", NumScenes = NumScenes, ScenePace = ScenePace,
         NarratorVoiceId = NarratorVoice?.Id ?? "", DialogVoiceId = DialogVoice?.Id ?? "", Speed = Speed, CaptionColor = CaptionColor,
-        CardCaptions = CardCaptions, GenerateThumbnail = GenerateThumbnail, Captions = Captions, Fade = Fade, Aspect = Aspect, Height = Height,
+        CardCaptions = CardCaptions, GenerateThumbnail = GenerateThumbnail, Captions = Captions, Fade = Fade, Aspect = Aspect, Height = Height, Export = ExportPicker.Settings,
         Volume = Volume, MusicPath = MusicPath, MusicVolume = MusicVolume, EachSceneOwnFile = EachSceneOwnFile, OutputFolder = OutputFolder,
         AutoMode = AutoMode.Value, TargetSeconds = TargetSeconds, UseAi = UseAi, Narrate = Narrate, Translate = Translate,
         SplitEvenly = SplitEvenly, SegmentSeconds = SegmentSeconds
@@ -463,7 +466,7 @@ public sealed partial class MovieReviewViewModel(MovieReviewService review, Voic
             Mode = AutoMode.Value, TargetSeconds = TargetSeconds, Ai = UseAi, Style = SelectedStyle?.PromptText ?? "Kịch tính", Language = Language?.Code ?? "vi",
             ProviderId = ScriptAi.ProviderId, Model = ScriptAi.Model,
             Translate = Translate, Narration = Narrate, VoiceId = NarratorVoice?.Id ?? "", DialogVoiceId = DialogVoice?.Id, Speed = Speed, Aspect = Aspect,
-            Height = Height, Fade = Fade, Captions = Captions, CaptionColor = CaptionColor, CardCaptions = CardCaptions, Volume = Volume,
+            Height = Height, Export = ExportPicker.Export, Fade = Fade, Captions = Captions, CaptionColor = CaptionColor, CardCaptions = CardCaptions, Volume = Volume,
             MusicPath = MusicPath.Length > 0 ? MusicPath : null, MusicVolume = MusicVolume,
             ExportMode = EachSceneOwnFile ? ExportMode.Individual : ExportMode.Montage, Thumbnail = GenerateThumbnail, SegmentSeconds = SplitEvenly ? SegmentSeconds : 0,
             SrtPath = SrtPath.Length > 0 ? SrtPath : null, OutputFolder = OutputFolder.Length > 0 ? OutputFolder : null

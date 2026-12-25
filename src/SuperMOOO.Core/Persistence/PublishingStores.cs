@@ -124,6 +124,11 @@ public interface IDestinationRepository
     Task<SocialDestination?> GetAsync(string id, CancellationToken ct);
     /// <summary>Upsert theo (connection_id, remote_id) trong 1 transaction; kênh không còn trong <paramref name="current"/> → removed_utc (không xóa vì publication còn tham chiếu).</summary>
     Task SyncAsync(string connectionId, SocialPlatform platform, IReadOnlyList<DestinationSnapshot> current, DateTimeOffset now, CancellationToken ct);
+    /// <summary>
+    /// Đích đại diện tài khoản phiên web (remote_id "web-session"): <paramref name="active"/> = tạo/hiện lại, false = ẩn bằng removed_utc
+    /// (giữ lịch sử bài). Chỉ đụng đúng hàng này; kênh OAuth của tài khoản giữ nguyên.
+    /// </summary>
+    Task SetWebDestinationAsync(string connectionId, SocialPlatform platform, string title, bool active, DateTimeOffset now, CancellationToken ct);
 }
 
 public sealed record PublicationQuery(
@@ -389,4 +394,17 @@ public interface IProductionConfigRepository
     Task<IReadOnlyList<CampaignProduction>> ListCampaignsAsync(CancellationToken ct);
     Task SaveCampaignAsync(CampaignProduction settings, DateTimeOffset now, CancellationToken ct);
     Task SetReplenishingAsync(string campaignId, bool value, CancellationToken ct);
+}
+
+public interface IChannelLessonRepository
+{
+    /// <summary>Video đã đăng (Published, có remote id) của kênh trước <paramref name="publishedBeforeUtc"/>, cũ → mới.</summary>
+    Task<IReadOnlyList<LearningPost>> ListPostsAsync(string destinationId, DateTimeOffset publishedBeforeUtc, CancellationToken ct);
+    /// <param name="destinationIds">null = mọi kênh.</param>
+    /// <param name="status">null = mọi trạng thái.</param>
+    Task<IReadOnlyList<ChannelLesson>> ListAsync(IReadOnlyCollection<string>? destinationIds, string? status, CancellationToken ct);
+    /// <summary>Xoá bài học Đề xuất cũ của kênh rồi thêm bộ mới (bài đã duyệt/bỏ giữ nguyên).</summary>
+    Task ReplaceProposedAsync(string destinationId, IReadOnlyList<ChannelLesson> lessons, CancellationToken ct);
+    /// <summary>false = không tìm thấy bài học.</summary>
+    Task<bool> SetStatusAsync(string id, string status, DateTimeOffset now, CancellationToken ct);
 }

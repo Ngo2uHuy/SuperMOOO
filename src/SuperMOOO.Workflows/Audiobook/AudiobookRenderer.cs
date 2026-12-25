@@ -143,7 +143,8 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
                 project.OutputVideoPath = stem + ".mp4";
                 // Ghép hình qua concat demuxer thẳng vào lệnh mux: không tạo thêm một bản video câm dài cả sách.
                 await ffmpeg.RunAsync(new FfmpegJob(["-f", "concat", "-safe", "0", "-i", await ConcatListAsync(folder, clips, ct), "-i", final, "-f", "ffmetadata", "-i", metadata,
-                    "-map", "0:v:0", "-map", "1:a:0", "-map_metadata", "2", "-map_chapters", "2", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+                    "-map", "0:v:0", "-map", "1:a:0", "-map_metadata", "2", "-map_chapters", "2", "-c:v", "copy", "-c:a", "aac",
+                    "-b:a", $"{ExportPlan.Resolve(o.Export, (0, 0), fps)?.AudioKbps ?? 160}k",
                     "-t", Fmt.N(total, 3), "-movflags", "+faststart"], project.OutputVideoPath, TimeSpan.FromSeconds(total), Label: "Xuất video sách nói"),
                     Stage(progress, 0.96, 0.03), ct);
             }
@@ -166,7 +167,8 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
         foreach (var file in new[] { project.OutputVideoPath, project.OutputM4bPath, project.OutputMp3Path, project.ChaptersPath, project.SubtitlePath })
             if (file is not null) await outputs.RegisterOutputAsync(file, "audiobook", ct);
         await AudiobookStore.SaveAsync(project, projectPath, ct);
-        progress?.Report(new ProgressInfo(1, $"Đã xuất sách nói vào {outDir}"));
+        var cleaned = o.AutoCleanTemp ? AudiobookStore.CleanTemp(folder, project) : default;
+        progress?.Report(new ProgressInfo(1, $"Đã xuất sách nói vào {outDir}" + (cleaned.Files > 0 ? $"; đã dọn {cleaned.Files} file tạm ({cleaned.Bytes / 1048576.0:0.#} MB)" : "")));
     }
 
     internal static bool NeedsTts(AudiobookChapter chapter, AudiobookOptions o) => o.Mode != AudiobookModes.Keep || chapter.IsText;
@@ -237,7 +239,7 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
         {
             var seconds = WavFile.DescribeFile(files[n]).Duration.TotalSeconds;
             segments.Add(new DubSegment(files[n], TimeSpan.FromSeconds(cursor)));
-            var lines = SubtitleTimingGenerator.Split(blocks[n].Text);
+            var lines = SubtitleTimingGenerator.Split(SpeechTags.Strip(blocks[n].Text));
             var chars = Math.Max(1, lines.Sum(l => l.Length));
             var (lead, tail) = edges[n];
             var spoken = Math.Max(0.1, seconds - lead.TotalSeconds - tail.TotalSeconds);
@@ -250,7 +252,7 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
             }
             cursor += seconds;
             if (n + 1 < files.Count)
-                cursor += Math.Max(0, (blocks[n].EndsParagraph ? ParagraphGap : BlockGap) - tail.TotalSeconds - edges[n + 1].Lead.TotalSeconds);
+                cursor += Math.Max(0, (blocks[n].PauseAfter ?? (blocks[n].EndsParagraph ? ParagraphGap : BlockGap)) - tail.TotalSeconds - edges[n + 1].Lead.TotalSeconds);
         }
         var raw = Path.Combine(dir, "raw.wav");
         await assembler.AssembleAsync(segments, TimeSpan.FromSeconds(cursor), raw, AudioMixer.SampleRate, null, ct);
@@ -324,7 +326,9 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
         EncoderProfile encoder, string folder, IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
         var o = project.Options;
-        var h = o.Height; var w = h * 16 / 9;
+        // fps nguồn ở đây là nhịp dựng (5/10/25 fps) nên preset giữ nguyên, không ép 30.
+        var plan = ExportPlan.Resolve(o.Export, (0, 0), fps);
+        var (w, h) = plan is null ? (o.Height * 16 / 9, o.Height) : (plan.Width, plan.Height);
         var image = File.Exists(part.Chapter.ImagePath) ? part.Chapter.ImagePath : o.Background == AudiobookBackgrounds.Image ? o.BackgroundPath : null;
         var video = image is null && o.Background == AudiobookBackgrounds.Video ? o.BackgroundPath : null;
         if (o.Background == AudiobookBackgrounds.Image && !File.Exists(image))
@@ -336,7 +340,7 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
         var visual = o.Visualizer != AudiobookVisualizers.None;
         var key = MusicProjectStore.Hash(new
         {
-            version = 1, encoder.Key, fps, frames, h,
+            version = 1, encoder.Key, fps, frames, h, export = plan is null ? null : new { w, plan.Fit, plan.Quality, plan.Target.Id },
             background = image is not null ? AudiobookStore.Stamp(image) : video is not null ? AudiobookStore.Stamp(video) : o.BackgroundColor,
             title, o.TitleSeconds, cues = cues.Count == 0 ? null : MusicProjectStore.Hash(cues),
             visual = visual ? new { o.Visualizer, audio = Path.GetFileName(audio), offset } : null
@@ -350,7 +354,9 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
         else if (video is not null) args.AddRange(["-stream_loop", "-1", "-i", video]);
         else args.AddRange(["-f", "lavfi", "-i", $"color=c=0x{o.BackgroundColor[1..]}:s={w}x{h}:r={rate}"]);
         if (visual) args.AddRange(["-ss", Fmt.N(offset, 3), "-i", audio]);
-        var filters = new StringBuilder($"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={rate},format=yuv420p[bg]");
+        var filters = new StringBuilder(plan is null || (image is null && video is null)
+            ? $"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={rate},format=yuv420p[bg]"
+            : $"{plan.FitGraph("0:v", "fit", (0, 0))};[fit]fps={rate},format=yuv420p[bg]");
         var last = "bg";
         if (o.Visualizer == AudiobookVisualizers.Waves)
             filters.Append($";[1:a]aformat=channel_layouts=mono,showwaves=s={w - 80}x{h / 7}:mode=cline:rate={rate}:colors=white@0.8[vis]");
@@ -376,9 +382,9 @@ public sealed class AudiobookRenderer(TtsService tts, VoiceSpeed voiceSpeed, Dub
         }
         filters.Append($";[{last}]{(chain.Count == 0 ? "null" : string.Join(',', chain))}[v]");
         args.AddRange(["-filter_complex", filters.ToString(), "-map", "[v]", "-frames:v", frames.ToString(CultureInfo.InvariantCulture), "-an", "-r", rate]);
-        args.AddRange(encoder.VideoArgs("veryfast", null, 23));
+        args.AddRange(plan?.VideoArgs(encoder, "veryfast") ?? encoder.VideoArgs("veryfast", null, 23));
         if (encoder == EncoderProfile.X264 && video is null && !visual) args.AddRange(["-tune", "stillimage"]);
-        args.AddRange(["-g", (fps * 10).ToString(CultureInfo.InvariantCulture)]);
+        if (plan is null) args.AddRange(["-g", (fps * 10).ToString(CultureInfo.InvariantCulture)]);
         await ffmpeg.RunAsync(new FfmpegJob(args, clip, TimeSpan.FromSeconds(frames / (double)fps), folder, "Dựng hình: " + part.Chapter.Title), progress, ct);
         return clip;
     }

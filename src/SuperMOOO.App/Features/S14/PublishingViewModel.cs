@@ -9,12 +9,17 @@ namespace SuperMOOO.App.Features.S14;
 
 public sealed record PostRow(
     string Id, string Platform, string Destination, string Title, string RawStatus, string Status, string Scheduled, int Attempts, string Error,
-    bool CanCancel, bool CanRetry, bool IsUnknown, bool IsDraft, string? RemoteUrl)
+    bool CanCancel, bool CanRetry, bool IsUnknown, bool IsDraft, string? RemoteUrl, bool IsManual = false)
 {
-    public static PostRow From(PublicationDto p) => new(
-        p.Id, Labels.Term(p.Platform), p.DestinationTitle, p.Title, p.Status, PublishLabels.Status(p.Status),
-        p.ScheduledUtc is { } at ? VietnamTimeText(at) : "", p.Attempts, p.LastError ?? "", p.CanCancel, p.CanRetry,
-        p.Status == nameof(PublicationStatus.Unknown), p.Status == nameof(PublicationStatus.Draft), p.RemoteUrl);
+    // Đăng thủ công (phiên web) = AwaitingUser chưa có remote id; TikTok API chờ hoàn tất trong app đã có publish id.
+    public static PostRow From(PublicationDto p)
+    {
+        var manual = p.Status == nameof(PublicationStatus.AwaitingUser) && p.RemoteId is null;
+        return new(p.Id, Labels.Term(p.Platform), p.DestinationTitle, p.Title, p.Status,
+            manual ? "Chờ bạn đăng thủ công" : PublishLabels.Status(p.Status),
+            p.ScheduledUtc is { } at ? VietnamTimeText(at) : "", p.Attempts, p.LastError ?? "", p.CanCancel, p.CanRetry,
+            p.Status == nameof(PublicationStatus.Unknown), p.Status == nameof(PublicationStatus.Draft), p.RemoteUrl, manual);
+    }
 
     public static string VietnamTimeText(DateTimeOffset value) =>
         SuperMOOO.Publishing.Scheduling.VietnamTime.ToLocal(value).ToString("dd/MM/yyyy HH:mm");
@@ -113,7 +118,7 @@ public sealed partial class PublishingViewModel : ObservableObject
     {
         var postActions = new PostActions(publications, dialogs);
         Today = new TodayViewModel(publications, actions, postActions, dialogs, ipGuard);
-        Posts = new PostsViewModel(publications, postActions, dialogs);
+        Posts = new PostsViewModel(publications, postActions, dialogs, contents);
         Calendar = new CalendarViewModel(publications);
         Analytics = new AnalyticsViewModel(analytics, dialogs, campaignRepository, sourceRepository, countryReport).Init();
         Compose = new ComposeViewModel(publications, oauth, platform, contents, llm, postActions, dialogs, ingest, handoff, settings, mediaPreparer, publishSettings);

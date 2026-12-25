@@ -3,8 +3,8 @@ using SuperMOOO.Media.Subtitles;
 
 namespace SuperMOOO.Workflows.Karaoke;
 
-/// <summary>Dòng karaoke đã có mốc; MatchedRatio = tỉ lệ từ/ký tự lời dán khớp được với ASR (1 khi dùng chữ ASR).</summary>
-public sealed record KaraokeLines(IReadOnlyList<SubtitleCue> Lines, double MatchedRatio);
+/// <summary>Dòng karaoke đã có mốc; MatchedRatio = tỉ lệ từ/ký tự lời dán khớp được với ASR (1 khi dùng chữ ASR); Offset = lệch (giây) đã cộng vào mốc LRC.</summary>
+public sealed record KaraokeLines(IReadOnlyList<SubtitleCue> Lines, double MatchedRatio, double Offset = 0);
 
 /// <summary>
 /// Gắn mốc thời gian cho lời bài hát: không có lời dán thì dùng chữ ASR (chia dòng theo chỗ nghỉ); có lời thì căn lời dán với chữ ASR bằng
@@ -22,7 +22,8 @@ public static class LyricAligner
 
     public static bool IsSpaced(string language) => !Unspaced.Contains(Primary(language));
 
-    public static KaraokeLines Build(Transcript transcript, IReadOnlyList<string> lyrics, string language)
+    /// <param name="lineStarts">Mốc đầu dòng của lời đồng bộ (LRC, cùng số dòng với <paramref name="lyrics"/>): làm điểm neo, lệch toàn cục so với giọng tự bù.</param>
+    public static KaraokeLines Build(Transcript transcript, IReadOnlyList<string> lyrics, string language, IReadOnlyList<double>? lineStarts = null)
     {
         var spaced = IsSpaced(language);
         var words = transcript.Segments.SelectMany(s => s.Words ?? []).Where(w => w.Text.Trim().Length > 0 && w.End >= w.Start)
@@ -33,6 +34,7 @@ public static class LyricAligner
         var units = spaced ? WordUnits(lines) : SegmentUnits(lines, language);
         var matched = spaced ? AlignWords(units, words) : AlignChars(units, words);
         if (NeedsAsrClusters(language)) units = MergeClusters(units);
+        var offset = lineStarts is { } anchors && anchors.Count == lines.Count && lyrics.Count == lines.Count ? Anchor(units, anchors) : 0;
         Interpolate(units, words, transcript.Duration.TotalSeconds, spaced);
 
         var cues = new List<SubtitleCue>();
@@ -46,7 +48,49 @@ public static class LyricAligner
             cues.Add(new SubtitleCue(cues.Count + 1, start, end, lines[group.Key], timings));
         }
 
-        return new KaraokeLines(cues, matched);
+        return new KaraokeLines(cues, matched, offset);
+    }
+
+    /// <summary>
+    /// Lời đồng bộ: lệch toàn cục = trung vị (mốc từ đầu dòng khớp ASR − mốc LRC) (bản MV hay có dạo đầu dài hơn bản audio). Từ khớp nằm ngoài
+    /// khung dòng của nó (điệp khúc lặp khớp nhầm lượt) bị bỏ khớp; dòng mà từ đầu không khớp được thì neo đúng mốc LRC đã bù lệch.
+    /// </summary>
+    private static double Anchor(List<Unit> units, IReadOnlyList<double> starts)
+    {
+        var diffs = units.Where(u => u.LineStart && u.Matched).Select(u => u.Start!.Value - starts[u.Line]).Order().ToList();
+        var offset = diffs.Count >= 3 ? diffs[diffs.Count / 2] : 0;
+        foreach (var u in units.Where(u => u.Matched))
+        {
+            var lo = starts[u.Line] + offset - 2;
+            var hi = (u.Line + 1 < starts.Count ? starts[u.Line + 1] : double.MaxValue - 10) + offset + 1;
+            if (u.Start < lo || u.Start > hi) (u.Start, u.End, u.AsrWord) = (null, null, -1);
+        }
+
+        for (var i = 0; i < units.Count; i++)
+        {
+            var u = units[i];
+            if (!u.LineStart) continue;
+            var t = Math.Max(0, starts[u.Line] + offset);
+            if (u.Start is { } s0)
+            {
+                // Whisper hay gán phần ngân dài của từ trước cho từ đầu câu (đo: lệch -1 đến -2 s so với LRC): lệch quá 0,6 s thì tin mốc LRC.
+                if (Math.Abs(s0 - t) <= 0.6) continue;
+                var after = units.Skip(i + 1).FirstOrDefault(x => x.Start is not null)?.Start ?? double.MaxValue;
+                var before = i > 0 ? units[i - 1] : null;
+                if (t >= after - 0.1 || before?.Start >= t) continue;
+                if (before?.End > t) before.End = t;
+                u.Start = t;
+                u.End = Math.Min(Math.Max(u.End!.Value, t + 0.3), after);
+                continue;
+            }
+            var prev = units.Take(i).LastOrDefault(x => x.End is not null)?.End ?? 0;
+            var next = units.Skip(i + 1).FirstOrDefault(x => x.Start is not null)?.Start ?? double.MaxValue;
+            if (t < prev || t >= next) continue;
+            u.Start = t;
+            u.End = Math.Min(t + 0.4, next);
+        }
+
+        return offset;
     }
 
     private sealed class Unit(string text, int line, bool lineStart, int weight)
@@ -71,18 +115,36 @@ public static class LyricAligner
     {
         var spaced = IsSpaced(language);
         var cues = new List<SubtitleCue>();
+        var parts = new List<List<WordTiming>>();
         foreach (var segment in transcript.Segments.Where(s => s.End > s.Start && s.Text.Trim().Length > 0))
         {
             var words = segment.Words is { Count: > 0 } w
                 ? spaced ? w.Where(x => x.Text.Trim().Length > 0).Select(x => x with { Text = x.Text.Trim() }).ToList() : Resegment(w, language)
                 : Spread(segment, language);
             if (words.Count == 0) continue;
-            foreach (var part in Split(words, spaced))
-                cues.Add(new SubtitleCue(cues.Count + 1, part[0].Start, part.Max(x => x.End), string.Join(spaced ? " " : "", part.Select(x => x.Text)), part));
+            parts.AddRange(Split(words, spaced));
         }
 
+        // Dòng quá ngắn (một hai từ lọt ra ở đầu/cuối đoạn Whisper) gộp vào dòng bên cạnh có khoảng nghỉ nhỏ hơn.
+        for (var k = 0; k < parts.Count && parts.Count > 1;)
+        {
+            if (Size(parts[k], spaced) >= MinLine(spaced)) { k++; continue; }
+            var before = k > 0 ? (parts[k][0].Start - parts[k - 1][^1].End).TotalSeconds : double.MaxValue;
+            var after = k + 1 < parts.Count ? (parts[k + 1][0].Start - parts[k][^1].End).TotalSeconds : double.MaxValue;
+            var into = before <= after ? k - 1 : k + 1;
+            if (Math.Min(before, after) > 3 || Size(parts[k], spaced) + Size(parts[into], spaced) > MaxLine(spaced) + 4) { k++; continue; }
+            if (into < k) { parts[into].AddRange(parts[k]); parts.RemoveAt(k); }
+            else { parts[into].InsertRange(0, parts[k]); parts.RemoveAt(k); }
+        }
+
+        foreach (var part in parts)
+            cues.Add(new SubtitleCue(cues.Count + 1, part[0].Start, part.Max(x => x.End), string.Join(spaced ? " " : "", part.Select(x => x.Text)), part));
         return cues;
     }
+
+    private static int MinLine(bool spaced) => spaced ? 3 : 4;
+    private static int MaxLine(bool spaced) => spaced ? 10 : 18;
+    private static int Size(IReadOnlyList<WordTiming> w, bool spaced) => spaced ? w.Count : w.Sum(x => x.Text.Length);
 
     /// <summary>
     /// Chữ viết liền: token Whisper có thể cắt giữa chữ ghép (vd. dấu nguyên âm Thái đứng riêng) nên tách lại chữ của đoạn bằng
@@ -133,25 +195,27 @@ public static class LyricAligner
         return result;
     }
 
+    /// <summary>Tách ở khoảng nghỉ lớn nhất (&gt; 1,5 s, hoặc dòng quá dài thì ở khúc giữa) mà hai bên vẫn đủ số từ tối thiểu: không để sót dòng một từ.</summary>
     private static IEnumerable<List<WordTiming>> Split(List<WordTiming> w, bool spaced)
     {
-        var size = spaced ? w.Count : w.Sum(x => x.Text.Length);
-        var max = spaced ? 10 : 18;
+        var size = Size(w, spaced);
+        var min = MinLine(spaced);
         var cut = -1;
         var best = 1.5;
+        bool Fits(int i) => Size(w[..i], spaced) >= min && Size(w[i..], spaced) >= min;
         for (var i = 1; i < w.Count; i++)
         {
             var gap = (w[i].Start - w[i - 1].End).TotalSeconds;
-            if (gap > best) { best = gap; cut = i; }
+            if (gap > best && Fits(i)) { best = gap; cut = i; }
         }
 
-        if (cut < 0 && size > max && w.Count > 1)
+        if (cut < 0 && size > MaxLine(spaced) && w.Count > 1)
         {
             best = double.NegativeInfinity;
             for (var i = Math.Max(1, w.Count / 3); i <= Math.Min(w.Count - 1, Math.Max(1, 2 * w.Count / 3)); i++)
             {
                 var gap = (w[i].Start - w[i - 1].End).TotalSeconds;
-                if (gap > best) { best = gap; cut = i; }
+                if (gap > best && Fits(i)) { best = gap; cut = i; }
             }
         }
 

@@ -179,23 +179,21 @@ public sealed class CampaignPlanner(
                 notes.Add($"Kênh {dest?.Title ?? destId} không còn khả dụng: bỏ qua.");
                 continue;
             }
-            if (!conns.TryGetValue(dest.ConnectionId, out var conn) || conn.ApiStatus != ApiStatus.Connected)
+            // Phiên web: xếp lịch như thường, tới giờ bài chuyển "Đăng có hỗ trợ" (người dùng tự đăng) nên không cần API/capability.
+            var web = conns.TryGetValue(dest.ConnectionId, out var conn) && await ConnectionModes.GetAsync(settings, conn.Id, ct) == ConnectionModes.WebSession;
+            if (conn is null || (!web && conn.ApiStatus != ApiStatus.Connected))
             {
                 notes.Add($"Kênh \"{dest.Title}\": tài khoản chưa kết nối API, chưa xếp lịch.");
                 continue;
             }
-            if (await ConnectionModes.GetAsync(settings, conn.Id, ct) == ConnectionModes.WebSession)
-            {
-                notes.Add($"Kênh \"{dest.Title}\": {ConnectionModes.WebUploadPending}");
-                continue;
-            }
+            if (web) notes.Add($"Kênh \"{dest.Title}\": {ConnectionModes.WebUploadPending}");
             if (registry.Find(dest.Platform) is not { } connector)
             {
                 notes.Add($"Kênh \"{dest.Title}\": nền tảng chưa có connector.");
                 continue;
             }
             // Vd Instagram chưa có media host, Page thiếu quyền tạo nội dung: chặn cả kênh, báo lý do cho từng chiến dịch.
-            if (DestinationCapabilities.AutoPublishBlockedReason(dest.Platform, DestinationCapabilities.For(connector, conn, dest)) is { } blockedReason)
+            if (!web && DestinationCapabilities.AutoPublishBlockedReason(dest.Platform, DestinationCapabilities.For(connector, conn, dest)) is { } blockedReason)
             {
                 foreach (var plan in group.DistinctBy(p => p.Campaign.Id))
                     Note(blockedNotes, plan.Campaign.Id, $"Kênh \"{dest.Title}\" ({dest.Platform}) không đăng tự động được: {blockedReason}");
@@ -345,9 +343,13 @@ public sealed class CampaignPlanner(
 
         var audited = await PlatformFlags.TikTokAuditedAsync(settings, ct);
         var entries = new List<PlanEntry>();
+        var webConns = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var p in planned)
         {
-            var w = (warningsById.GetValueOrDefault(p.PublicationId) ?? []).Concat(PlatformWarnings(p, audited)).ToList();
+            if (!webConns.TryGetValue(p.Connection.Id, out var web))
+                webConns[p.Connection.Id] = web = await ConnectionModes.GetAsync(settings, p.Connection.Id, ct) == ConnectionModes.WebSession;
+            // Đăng tay: người dùng tự chọn quyền riêng tư/tương tác trên trang TikTok, form Direct Post API không áp dụng.
+            var w = (warningsById.GetValueOrDefault(p.PublicationId) ?? []).Concat(web ? [] : PlatformWarnings(p, audited)).ToList();
             string outcome;
             if (blocked.Contains(p.PublicationId))
             {

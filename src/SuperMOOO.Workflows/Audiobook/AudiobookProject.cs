@@ -77,6 +77,8 @@ public sealed class AudiobookOptions
     public string VoiceId { get; set; } = "";
     public double Speed { get; set; } = 1.0;
     public bool ReuseCache { get; set; } = true;
+    /// <summary>Xoá file trung gian trong render\ sau khi xuất xong (mất cache đọc/hình nên chạy lại phải làm từ đầu).</summary>
+    public bool AutoCleanTemp { get; set; }
     public bool MergeChapters { get; set; }
     public double ChapterGapSeconds { get; set; } = 1.5;
     public string Loudness { get; set; } = AudiobookLoudness.YouTube;
@@ -93,6 +95,8 @@ public sealed class AudiobookOptions
     public string? BackgroundPath { get; set; }
     public string BackgroundColor { get; set; } = "#101820";
     public int Height { get; set; } = 1080;
+    /// <summary>Preset "Xuất cho"; null = video 16:9 theo Height như trước.</summary>
+    public ExportSettings? Export { get; set; }
     public bool ShowChapterTitle { get; set; } = true;
     public double TitleSeconds { get; set; } = 5;
     public string Visualizer { get; set; } = AudiobookVisualizers.None;

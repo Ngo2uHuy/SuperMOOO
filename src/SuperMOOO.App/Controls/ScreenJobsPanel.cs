@@ -37,7 +37,8 @@ public sealed partial class JobRow : ObservableObject
     public JobStatus Status => Snapshot.Status;
     public string StatusLabel => Labels.Job(Snapshot.Status);
     public double ProgressPercent => Math.Round(Snapshot.Progress * 100);
-    public string Summary => Snapshot.Error ?? Snapshot.Message ?? "";
+    public string Summary => Snapshot.Error ?? (Snapshot.Status == JobStatus.Succeeded && PipelineResult.Warnings(Snapshot.Result) is { Count: > 0 } w
+        ? $"{Snapshot.Message} Cảnh báo: {string.Join(" ", w)}".TrimStart() : Snapshot.Message) ?? "";
 
     /// <summary>Bước pipeline đang chạy ("2/5 Tạo ảnh"); trống khi job không chạy hoặc không có bước.</summary>
     public string Stage => Snapshot.Status == JobStatus.Running && Snapshot.Steps.FirstOrDefault(s => s.Status == JobStatus.Running) is { } step

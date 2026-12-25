@@ -202,6 +202,7 @@ public sealed class PublicationRepository(IDbConnectionFactory factory) : IPubli
         return (await db.QueryAsync<Row>(new CommandDefinition($"""
             SELECT {Columns} FROM pub_publications p
             WHERE p.status IN ({CheckStatuses}) AND p.next_check_at IS NOT NULL AND p.next_check_at <= @now
+              AND NOT (p.status = 'AwaitingUser' AND p.remote_id IS NULL)
             ORDER BY p.next_check_at, p.id LIMIT @limit
             """, new { now = ToMs(nowUtc), limit }, cancellationToken: ct))).Select(r => r.ToPublication()).ToList();
     }

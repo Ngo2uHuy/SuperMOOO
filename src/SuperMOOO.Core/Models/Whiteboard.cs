@@ -81,6 +81,7 @@ public sealed class WhiteboardFormSettings
     public string Language { get; set; } = "vi";
     public int SceneCount { get; set; } = 6;
     public string Aspect { get; set; } = "16:9";
+    public ExportSettings? Export { get; set; }
     public double Speed { get; set; } = 1;
     public int Fps { get; set; } = 30;
     public string Quality { get; set; } = "balanced";

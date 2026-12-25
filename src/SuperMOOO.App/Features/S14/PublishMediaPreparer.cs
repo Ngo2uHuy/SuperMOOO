@@ -1,5 +1,6 @@
 using System.IO;
 using SuperMOOO.Core.Publishing;
+using SuperMOOO.Media.Effects;
 using SuperMOOO.Media.Ffmpeg;
 using SuperMOOO.Publishing.Contracts;
 using SuperMOOO.Publishing.Library;
@@ -34,14 +35,16 @@ public sealed class PublishMediaPreparer(IContentRepository contents, ContentIng
                     var output = Path.Combine(paths.CacheDir("publish-media"), Guid.NewGuid().ToString("N") + (image ? ".jpg" : ".mp4"));
                     List<string> args = ["-i", asset.StoredPath];
                     if (logo is not null) args.AddRange(["-i", logo]);
-                    var (width, height) = platform switch
+                    // Khung theo bảng "Xuất cho" dùng chung (cạnh ngắn 1080).
+                    var target = ExportTargets.Find(platform switch
                     {
-                        "TikTok" => (1080, 1920),
-                        "Instagram" when !image => (1080, 1920),
-                        "Instagram" => (1080, 1350),
-                        "YouTube" => (1920, 1080),
-                        _ => (1080, 1080)
-                    };
+                        "TikTok" => "tiktok",
+                        "Instagram" when !image => "instagram_reels",
+                        "Instagram" => "instagram_feed",
+                        "YouTube" => "youtube",
+                        _ => "facebook_square"
+                    });
+                    var (width, height) = AspectRatio.Parse(target.Aspect).Canvas(1080, (0, 0));
                     var filter = crop ? $"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1" : "null";
                     if (logo is not null)
                     {

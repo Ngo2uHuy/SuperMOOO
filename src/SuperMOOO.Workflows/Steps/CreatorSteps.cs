@@ -19,6 +19,7 @@ public class SlideshowStepOptions
     public bool Waveform { get; set; } = true;
     [RegularExpression("#[0-9a-fA-F]{6}", ErrorMessage = "Màu sóng âm phải có dạng #RRGGBB.")] public string WaveformColor { get; set; } = "#00FFCC";
     [Range(15, 60)] public int Fps { get; set; } = 30;
+    public ExportSettings? Export { get; set; }
 }
 
 public sealed class BackgroundVideoOptions : SlideshowStepOptions
@@ -33,7 +34,7 @@ public sealed class BackgroundVideoOptions : SlideshowStepOptions
 internal static class SlideshowRun
 {
     /// <summary>Video thân của slideshow. Còn bước sau (intro/outro, gắn phụ đề) thì ghi vào thư mục làm việc và đặt `finalPath`; không thì ghi thẳng ra thư mục kết quả.</summary>
-    public static async Task<StepOutput> RunAsync(SlideshowRenderer renderer, IOutputRegistry outputs, StepContext c, string slide,
+    public static async Task<StepOutput> RunAsync(SlideshowRenderer renderer, IOutputRegistry outputs, IMediaProbe probe, StepContext c, string slide,
         SlideshowStepOptions o, CancellationToken ct)
     {
         var name = Io.Name(c);
@@ -41,29 +42,29 @@ internal static class SlideshowRun
         var toWork = Io.Flag(c, "introOutro") || Io.Flag(c, "burn");
         var target = toWork ? Io.Work(c, name + ".mp4") : final;
 
-        await renderer.RenderAsync(new SlideshowOptions(slide, Io.State(c, "dubAudio"), o.Height, o.KenBurns, o.Fade, o.Waveform, o.WaveformColor, Fps: o.Fps),
+        await renderer.RenderAsync(new SlideshowOptions(slide, Io.State(c, "dubAudio"), o.Height, o.KenBurns, o.Fade, o.Waveform, o.WaveformColor, Fps: o.Fps, Export: o.Export),
             target, c.Progress, ct);
         if (!toWork) await outputs.RegisterOutputAsync(final, "youtube", ct);
-        return Io.Out([("video", target), ("finalPath", final)], target);
+        return Io.Out([("video", target), ("finalPath", final), .. toWork ? [] : await Io.ExportWarningsAsync(c, probe, o.Export, final, slide, ct)], target);
     }
 }
 
 /// <summary>Một ảnh/clip + giọng đọc → video (Ken Burns, sóng âm, fade). Slide lấy từ input.slide.</summary>
-public sealed class SlideshowStep(SlideshowRenderer renderer, IOutputRegistry outputs) : PipelineStep<SlideshowStepOptions>
+public sealed class SlideshowStep(SlideshowRenderer renderer, IOutputRegistry outputs, IMediaProbe probe) : PipelineStep<SlideshowStepOptions>
 {
     public override string Kind => "slideshow";
 
     protected override Task<StepOutput> RunAsync(StepContext c, SlideshowStepOptions o, CancellationToken ct) =>
-        SlideshowRun.RunAsync(renderer, outputs, c, Io.Require(c, "slide"), o, ct);
+        SlideshowRun.RunAsync(renderer, outputs, probe, c, Io.Require(c, "slide"), o, ct);
 }
 
 /// <summary>Mode `script` của Auto: dùng video có sẵn (vd xuất từ ArtCraft) làm nền thay slide ảnh; video lặp cho đủ thời lượng giọng.</summary>
-public sealed class BackgroundVideoStep(SlideshowRenderer renderer, IOutputRegistry outputs) : PipelineStep<BackgroundVideoOptions>
+public sealed class BackgroundVideoStep(SlideshowRenderer renderer, IOutputRegistry outputs, IMediaProbe probe) : PipelineStep<BackgroundVideoOptions>
 {
     public override string Kind => "background_video";
 
     protected override Task<StepOutput> RunAsync(StepContext c, BackgroundVideoOptions o, CancellationToken ct) =>
-        SlideshowRun.RunAsync(renderer, outputs, c, Io.Require(c, "backgroundVideo"), o, ct);
+        SlideshowRun.RunAsync(renderer, outputs, probe, c, Io.Require(c, "backgroundVideo"), o, ct);
 }
 
 public sealed class VoiceSetting
@@ -82,12 +83,13 @@ public sealed class TalkshowStageOptions
     public string? Music { get; set; }
     [Range(0.0, 0.5)] public double MusicVolume { get; set; } = 0.06;
     [Range(720, 1080)] public int Height { get; set; } = 720;
+    public ExportSettings? Export { get; set; }
     public bool Captions { get; set; } = true;
     public bool ScreenKey { get; set; } = true;
 }
 
 /// <summary>Talkshow: TTS hai giọng theo lượt (nghỉ giữa lượt), ghép thành một track hội thoại rồi dựng sân khấu key xanh + nhạc nền + phụ đề.</summary>
-public sealed class TalkshowStageStep(TtsService tts, FfmpegRunner ffmpeg, DubTrackAssembler assembler, StageCompositor stage, IOutputRegistry outputs)
+public sealed class TalkshowStageStep(TtsService tts, FfmpegRunner ffmpeg, DubTrackAssembler assembler, StageCompositor stage, IOutputRegistry outputs, IMediaProbe probe)
     : PipelineStep<TalkshowStageOptions>
 {
     private const int CaptionWords = 14;
@@ -136,18 +138,18 @@ public sealed class TalkshowStageStep(TtsService tts, FfmpegRunner ffmpeg, DubTr
         var name = Io.Name(c);
         var video = Io.UniquePath(Io.OutputDir(c), name + ".mp4");
         await stage.RenderAsync(new StageOptions(dialogue, o.Stage, o.Scenery, o.Captions ? document : null,
-            string.IsNullOrWhiteSpace(o.Music) ? null : o.Music, o.MusicVolume, o.Height, o.ScreenKey), video, c.Progress, ct);
+            string.IsNullOrWhiteSpace(o.Music) ? null : o.Music, o.MusicVolume, o.Height, o.ScreenKey, o.Export), video, c.Progress, ct);
 
         var srt = Path.ChangeExtension(video, ".srt");
         await document.SaveAsync(srt, new SrtFormat(), ct);
         await outputs.RegisterOutputAsync(video, "talkshow", ct);
-        return Io.Out([("video", video), ("subtitleFile", srt), ("dialogueSeconds", Io.Fmt(cursor))], video, srt);
+        return Io.Out([("video", video), ("subtitleFile", srt), ("dialogueSeconds", Io.Fmt(cursor)), .. await Io.ExportWarningsAsync(c, probe, o.Export, video, null, ct)], video, srt);
     }
 
     /// <summary>Chia lượt thoại thành các dòng ~14 từ, thời gian chia theo số từ trong thời lượng đọc.</summary>
     private static IEnumerable<SubtitleCue> Captions(TalkshowTurn turn, string label, double start, double speaking, int index)
     {
-        var words = turn.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var words = SpeechTags.Strip(turn.Text).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var pieces = words.Chunk(CaptionWords).Select(w => string.Join(' ', w)).ToList();
         var offset = start;
         for (var k = 0; k < pieces.Count; k++)
@@ -171,6 +173,8 @@ public sealed class DeliverStep(DeliveryService deliveries) : PipelineStep<Deliv
         if (o.Title.Length == 0 && Io.StateOrNull(c, "seoTitle") is { } seoTitle) o.Title = seoTitle.Length > 100 ? seoTitle[..100] : seoTitle;
         if (o.Caption.Length == 0 && Io.StateOrNull(c, "seoCaption") is { } seoCaption) o.Caption = seoCaption.Length > 5000 ? seoCaption[..5000] : seoCaption;
         var created = await deliveries.EnqueueAsync(c.JobId, files, o, Io.Name(c), ct);
-        return Io.Out([("deliveries", created.ToString(CultureInfo.InvariantCulture))]);
+        var held = o.Mode == DeliveryModes.Automatic && (Io.NumOrNull(c, "qaErrors") ?? 0) > 0
+            ? [("warnings", Io.Warnings(c, ["Thành phẩm có lỗi kiểm tra: bài đăng chờ duyệt ở lịch đăng thay vì tự đăng."]))] : Array.Empty<(string, string)>();
+        return Io.Out([("deliveries", created.ToString(CultureInfo.InvariantCulture)), .. held]);
     }
 }

@@ -4,7 +4,7 @@ Dùng để:
 Xử lý nhanh một hay nhiều file video/âm thanh bằng ffmpeg.
 
 Các bước:
-1. Chọn công cụ ở cột trái: Nâng chất lượng, Đổi định dạng, Nén, Tách âm thanh, Cắt, Tách video, Cắt Shorts / Hook, Nối clip, Ghép âm thanh, Nền nhạc, Logo/chữ, Điều chỉnh tốc độ, Che phụ đề, Gắn phụ đề, Xem thông tin, Đổi giọng.
+1. Chọn công cụ ở cột trái: Nâng chất lượng, Đổi định dạng, Nén, Tách âm thanh, Cắt, Tách video, Cắt Shorts / Hook, Nối clip, Ghép âm thanh, Nền nhạc, Logo/chữ, Điều chỉnh tốc độ, Che phụ đề, Gắn phụ đề, Xem thông tin, Đổi giọng, Kiểm tra thành phẩm.
 2. Chọn file (chọn hoặc kéo-thả nhiều file để chạy hàng loạt) và nhập thông số.
 3. Bấm "Chạy công cụ".
 4. Xem "Kết quả"; bấm "Mở file" hoặc mở thư mục chứa file.
@@ -19,6 +19,8 @@ Mẹo:
 - Nối clip: mỗi dòng một đường dẫn; khác độ phân giải/định dạng thì app tự chuẩn hoá.
 - Ghép âm thanh / Nền nhạc: bật "ducking" để tiếng gốc hoặc nhạc tự nhỏ khi có lời.
 - Huỷ giữa chừng sẽ dừng ffmpeg và xoá file dở.
+- "Xuất cho" chỉ hiện ở thao tác có encode lại hình ("Đổi định dạng media" sang MP4, "Nén media", "Nối clip media", "Gắn phụ đề"): chọn nền tảng thì ra đúng tỉ lệ, kích thước, fps, bitrate ("Nối clip media" khi chọn preset luôn encode lại, khung thừa là viền đen); thao tác khác ("Cắt media", "Tách âm thanh"…) giữ nguyên. Cảnh báo nền tảng hiện cuối thông báo kết quả.
+- Kiểm tra thành phẩm: đọc hết video một lượt (~3–5 % thời lượng) và báo Lỗi/Cảnh báo/OK kèm mốc thời gian: đoạn đen > 1 giây (fade đầu/cuối ≤ 2 giây không tính), hình đứng yên > 3 giây (bật "Video ảnh tĩnh / slide / sách nói / nhạc" để bỏ qua; video ≥ 60 % đứng hình tự bỏ qua), câm > 3 giây, âm lượng ngoài khoảng −20…−9 LUFS, đỉnh tiếng > −1 dBTP, thiếu hình/tiếng, codec lạ, file hỏng/cắt cụt, lệch "Thời lượng dự kiến" quá max(3 %, 1 giây). Kèm 5 khung ảnh nhỏ (đầu, 25/50/75 %, cuối). Chọn thêm kịch bản/phụ đề (TXT, DOCX, SRT) thì nhận diện giọng nói để so lời: tỉ lệ sai/thiếu từ > 20 % cảnh báo, > 50 % là lỗi, liệt kê câu đọc sai hoặc bị cắt (chậm, khoảng nửa thời lượng video). Kết quả lưu ở "<tên video>.qa.json" cạnh video; các màn dựng video (S01, S03, S06, S07, S08, S17) cũng tự kiểm tra sau khi dựng.
 
 Lưu ý / lỗi thường gặp:
 - Cắt Shorts / Hook: chưa cấu hình LLM hoặc tắt "Dùng AI chọn đoạn" thì app chọn đoạn theo mật độ lời thoại (không xét âm lượng) và ghi cảnh báo trong kết quả tác vụ; tiêu đề lấy từ lời thoại.
