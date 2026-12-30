@@ -1,0 +1,33 @@
+Biên tập phụ đề
+
+Dùng để:
+Bóc lời bằng nhà cung cấp nhận diện ở S16; sửa mốc, lời gốc, bản dịch; mở/lưu SRT–JSON và áp dụng vào dự án lồng tiếng cũ.
+
+Các bước:
+1. Chọn tệp nguồn hoặc kéo tệp vào cửa sổ.
+2. Chọn ngôn ngữ hoặc để tự nhận diện. Để trống model để dùng cài đặt S16. Whisper local có thể dùng model turbo hoặc thư mục CTranslate2 đã cài.
+3. Nếu dùng Whisper local, mở "Tuỳ chọn Whisper local" để bật mốc từng từ, VAD hoặc nhập gợi ý từ vựng/tên riêng.
+4. Chọn thư mục xuất rồi bấm "Chạy công cụ". Theo dõi tiến độ và tác vụ ngay trên màn, bấm "Huỷ" để dừng.
+5. Kết quả ASR có SRT, JSON nhận diện và segmentsFile tương thích dữ liệu C#. Danh sách câu tự nạp vào trình biên tập.
+6. Hoặc bấm "Mở SRT / JSON…", kéo file phụ đề vào màn, hoặc chọn video rồi bấm "Mở phụ đề đã lưu của video".
+7. Chọn câu, sửa Bắt đầu/Kết thúc (giây, mm:ss hoặc 00:00:01,500), Lời gốc và Bản dịch. Bấm "Lưu câu này · Ctrl+S"; chuyển câu tự lưu ô sửa nếu hợp lệ.
+8. Dùng các nút thêm, xoá, gộp, tách, dời thời gian hoặc tìm thay thế. Ctrl/Shift chọn nhiều câu; xoá nhiều câu có xác nhận. Tách câu tại con trỏ lời gốc, hoặc gần giữa câu nếu chưa đặt con trỏ.
+9. "Xuất SRT…" dùng bản dịch nếu có. "Lưu JSON dự án…" giữ cả lời gốc, bản dịch và mốc từ theo định dạng C#.
+10. Chọn đúng video nguồn rồi bấm "Áp dụng vào dự án lồng tiếng" để cập nhật subtitles.json và chỉ mục dự án cho S01 dùng lại.
+11. Trong "Dịch phụ đề", chọn ngôn ngữ đích và backend (theo Cài đặt hoặc chọn riêng), bấm "Dịch câu này" hoặc "Dịch cả file". Tiến độ và "Huỷ dịch" hiện ngay trên màn; xuất hoặc áp dụng để lưu bản dịch.
+
+Mẹo:
+- WAV PCM 16 kHz mono được dùng trực tiếp; các định dạng khác được chuẩn bị tự động.
+- Thư mục model phải có model.bin, config.json và tokenizer.json. App không tự tải model khi chạy.
+- JSON giữ mốc từng từ nếu đã bật lựa chọn tương ứng.
+- Sửa lời gốc hoặc tách câu bỏ mốc từ không còn khớp. Dời thời gian dịch cả mốc câu và mốc từ; không đẩy mốc câu xuống dưới 0.
+- Nạp danh sách mới hoặc thoát khi còn bản sửa chưa lưu sẽ có cảnh báo. Bấm "Giữ bản đang sửa" để quay lại xuất/lưu trước.
+- File xuất từ ASR luôn dùng tên mới. Khi lưu SRT/JSON, hộp thoại hỏi trước nếu thay file đã có; file được ghi tạm rồi đổi tên sau khi ghi xong.
+- Dịch offline dùng model đã cài trong Models/translate/Hy-MT2 và llama-server từ Tools. App giữ thứ tự câu, dùng tối đa 3 câu nguồn trước làm ngữ cảnh, không gửi ra Internet.
+- Dịch cả file thay bản dịch cũ và bỏ mốc từ theo logic S02 cũ. Nếu dịch lỗi hoặc bị huỷ thì chưa thay danh sách đang sửa. Kết quả từng câu đến muộn chỉ áp khi câu đang sửa còn khớp.
+
+Lưu ý / lỗi thường gặp:
+- "Dịch câu này" và "Dịch cả file" dùng lựa chọn ở Cài đặt → Model AI hoặc backend được chọn riêng trên màn. LLM/Google miễn phí cần kết nối mạng; Hy-MT2 chạy offline. Dịch lỗi không đổi backend giữa tác vụ.
+- Nghe thử giọng và khung xem trước video/lấy mốc phát đang được chuyển tiếp.
+- Chưa cài Whisper hoặc Python worker thì tác vụ báo rõ lỗi, không tự đổi sang cloud.
+- Không tìm thấy lời thoại thì app báo lỗi và không xuất file phụ đề rỗng.

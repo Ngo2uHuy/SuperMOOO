@@ -21,3 +21,18 @@ Mẹo:
 
 Lưu ý / lỗi thường gặp:
 - Thêm kênh/hashtag từ tab "Xu hướng" ở màn Phân tích viral cũng vào danh sách theo dõi ở đây.
+
+S11 trong bản Rust
+
+Dùng để:
+Mở danh sách theo dõi đã lưu, ghi chỉ số công khai, xem nhật ký và duyệt bài học từ kênh.
+
+Các bước:
+1. Ở “Theo dõi”, thêm liên kết, tên kênh YouTube hoặc từ khoá YouTube và đặt tần suất. Bấm “Kiểm tra ngay” hoặc xem tác vụ khi đến hạn.
+2. Ở “Chỉ số”, chọn kênh hoặc video và chỉ số. Bấm “Xem biểu đồ” để nạp lại.
+3. Ở “Nhật ký API”, xem kết quả các lần kiểm tra và quota theo ngày.
+4. Ở “Bài học từ kênh”, chọn kênh đã kết nối và bấm “Phân tích”. Có thể chọn “Chỉ dùng số liệu”. Bấm “Duyệt” hoặc “Bỏ” từng bài học.
+
+Mẹo:
+- Rust dùng yt-dlp để kiểm tra các nguồn công khai được công cụ hỗ trợ. Tìm theo từ khóa dùng nguồn YouTube.
+- Một lượt lỗi ngoài thao tác huỷ vẫn cập nhật thời điểm kiểm tra để giữ đúng tần suất.

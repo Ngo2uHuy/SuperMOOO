@@ -16,3 +16,14 @@ Các bước (tab "Chiến dịch"):
 Mẹo:
 - "Xoá khỏi thư viện (giữ file)" chỉ bỏ mục, không xoá file trên ổ đĩa.
 - Video tải ở Tải & quét video hoặc lưu từ kết quả quét ở Tải & quét video tự xuất hiện ở Thư viện.
+
+S12 trong bản Rust
+
+Dùng để:
+Mở thư viện, lịch sử file và chiến dịch bình luận đã lưu trong kho dữ liệu.
+
+Các bước:
+1. Ở “Thư viện”, chọn nền tảng hoặc nhập từ khoá rồi bấm “Tìm”. Chọn một mục để mở file, đặt dự án, chiến dịch, nhãn và yêu thích.
+2. Bật “Chỉ file thiếu” để kiểm tra các file thất lạc. Có thể tải lại các mục có URL hoặc xoá bản ghi trên trang sau khi xác nhận.
+3. Ở “Lịch sử tải”, chọn “Lưu vào thư viện” trên một mục đã tải.
+4. Ở “Chiến dịch bình luận”, dán liên kết và bấm “Quét bình luận” để lấy qua yt-dlp, hoặc mở một chiến dịch đã lưu. Bật “Chỉ hiện lead” nếu cần, nhập đường dẫn .csv hoặc .xlsx và bấm “Xuất báo cáo”.

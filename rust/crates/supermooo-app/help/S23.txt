@@ -1,0 +1,33 @@
+Tài khoản & kênh
+
+Dùng để:
+Xem, thêm tài khoản và chọn phương án kết nối cho từng tài khoản.
+
+Các bước:
+1. Chọn nền tảng, nhập tên tài khoản và URL kênh / trang nếu có.
+2. Chọn "1 — API chính thức (OAuth)" hoặc "2 — Phiên web", rồi bấm "Thêm tài khoản".
+3. Đổi phương án ở từng tài khoản để lưu ngay. Bấm "Làm mới tài khoản" để đọc lại danh sách.
+4. Nhập OAuth client và đăng ký callback trong Cài đặt & hệ thống → Đăng bài.
+5. Bấm "Kết nối OAuth" ở tài khoản dùng API chính thức. Hoàn tất đăng nhập/cấp quyền trong trình duyệt hệ thống rồi quay lại app xem kết quả và danh sách kênh.
+6. Bấm "Huỷ đăng nhập" để dừng phiên. Bấm "Kết nối OAuth" lần nữa sẽ thay phiên cũ của tài khoản đó.
+7. Bấm "Đồng bộ kênh" để nạp lại danh sách kênh/Page/Instagram đã cấp quyền. Kênh không còn được trả về được đánh dấu ẩn, giữ lịch sử cũ.
+8. Với YouTube/TikTok đã kết nối, bấm "Gia hạn token" khi cần. App giữ refresh token cũ nếu nền tảng không cấp token mới.
+9. Bấm "Ngắt kết nối…", chọn "Chỉ xoá trên máy" hoặc "Thu hồi tại nền tảng". ID kênh/tài khoản được giữ để lần đăng nhập sau phải đúng danh tính cũ; bài đang chờ đăng sẽ chờ kết nối lại.
+10. Bấm "Mở trang tài khoản" trên thẻ để mở URL kênh/trang trong trình duyệt mặc định.
+
+Mẹo:
+- Phiên web chỉ dành cho YouTube, Facebook và TikTok.
+- Với Phiên web, bấm "Mở hồ sơ trình duyệt", đăng nhập trong tab nền tảng, rồi bấm "Lưu phiên từ trình duyệt" để đọc cookie qua DevTools localhost và lưu mã hóa bằng DPAPI. Cookie chỉ giữ lại cho domain nền tảng và cookie đăng nhập còn hạn.
+- Đổi phương án giữ token OAuth đã lưu.
+- Một phiên callback hoạt động mỗi lúc; phiên hết hạn sau 10 phút.
+- Đăng nhập nhầm danh tính hoặc danh tính đã gắn tài khoản khác sẽ bị từ chối trước khi thay token cũ.
+- Tuyến proxy/VPN và chính sách IP đã lưu của tài khoản được áp cho HTTP OAuth; tuyến không đạt sẽ báo lỗi.
+- Mỗi tài khoản chạy một thao tác quản lý tại một thời điểm, có tiến độ và nút "Huỷ thao tác" ngay trên thẻ tài khoản.
+- Timeout, quota và HTTP 429 giữ token trên máy. Lỗi xác thực mới chuyển sang "Cần đăng nhập lại".
+- Meta không có refresh token: bấm "Kết nối OAuth" để đăng nhập/cấp quyền lại.
+- Quota YouTube tính chung theo OAuth project, giữ sổ cũ và reset nửa đêm giờ Pacific (có DST). Số dùng hiển thị là ước tính từ các lệnh của app; bấm "Làm mới tài khoản" để cập nhật.
+
+Lưu ý / lỗi thường gặp:
+- Meta dùng trình duyệt hệ thống: trong Cài đặt, chuyển lựa chọn trình duyệt nhúng sang hệ thống rồi lưu quyền & callback nếu cần.
+- Thu hồi quyền tại nền tảng không hoàn tác được bằng nút huỷ thao tác. Nếu nền tảng không phản hồi rõ, kiểm tra quyền trong tài khoản hoặc thực hiện thu hồi lại.
+- Bản Rust hỗ trợ OAuth, mở profile riêng theo tuyến, lưu phiên web mã hóa qua DevTools localhost, kiểm tra phiên HTTP và quản lý tuyến/IP. Đăng bài bằng tài khoản Phiên web vẫn cần thao tác thủ công tại nền tảng.

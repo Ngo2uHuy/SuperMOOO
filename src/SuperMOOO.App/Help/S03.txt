@@ -23,3 +23,37 @@ Mẹo:
 - Mỗi kịch bản ra một video; nhiều kịch bản sẽ vào hàng đợi ở khung "Tác vụ của màn này".
 - Không chọn slide thì dùng nền tối mặc định; không chọn ảnh sân khấu thì dùng bộ mẫu đi kèm.
 - Giọng đọc giống nhau được dùng lại, dựng lần hai nhanh hơn.
+
+Bản Rust native hiện tại (đang chuyển đổi):
+Dùng để: dựng Talkshow hai giọng, sân khấu và phụ đề.
+Các bước:
+1. Nạp kịch bản TXT hoặc nhập lời thoại MC: / KHÁCH:, chọn hai giọng và tốc độ riêng.
+2. Chọn sân khấu, phông cảnh, nhạc nền tuỳ chọn và khoảng nghỉ giữa lượt.
+3. Bấm "Xem trước sân khấu" để mở ảnh bố cục. Chọn "Xuất cho", chất lượng, khớp khung và file MP4 tên mới.
+4. Bấm "Dựng talkshow"; theo dõi, huỷ hoặc thử lại trong tác vụ của S03. "Mở video" mở thành phẩm bằng ứng dụng hệ thống.
+Mẹo:
+- Mỗi lượt tối đa 5.000 ký tự, kịch bản tối đa 400 lượt và cần cả MC lẫn khách. Xuống dòng không có nhãn nối tiếp lượt trước.
+- File SRT luôn xuất cạnh MP4, kể cả khi không bật vẽ phụ đề. File đã tồn tại được giữ; chọn tên mới.
+- Mục "AI viết kịch bản" có chủ đề, prompt, thời lượng 1–90 phút, nhà cung cấp riêng, "Tải danh sách model AI" và model cho chọn hoặc nhập. Mẫu dùng chung khoá prompts.script.Talkshow của WPF. AI chia phần tối đa 3 phút và nối bốn lượt thoại gần nhất, rồi thay nội dung ô kịch bản khi hoàn tất.
+- "Dựng hàng loạt…" nhận 1–200 TXT (UTF-8/UTF-16), kiểm tra toàn bộ trước khi xếp hàng; mỗi file ra MP4/SRT tên riêng, không ghi đè. "Huỷ batch Talkshow" dừng phần đang đọc và các tác vụ trong batch.
+- "Tải dự án Talkshow" / "Mở dự án đã chọn" đọc cả dự án WPF. Khoảng nghỉ riêng từng lượt được giữ đến khi sửa lời thoại hoặc thanh nghỉ chung. Metadata chưa dùng được giữ khi xuất lại.
+- Bật "Áp dụng bài học từ kênh", chọn kênh hoặc tất cả, bấm "Tải bài học đã duyệt" để xem số lượng. Khi viết, chỉ tối đa 12 bài học Approved mới nhất được đưa vào prompt; Proposed/Rejected không được áp dụng.
+
+Bản Rust native — tab Video YouTube:
+Dùng để: dựng mỗi kịch bản thành một video có giọng đọc và ảnh/clip nền.
+Các bước:
+1. Chọn tab "Video YouTube". "Chọn thư mục kịch bản…" / "Quét kịch bản" đọc TXT và DOCX không đệ quy; hoặc "Thêm kịch bản…" rồi tick các file cần dựng. Có thể dán thêm nội dung và tên video.
+2. Ở "Ảnh / clip nền", quét thư mục hoặc thêm JPG/JPEG/PNG/WebP/MP4/MOV. Chọn "Ngẫu nhiên", "Theo tên" hoặc "Lần lượt". Mỗi kịch bản dùng một slide; không chọn thì dùng nền tối.
+3. Ở "Giọng đọc", chọn danh sách local/cloud, ngôn ngữ, giọng và tốc độ 0,5–2,0; bấm "Nghe thử" nếu cần.
+4. Ở "Hình ảnh & xuất file", chọn 720/1080/1440p, Ken Burns/Fade/sóng âm, màu sóng; preset "Xuất cho", chất lượng, khớp khung; intro/outro và thư mục xuất.
+5. Bấm "Dựng video YouTube". Theo dõi ở tác vụ S03, "Huỷ batch YouTube" để dừng. "Video đã dựng" có "Mở video" và "Mở thư mục".
+Mẹo:
+- Mỗi kịch bản tối đa 20.000 ký tự, một batch tối đa 200 video. Các file được kiểm tra trước khi xếp hàng; không ghi đè thành phẩm cũ.
+- DOCX đọc trực tiếp trong Rust, giữ đoạn văn/tab/xuống dòng; không cần Word hoặc Python để đọc kịch bản.
+- Ảnh có Ken Burns zoom nhẹ, clip nền lặp đủ thời lượng giọng; intro/outro được chuẩn hoá khung/fps và bù tiếng im lặng nếu không có audio.
+- Sau khi xuất có kiểm tra thành phẩm và báo cáo .qa.json cạnh MP4: giải mã, codec, màn hình đen, đoạn câm, LUFS/true peak và 5 khung hình nhỏ. Cảnh báo không xoá hoặc bỏ thành phẩm; ảnh tĩnh không bị báo đứng hình.
+- Lựa chọn được nhớ ở ui.s03 và dùng chung với WPF; các khoá chưa dùng được giữ nguyên.
+- "Huỷ đọc thư viện" dừng quét kịch bản/slide. File lỗi được nêu rõ trong chi tiết trên màn.
+- "Thử lại" tiếp tục từ bước lỗi, giữ WAV và video của các bước đã xong, kể cả sau khi khởi động lại app. Pipeline gồm đọc kịch bản → TTS → ghép giọng → slide → intro/outro (nếu bật) → kiểm tra thành phẩm.
+- "Chạy lại từ đầu" bỏ checkpoint sau khi xác nhận; thành phẩm cũ được giữ bằng cách dùng tên mới. Bước cloud bị gián đoạn cần xác nhận thủ công vì có thể đã tính phí.
+- "Các bước" trong tác vụ hiển thị trạng thái, số lần chạy và lỗi của từng bước; nhãn Cloud chỉ bước có thể dùng dịch vụ tính phí.

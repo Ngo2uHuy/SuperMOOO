@@ -1,0 +1,22 @@
+[package]
+name = "supermooo-publishing"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+supermooo-core = { path = "../supermooo-core" }
+supermooo-data = { path = "../supermooo-data" }
+supermooo-infrastructure = { path = "../supermooo-infrastructure" }
+tokio.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest = { workspace = true, features = ["stream"] }
+sha2.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+Công cụ media
+
+Dùng để:
+Xem thông tin, đổi định dạng, nén, trích âm thanh, cắt, tách, nối và xử lý video bằng công cụ media có sẵn.
+
+Các bước:
+1. Chọn công cụ trong danh sách có ô tìm kiếm, chọn tệp nguồn và thư mục xuất nếu cần.
+2. Với "Tách video", chọn chia đều, theo thời lượng hoặc "Theo chuyển cảnh". Dò cảnh càng nhạy khi ngưỡng càng thấp. Mã hoá lại cho mốc cắt chính xác hơn.
+3. Với "Nối clip", nhập mỗi đường dẫn một dòng, theo thứ tự cần nối. Clip thiếu audio được chèn im lặng; clip tương thích được nối giữ chất lượng.
+4. Với "Gắn phụ đề", chọn tệp SRT, ASS, SSA hoặc VTT.
+   Với "Bóc phụ đề (Whisper local)", chọn ngôn ngữ và model đã cài; kết quả gồm SRT và JSON mốc câu/từ.
+5. Bấm "Chạy công cụ". Theo dõi tiến độ và tác vụ ngay trên màn; bấm "Huỷ" khi cần dừng.
+
+Mẹo:
+- Thông số được nhớ riêng theo công cụ. Các file đã có không bị ghi đè.
+- Tách video tạo thư mục con mới, tối đa 500 đoạn; đoạn quá ngắn được gộp.
+
+Lưu ý / lỗi thường gặp:
+- "Xuất cho" áp dụng cho Convert MP4, Nén, Nối clip và Gắn phụ đề. File ASS/SSA giữ kiểu đã có sẵn.
+- SRT dùng kiểu CapCut vàng, Neon cyan, Trắng cổ điển hoặc Nền đen. Cỡ chữ được tính theo khung xuất.

@@ -9,6 +9,17 @@ Các bước:
 3. Nhập hoặc dán văn bản (mỗi đoạn xuống dòng đọc nối tiếp), hoặc bấm "Nạp câu mẫu" theo ngôn ngữ.
 4. Bấm "Tạo giọng & nghe thử". Dùng "Lưu audio…" để lưu ra nơi khác, "Mở thư mục audio" để mở kết quả.
 
+Bản Rust hiện tại:
+- Khi đã cài Vina-TTS Micro ở S16 và khởi động lại, nhóm "Vina-TTS Micro · tiếng Việt" có 25 giọng dựng sẵn và giọng clone từ audio mẫu. Các dự án đã lưu tiếp tục dùng cùng ID giọng.
+- "Tạo audio từ kịch bản…" xuất WAV/MP3/FLAC, áp tốc độ, cao độ thêm và hiệu ứng; "Nghe audio vừa tạo" dùng bản WAV nghe thử của file đã xuất.
+- Mở "Xử lý audio AI", chọn "Chọn audio nguồn…", bật "Khử nhiễu", "Tìm lời nói (VAD)" hoặc "Cắt khoảng lặng", rồi bấm "Xử lý audio…" để chọn nơi lưu.
+- Khử nhiễu "AI · model ONNX" cần worker và model denoiser; "Nhanh · bộ lọc FFmpeg" không cần model. Chỉ chọn VAD sẽ xuất JSON; khi xuất audio, các mốc lời nói được lưu thêm ở JSON cạnh file xuất.
+- "Tuỳ chọn Silero VAD" điều chỉnh cách tìm vùng lời nói; giá trị 0 dùng mặc định worker. "Đệm quanh lời nói (ms)" giữ thêm khoảng đệm khi cắt.
+- Kết quả hiện số vùng, tổng thời gian và từng mốc trong audio nguồn. Theo dõi ở tác vụ ngay trên S05; "Huỷ tác vụ giọng / audio" để dừng.
+- "Lịch sử giọng / audio" đọc cùng bảng dữ liệu với bản WPF; lọc theo tên, bấm "Nghe" để nghe audio hoặc "Mở thư mục". JSON mốc lời nói được lưu lịch sử nhưng không phát như audio.
+- Tác vụ Rust được xếp hàng theo lane và ưu tiên. Có thể "Huỷ" cả tác vụ đang chờ trong khung của màn; thao tác ngắn có slot Media riêng. Job .NET chưa port được giữ nguyên, không tự chạy lại.
+- Trong "Tạo audio từ kịch bản", bấm "Đọc hàng loạt (.txt)…" để chọn 1–200 file TXT UTF-8/UTF-16, mỗi file tối đa 20.000 ký tự. Mỗi file là một tác vụ riêng, dùng cùng giọng/tốc độ/hiệu ứng/định dạng đã chọn.
+- Kết quả batch ở thư mục TtsStudio trong thư mục thành phẩm. File trùng tên được thêm số, không ghi đè; "Huỷ batch TXT" huỷ cả các file đang chờ và đang đọc.
 Mẹo:
 - Chèn thẻ [nghỉ 1s] hoặc [nghỉ 500ms] vào văn bản để dừng đúng chỗ đó (tối đa 10 giây mỗi thẻ); thẻ không bị đọc thành chữ.
 - Thẻ cảm xúc [cười], [cười khẽ], [thở dài], [thở], [ho], [hắng giọng], [ngạc nhiên], [hừm] (hoặc tiếng Anh [laugh], [sigh]…): chỉ OmniVoice, CosyVoice3, Chatterbox và Irodori tạo ra âm thanh thật, mỗi model một số thẻ; VieNeu, Qwen3-TTS, Breeze, Supertonic, Edge và giọng cloud tự bỏ thẻ để không đọc thành chữ. Thẻ không hiện trong phụ đề.
@@ -20,3 +31,9 @@ Mẹo:
 - "Xử lý audio AI": chọn file audio (kéo thả được) rồi "Khử nhiễu", "Tìm lời nói (VAD)" hoặc "Cắt khoảng lặng".
 - "Chuyển giọng RVC" chỉ hiện khi AI worker hỗ trợ; "Nhập model…" .pth trước khi dùng.
 - "Lịch sử giọng / audio" lưu các file đã tạo, chọn một mục rồi "Nghe mục đã chọn".
+
+Bổ sung Rust — RVC và lựa chọn đã lưu:
+- Bấm "Kiểm tra RVC / tải model đã cài" trước khi chuyển giọng. Worker chưa có module thì app hiển thị lý do và giữ nút chuyển giọng tắt. Không tự cài dependency/model.
+- Chọn model từ danh sách hoặc nhập đường dẫn .pth; .index là tuỳ chọn. "Nhập model vào thư mục làm việc" chép file, giữ nguyên tên có dấu chấm và từ chối ghi đè model/index đã tồn tại.
+- Cao độ RVC từ -24 đến 24 nửa cung; WAV đầu ra được chuẩn bị qua file tạm rồi mới xuất, không ghi đè audio/model nguồn.
+- Cao độ giọng, cao độ hiệu ứng và chất giọng được lưu riêng. Lựa chọn giọng S05 đã lưu được ưu tiên hơn giọng mặc định ở S16.

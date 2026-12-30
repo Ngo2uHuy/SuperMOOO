@@ -7,11 +7,13 @@ Các bước (tab "Tổng quan"):
 1. Chọn kỳ (Hôm nay, Tuần, Tháng), khu vực và các nền tảng; nền tảng bị khoá là nguồn không có dữ liệu cho kỳ đó (rê chuột để xem lý do).
 2. Bấm "Phân tích" để xem top video viral, top hashtag, chủ đề viral và top nhạc. Bấm đúp một dòng để mở trên trình duyệt.
 3. "Chủ đề viral" đếm từ khoá/hashtag trong tiêu đề và hashtag của các video viral (bỏ từ chức năng tiếng Việt/Anh, gộp chữ hoa/thường và dấu #), xếp theo số video rồi tổng lượt xem. Không dùng AI.
+4. Trên bản Rust, mở từng nhóm kết quả và bấm tên để mở liên kết. Với kỳ "Tùy chọn", nhập ngày theo YYYY-MM-DD. Mở "Ghi chú nguồn" nếu một nhóm không có dữ liệu.
 
 Các bước (tab "Báo cáo Telegram"):
 1. Nhập Chat ID và Bot Token (dùng chung với Reup tự động S08); token đã lưu không hiện lại, để trống là giữ nguyên.
 2. Bật Hằng ngày (top hôm nay), Thứ Hai (top tuần), Ngày 1 (top tháng); đặt giờ gửi (giờ máy), khu vực, nền tảng, Top N.
 3. Bấm "Lưu". Bấm "Gửi thử ngay" để gửi một báo cáo theo kỳ đã chọn.
+4. Trên bản Rust, bấm "Lưu cấu hình Telegram" để lưu. Chọn "Kỳ gửi thử" trước khi bấm "Gửi thử ngay". Tác vụ gửi thử hiện ngay dưới tab và có nút "Dừng".
 
 Các bước (tab "Xu hướng"):
 1. Chọn chế độ (Video trending, Top hashtag, Video theo hashtag, Kênh hot), nền tảng, khu vực, chủ đề, số lượng rồi bấm "Lấy dữ liệu".
@@ -24,6 +26,8 @@ Mẹo:
 - Kỳ "Tuỳ chọn": chọn Từ ngày – Đến ngày (tính cả ngày cuối, theo giờ máy, Đến ngày không sau hôm nay). Chỉ YouTube hỗ trợ (video đăng trong khoảng đó, xếp theo lượt xem; hashtag và chủ đề đếm từ chính các video này). TikTok, Douyin, Bilibili, top tìm kiếm và bảng nhạc chỉ có kỳ cố định nên bị khoá.
 - Top tìm kiếm lấy RSS tìm kiếm thịnh hành của Google Trends: tìm kiếm Google nói chung (không riêng YouTube) trong 24 giờ qua theo khu vực, nên chỉ có ở kỳ Hôm nay và báo cáo hằng ngày. Cột lượng (vd 200+) là mức ước lượng do nguồn công bố.
 - Top nhạc lấy Apple Music Most Played: bảng hiện tại do nguồn quy định, không theo kỳ, chỉ có thứ hạng. Nhạc viral TikTok chưa tích hợp.
+- Bản Rust có bảng xếp hạng nhạc với Apple Music hiện tại, lịch sử bản chụp, so sánh thứ hạng giữa hai kỳ, nhập CSV cho nguồn khác và xuất CSV/Excel. CSV Spotify dùng rank, track_name, artist_names, streams, uri. CSV chung dùng rank, title, artist, metric_kind và metric_value.
+- Trong bản Rust, tab "Tìm kiếm thịnh hành" đọc Google Trends RSS theo khu vực. Tab "Phân tích từ khóa" có hai bảng truy vấn liên quan YouTube, nút mở nguồn và xuất CSV/Excel.
 - Nền tảng, khu vực, kỳ bạn chọn ở từng tab (Tổng quan, Xu hướng, Phân tích từ khoá, Bảng xếp hạng nhạc) được nhớ cho lần mở sau.
 - Kết quả mỗi nguồn giữ 30 phút; nút làm mới cạnh "Phân tích" bỏ qua bộ nhớ đệm.
 - Báo cáo Telegram chỉ gửi khi app đang mở; mỗi kỳ một lần. Mở app sau giờ hẹn mà kỳ chưa gửi thì app gửi bù một lần trong vòng 5 phút. Lỗi gửi được ghi log và thử lại sau 30 phút.

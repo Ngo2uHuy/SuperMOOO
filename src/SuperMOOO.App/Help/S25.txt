@@ -1,4 +1,4 @@
-Nhạc AI & Playlist
+% Nhạc AI & Playlist
 
 Dùng để:
 Lên kế hoạch nhạc, tạo bằng Eleven Music/Stable Audio/ACE-Step/Suno hoặc nhập file; ghép playlist mượt, tạo ảnh nền, dựng video và xếp lịch đăng.
@@ -21,6 +21,10 @@ Mẹo:
 - Chỉ dùng nhạc tham chiếu và nội dung có quyền sử dụng; quyền thương mại của nhạc AI phụ thuộc gói tài khoản và điều khoản nhà cung cấp.
 
 Lưu ý / lỗi thường gặp:
+- Trong bản Rust, "Dự án mới" mở hộp thoại chọn nơi lưu. Dùng "Chọn tệp…" rồi "Mở" để nạp dự án, "Chọn audio…" rồi "Nhập nhạc" để thêm bài. Nhập chủ đề trước khi bấm "Lập kế hoạch bằng AI". Ở từng bài, chọn ảnh nền có sẵn hoặc nhập mô tả ảnh rồi bấm "Tạo ảnh nền playlist" trong "Nguồn nhạc". "Xuất playlist" tự lưu chỉnh sửa khi bấm "Dựng playlist". Có thể xem WAV, MP4, ảnh bìa và mốc bài trong thư mục kết quả.
+- Trong bản Rust, chọn "Chọn nhạc tham chiếu…" ở bài đang chỉnh và đặt "Mức biến đổi". Stable Audio nhận mẫu MP3/WAV dài 6–380 giây. ACE-Step đọc cấu hình từ "Nguồn nhạc" → "ACE-Step trên máy cá nhân". Dùng "Kiểm tra nhà cung cấp của bài" để kiểm tra kết nối hoặc xác nhận đã lưu API key.
+- Trong bản Rust, mở "Nguồn nhạc" → "Suno" để kết nối và tải công cụ. Khi biểu mẫu không hiển thị được cấu trúc phức tạp, dùng ô "Nhập tham số JSON". Mở hoặc tạo dự án trước khi bấm "Nhập audio Suno".
+- Nếu tạo nhạc bị gián đoạn sau khi có mã tác vụ, bấm "Tạo nhạc playlist" với cùng thông số để tiếp tục chờ. Nếu chưa nhận được mã, kiểm tra thư viện nhà cung cấp trước khi tạo phiên bản mới.
 - API key chỉ nhập qua Cài đặt. ACE-Step cần server/model được cài riêng; app không tự tải model.
 - Suno hiển thị công cụ theo quyền tài khoản. Một số schema phức tạp chưa hỗ trợ; dùng thư viện Suno và nhập file khi biểu mẫu báo giới hạn.
 - Eleven Music không hỗ trợ file nhạc tham chiếu trong tích hợp này. ACE-Step hỗ trợ lời riêng; nhà cung cấp khác có giới hạn theo API.

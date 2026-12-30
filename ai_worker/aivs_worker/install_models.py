@@ -23,7 +23,7 @@ TEXTDET_FILE = "PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"
 TEXTDET_SHA256 = "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9"
 # MI-GAN (Picsart, MIT) pipeline ONNX: inpaint vùng phụ đề.
 INPAINT_REPO = "andraniksargsyan/migan"
-INPAINT_REVISION = "406830d0fa60666da0071c342ad2fbc8f30c5c64"
+INPAINT_REVISION = "1538c135034b8cfe7a8472f34d09c8a5a45b17a7"
 INPAINT_FILE = "migan_pipeline_v2.onnx"
 INPAINT_SHA256 = "6f1f3530a1a2324b19752018ce756088b07973cda8d7d890034ace5c8a48c40b"
 # UVR-MDX-NET-Voc_FT (UVR, ONNX): tách giọng gốc khi lồng tiếng. Bản sao trên HF trùng mã băm với bản phát hành TRvlvr/model_repo.

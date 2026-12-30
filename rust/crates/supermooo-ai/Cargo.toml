@@ -1,0 +1,28 @@
+[package]
+name = "supermooo-ai"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+supermooo-core = { path = "../supermooo-core" }
+supermooo-data = { path = "../supermooo-data" }
+supermooo-infrastructure = { path = "../supermooo-infrastructure" }
+supermooo-media = { path = "../supermooo-media" }
+prost.workspace = true
+tonic.workspace = true
+tonic-prost.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+getrandom.workspace = true
+base64.workspace = true
+
+[build-dependencies]
+tonic-prost-build.workspace = true
+
+[lints]
+workspace = true

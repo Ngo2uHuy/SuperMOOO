@@ -13,6 +13,27 @@ Các bước:
 6. Tab "4. Hình & tiếng": kiểu phụ đề, tiếng gốc/nhạc nền, làm mờ phụ đề cũ, logo, canvas, PiP, outro.
 7. Bấm "Chạy video đang chọn", hoặc "Chạy hàng loạt…" (cạnh nút chính ở đầu màn) để đưa cả danh sách vào hàng đợi, mỗi nguồn một tác vụ.
 
+Bản Rust hiện tại:
+- Chọn video nguồn và SRT/JSON, chọn giọng, âm lượng rồi bấm "Bắt đầu lồng tiếng" để tạo track theo mốc phụ đề và ghép vào video.
+- Chọn "Chỉ phụ đề" để nhập phụ đề có sẵn hoặc nhận diện thoại từ video/audio. Bấm "Tạo phụ đề" để xuất SRT, VTT và JSON. Bật "Gắn phụ đề vào video" để xuất thêm MP4 khi nguồn có hình.
+- Chọn "Chạy hàng loạt" ở mục "Nguồn và phụ đề". Bấm "Thêm nhiều tệp…", "Thêm thư mục…" hoặc dán đường dẫn/link HTTP(S), mỗi nguồn một dòng. Bật "Quét thư mục con" nếu cần.
+- Chọn thư mục xuất rồi bấm "Chạy hàng loạt…" và xác nhận số lượng. Các nguồn dùng chung tuỳ chọn của màn. Mỗi nguồn có một tác vụ riêng để theo dõi, huỷ hoặc mở kết quả. Tên xuất trùng được thêm số, giữ nguyên tệp đã có.
+- "Xuất cho" áp khổ hình, chất lượng và cách khớp khung của nền tảng lên MP4 lồng tiếng hoặc MP4 gắn phụ đề. Chọn "Giữ nguyên nguồn" để dùng khổ gốc hoặc "Tỉ lệ khung (tuỳ chỉnh)" khi lồng tiếng. Cảnh báo của preset hiện ở tác vụ.
+- "Khung xem trước" tự cập nhật khi chọn video cục bộ hoặc thả thanh mốc. Bấm "Phóng to" để xem rõ hơn hoặc "Lưu ảnh bìa…" để lưu JPEG ở kích thước gốc. Trong chế độ hàng loạt, dùng "Chọn video xem trước…" để chọn tệp.
+- Trong "Chỉ phụ đề", bật "Che vùng phụ đề cũ" để xuất MP4 đã che cùng SRT/VTT/JSON. Có thể chọn dải dưới, dưới rộng, trên hoặc giữa, với kiểu làm mờ hay nền đen.
+- Khi lồng tiếng, "Làm mờ phụ đề cũ" nhận vùng x,y,w,h theo % khung nguồn, có độ mờ, mềm viền và chế độ chỉ mờ ở mốc có phụ đề.
+- Trong "Tệp chèn và hiệu ứng hình", chọn ảnh Canvas, Logo hoặc Video PiP và nhập vùng x,y,w,h theo % khung xuất. Có thể bật lật gương, cắt 1,5 giây đầu và nối video Outro.
+- Khi bật "Gắn phụ đề vào video", mở "Kiểu chữ phụ đề" để chọn mẫu và cỡ chữ. Chế độ lồng tiếng cho chỉnh font, màu, nền, vị trí, độ rộng và tô chữ theo lời đọc.
+- Nếu chưa có phụ đề, bật "Nhận diện thoại nếu chưa chọn phụ đề". Rust dùng nhà cung cấp ASR ở S16, rồi tạo SRT tạm. Chọn Whisper local để xử lý qua Python worker trên máy.
+- "Dùng phụ đề đã lưu ở S02 khi chưa chọn file" ưu tiên bản chỉnh đã áp dụng vào dự án trước khi ASR. Chạy video xong cập nhật chỉ mục và lịch sử thành phẩm, giữ nguyên file phụ đề đã sửa ở S02.
+- "Tốc độ đọc" áp cả với giọng native. "Tự ép tốc độ khớp ô phụ đề" mượn tối đa 0,6 giây nghỉ, tăng tốc tối đa 1,8 lần rồi cắt và fade nếu câu vẫn quá dài; cảnh báo hiện ngay trên màn.
+- "Bỏ qua câu TTS lỗi (ghi cảnh báo)" chỉ bỏ câu sau khi đã thử lại; mặc định tắt. File xuất đã tồn tại cần xác nhận "Ghi đè file". Dùng tên khác với file nguồn.
+- Translation của câu được ưu tiên; câu không có Translation dùng lời gốc. "Dịch phụ đề tự động" dịch câu thiếu bản dịch hoặc sai hệ chữ đích, dùng bộ dịch theo S16 hoặc lựa chọn trên màn; giữ file phụ đề nguồn.
+- "Tách giọng gốc" dùng RoFormer hoặc MDX qua Python worker, cache theo nội dung video và model. Nền đã tách chỉ duck nhẹ 5 dB; thiếu model/worker thì dùng tiếng gốc + ducking 11 dB và ghi cảnh báo.
+- "Thêm nhạc nền từ file" lặp file nhạc đã chọn, trộn theo âm lượng và ducking. "Gắn phụ đề vào video" burn nội dung hiển thị của phụ đề. Track giọng và phụ đề JSON của tác vụ được giữ trong cache để mở lại.
+- Trong “Làm mờ phụ đề cũ”, dùng “Tự tìm vùng bằng AI worker” để điền vùng. “Chỉ khi AI thấy chữ” che theo thời điểm phụ đề gốc xuất hiện. “Xoá chữ bằng inpaint” dùng MI-GAN để phục hồi vùng chữ.
+- Tác vụ Rust đi qua hàng đợi; "Huỷ" trong khung tác vụ dừng cả job đang chờ. Sau khi app đóng đột ngột, job có thể phát sinh phí giữ ở trạng thái chờ thử lại thủ công để tránh gọi dịch vụ hai lần.
+
 Mẹo:
 - "Xuất cho" (tab "4. Hình & tiếng" → "Tỉ lệ khung & tệp chèn"): chọn TikTok, YouTube Shorts, Facebook/Instagram Reels, bài feed 4:5… là tự ra đúng tỉ lệ, kích thước, fps, bitrate và âm thanh AAC của nền tảng; "Chất lượng" Nháp (720p, nhanh) / Chuẩn (1080p) / Cao / 4K (chỉ YouTube ngang); "Khớp khung" Nền mờ / Cắt giữa / Viền đen khi tỉ lệ nguồn khác tỉ lệ đích; "Giữ nguyên nguồn" = như trước. Dòng vàng dưới ô báo giới hạn thời lượng/dung lượng của nền tảng. Chọn nền tảng thì ô "Tỉ lệ khung (tuỳ chỉnh)" ẩn đi. Xong mà có cảnh báo (nguồn nhỏ hơn 4K, quá thời lượng/dung lượng nền tảng) thì hiện ở thông báo "Hoàn tất" và cột "Thông báo / lỗi" của bảng tác vụ.
 - Thả thư mục vào ô Nguồn là quét ngay các video trong đó. Lựa chọn lần chạy trước (ngôn ngữ, giọng, tốc độ, kiểu phụ đề, khổ hình…) được nhớ cho lần mở sau; bật/tắt và âm lượng nhạc nền lưu ngay khi đổi.

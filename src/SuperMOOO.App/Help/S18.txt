@@ -13,6 +13,9 @@ Các bước:
 7. Tab "Sửa cảnh" (chỉ video dựng từ bản có tính năng này) liệt kê từng cảnh: ảnh thu nhỏ, lời đọc, prompt ảnh, thời lượng, nút nghe. "Tạo lại ảnh" (giữ hoặc sửa prompt) và "Sửa lời & đọc lại" (cùng giọng) chỉ chạy cho đúng cảnh đó, ưu tiên cao; "Khoá cảnh" chặn hai thao tác này. Sửa xong bấm "Dựng lại video": chỉ vẽ lại cảnh đã đổi (hiện "Đã đổi, chờ dựng lại"), cảnh khác dùng lại clip cũ rồi ghép; phụ đề và thời lượng cập nhật theo giọng mới, không gọi lại AI cho cảnh không đổi.
 
 Mẹo:
+- Bản Rust có mục "Hiệu ứng vẽ tay" để chỉnh tốc độ vẽ, thời gian chuyển màu, thời gian giữ khung và kiểu tay vẽ. Ảnh tay tùy chỉnh dùng PNG trong suốt, có thể đặt tệp JSON cùng tên với tọa độ tipX và tipY của đầu bút.
+- Bản Rust tự mở danh sách cảnh từ manifest .whiteboard.json sau khi dựng. Với video có sẵn, nhập đường dẫn manifest rồi bấm "Mở danh sách cảnh". Chọn cảnh để sửa prompt ảnh hoặc lời đọc, hoặc bấm "Khóa cảnh" để giữ nội dung. "Dựng lại video" chỉ render cảnh đã đổi hoặc thiếu clip, rồi ghép với các clip còn lại. Giữ thư mục .whiteboard.assets cạnh manifest để mở lại dự án.
+- Để mở bản sửa cảnh từ WPF, nhập đường dẫn repair/state.json rồi bấm "Mở danh sách cảnh". Bản Rust lưu dự án và video riêng cạnh bản WPF.
 - Chọn Nhà cung cấp AI và Model AI cho gợi ý chủ đề / viết kịch bản. "Tải danh sách" lấy model từ nhà cung cấp; có thể nhập tên model. Job lưu lựa chọn này khi đưa vào hàng đợi, không đổi cấu hình AI chung.
 - Kết quả nằm ở Videos\SuperMOOO\Whiteboard\<tên video>\ (video, thumbnail.png, SEO.txt, subtitles.srt, meta.json) và hiện ở màn Kho file.
 - Ngôn ngữ kịch bản theo ngôn ngữ của giọng đọc đã chọn.

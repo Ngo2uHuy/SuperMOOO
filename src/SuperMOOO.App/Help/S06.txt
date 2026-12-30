@@ -26,3 +26,30 @@ Mẹo:
 
 Lưu ý / lỗi thường gặp:
 - "Tách giọng gốc" cần AI worker và model tách giọng (Cài đặt → AI worker → "Tải model"); RoFormer cần thêm PyTorch trong worker. Thiếu RoFormer thì dùng MDX, thiếu cả hai hoặc lỗi thì xuất với tiếng gốc đầy đủ và ghi cảnh báo.
+
+Bản Rust native hiện tại (đang chuyển đổi):
+Dùng để:
+Dựng Reup bằng hồ sơ hiệu ứng, logo, phụ đề và audio, xuất đơn hoặc hàng loạt qua pipeline Rust.
+
+Các bước:
+1. Nhập mỗi dòng một video, liên kết hoặc thư mục; dùng "Thêm video…" / "Thêm thư mục…". Chọn chỉ số nguồn để xem trước và xuất riêng.
+2. Chọn "Mẫu Reup"; "Nạp lại mẫu" thay thiết lập hiệu ứng và giữ tài nguyên đã chọn.
+3. Mở "Khung hình & hiệu ứng", "Âm thanh & tách giọng gốc", "Phụ đề" để chỉnh hồ sơ.
+4. "Giọng đọc kịch bản": nhập lời, chọn ngôn ngữ/giọng rồi "Tạo giọng từ kịch bản" để gắn WAV và cue; hoặc bật "Tạo giọng từ kịch bản khi xuất".
+5. "Đầu ra & intro/outro": chọn "Xuất cho", chất lượng, khớp khung, encoder, bitrate và mẫu tên file.
+6. "Chụp khung" / "Xem đoạn 6 s" đưa kết quả vào khung xem trước bên phải. Với video, có thể phát, tạm dừng, tua, chỉnh âm lượng và phóng to. "Xuất video đang chọn" hoặc "Xuất hàng loạt…" đưa tác vụ vào hàng đợi; theo dõi ngay tại màn.
+
+Mẹo:
+- Phụ đề nhập qua "Nạp phụ đề…" có thể sửa từng mốc và lời; chọn mốc theo nguồn hoặc theo video xuất. "Bỏ phụ đề khỏi hồ sơ" chỉ gỡ khỏi hồ sơ hiện tại.
+- "Nối phụ đề tự sinh vào phụ đề hiện có" dùng khi tạo giọng riêng; tạo giọng trong pipeline lúc xuất sẽ dùng cue mới theo bản WPF.
+- Tách giọng chỉ chạy lúc xuất; xem trước dùng tiếng gốc. Thiếu model/worker sẽ dùng tiếng gốc và ghi cảnh báo.
+- Intro/outro nối cùng lượt encode; file đã mất được bỏ qua kèm cảnh báo. Thành phẩm có báo cáo .qa.json cạnh video.
+- Hồ sơ lưu tại ui.s06, đọc được lựa chọn WPF cũ. Không ghi đè video nguồn hay thành phẩm đã tồn tại.
+- Pipeline lưu trạng thái từng bước để thử lại sau gián đoạn; bước AI có khả năng tính phí cần thử lại thủ công.
+
+Lưu ý / lỗi thường gặp:
+- Kéo thả video/thư mục vào màn để thêm nguồn. "Video đã tải" đọc cả lịch sử WPF và Rust, có lọc tên/liên kết và chọn nhiều video.
+- "Dự án Reup đã lưu": tải danh sách, "Mở dự án" khôi phục nguồn/hồ sơ đã ghi; "Lưu hồ sơ vào dự án" chỉ sửa hồ sơ trong chỉ mục, giữ nguyên trường khác và thành phẩm. Dự án cũ chỉ có nguồn thì giữ hồ sơ hiện tại.
+- "Tách MP3" trích âm thanh của nguồn đang chọn. Font phụ đề có tìm kiếm và giữ giá trị font cũ không có trên máy. Có mẫu kiểu chữ, màu viền/độ dày viền, thêm/bỏ cue; "Ép cứng phụ đề" không xoá các cue khi tắt.
+- Nếu thư mục xuất thuộc loại dự án khác, video vẫn xuất và được ghi vào kho thành phẩm; chỉ mục dự án cũ được giữ nguyên, kèm cảnh báo.
+- "Chuyển sang Timeline" đưa nguồn, mốc cắt, audio và phụ đề sang S17. Hiệu ứng hình, logo và xử lý giọng phụ thuộc hồ sơ Reup.

@@ -26,3 +26,26 @@ Mẹo:
 Lưu ý / lỗi thường gặp:
 - Lời bình dài hơn cảnh quá 1,8 lần sẽ bị từ chối: rút ngắn lời bình hoặc kéo dài cảnh.
 - Chưa có thoại: bật "chia đều theo thời gian" để dựng từ các phần bằng nhau (không có lời bình).
+
+Bản Rust native:
+Dùng để:
+Viết và sửa kịch bản theo từng cảnh hoặc chạy tự động phim → chọn cảnh → lời bình → montage / các file riêng.
+
+Các bước:
+1. Chọn "Phim / liên kết". "AI viết lời bình" và sửa cảnh dùng phim cục bộ; liên kết http(s) dùng "Chạy tự động phim này" hoặc hàng loạt.
+2. Có SRT thì chọn "Chọn SRT…". "Bóc transcript / nạp SRT" nạp lời thoại để dùng lại khi viết kịch bản. Khi thiếu SRT, ứng dụng dùng nhà cung cấp ASR ở S16.
+3. Chọn phong cách, ngôn ngữ, giọng dẫn và giọng thoại; tốc độ 0,5–2. Mục AI cho chọn nhà cung cấp, model hoặc nhập tên model; "Tải model AI" lấy danh sách.
+4. Chọn số cảnh và nhịp rồi bấm "AI viết lời bình"; hoặc "Thêm cảnh". Sửa mốc HH:MM:SS, lời bình và thoại giọng thứ hai. "Đọc thử", "Dừng nghe thử" và "Xem khung" dùng để kiểm tra trước khi xuất.
+5. Chỉnh khung hình, Xuất cho/chất lượng/khớp khung, fade, phụ đề/màu chữ/thẻ nền trắng, âm lượng nguồn và nhạc nền. Bật "Mỗi cảnh thành một file" hoặc "Tạo ảnh bìa (montage)" khi cần.
+6. Bấm "Xuất các cảnh đã sửa" để giữ nguyên bảng cảnh. Hoặc mở "Tự động toàn bộ / hàng loạt", chọn review/summary/highlights, thời lượng, AI, tạo giọng, dịch và chia đều rồi bấm "Chạy tự động phim này".
+7. Hàng loạt: nhập mỗi dòng một nguồn, "Thêm nhiều phim…" hoặc thêm phim hiện tại. Danh sách trống thì "Chạy hàng loạt" hỏi thư mục và quét video không đệ quy. Xác nhận trước khi xếp hàng; "Huỷ tác vụ S04 / batch" dừng các tác vụ của lượt đang theo dõi.
+8. Theo dõi ngay dưới S04. "Các bước" có trạng thái/lỗi từng bước; "Thử lại" dùng lại bước đã xong, "Chạy lại từ đầu" thực hiện lại mọi bước và giữ thành phẩm cũ bằng tên mới. Bước cloud gián đoạn cần xác nhận vì có thể đã tính phí.
+
+Mẹo:
+- Mốc cảnh phải trong phim; lời bình và thoại ghép dài quá 1,8 lần cảnh sẽ bị từ chối, không cắt mất lời. Rút ngắn chữ hoặc tăng thời lượng cảnh.
+- "Tạo giọng lời bình" tắt thì giữ tiếng nguồn theo âm lượng đã chọn. Nguồn chưa có thoại có thể chia đều 5–600 giây/phần và tắt AI/lời bình.
+- Luồng review kiểm tra thành phẩm, giữ MP4 và ghi .qa.json; vấn đề hiển thị ở "Cảnh báo thành phẩm". Summary giữ quy trình riêng như bản WPF.
+- "Dự án đã dựng" tải/mở metadata dự án; lựa chọn dùng chung ui.s04 với WPF, các khoá chưa dùng được giữ nguyên.
+- Hàng loạt dùng thư mục Review riêng theo từng phim trong thư mục thành phẩm; thư mục xuất ở ô trên áp dụng cho phim đơn.
+- Khung hình/video mở bằng trình xem hệ thống; lời đọc thử phát trong app. Phần chuyển cảnh sang editor Timeline đầy đủ đang được nối tiếp.
+- "Chỉnh trong Timeline" chuyển cảnh, phụ đề và nhạc nền sang S17. Lời bình được giữ trong ghi chú từng clip.

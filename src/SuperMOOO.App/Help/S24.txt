@@ -14,6 +14,11 @@ Các bước:
 8. Xem Giám sát để kiểm tra sự kiện và top phiên; Sổ công đức hiển thị 7 ngày gần nhất. Dừng để lưu và đóng máy chủ (phiên TikTok thật hỏi xác nhận trước khi dừng).
 9. Lập luật ở tab Luật & nội dung: bấm Thêm luật quà hoặc Thêm luật bình luận, chọn quà trong ô Quà đã thấy (tự điền mã và tên quà) hoặc gõ tên quà / từ khoá (nhiều mục cách nhau bằng dấu phẩy), chọn Khớp, Hành động, Nhãn hiển thị, Hồi (giây) cho lệnh bình luận. Bấm Lưu & áp dụng luật (áp dụng ngay cả khi phiên đang chạy).
 10. Bấm Thử luật ở dòng luật để phát một sự kiện giả qua đúng engine (cần phiên đang chạy, thật hoặc giả lập). Nhân vật "Thử luật" diễn hiệu ứng; sự kiện thử không tính vào sổ công đức, thống kê hay danh hiệu.
+11. Trên bản Rust, bấm "Bắt đầu phiên" rồi chọn "Mở cửa sổ phát" để bắt cửa sổ Chùa Online trong TikTok LIVE Studio. "Mở xem thử" giữ bảng mô phỏng. "Sao chép URL cho OBS" dùng với Browser Source 1080 × 1920. Dùng "Dừng phiên" để đóng overlay và các cửa sổ của phiên.
+12. Trên bản Rust, bật "Giọng đọc local", chọn giọng và đặt số câu mỗi phút trước khi bắt đầu. Nếu bật "Tạo lời cầu an bằng LLM local", app dùng model trên máy này và đọc lời mẫu khi LLM gặp lỗi.
+13. Trên bản Rust, mở "Luật quà và bình luận" để sửa thứ tự, mức xu, hành động và thời gian hồi. "Làm mới quà đã thấy" cập nhật danh sách quà từ TikFinity. "Lưu luật" áp dụng ngay trong phiên, còn "Bắn thử" phát hiệu ứng thử mà không cộng vào sổ công đức.
+14. Trên bản Rust, xem trạng thái, danh sách sự kiện và người ủng hộ ở "Giám sát phiên". "Sổ công đức 7 ngày" dùng số liệu từ các phiên thật trong bảy ngày gần nhất.
+15. Trên bản Rust, khi phiên đã dừng, mở "Nền Chùa Online", chọn dịch vụ ảnh rồi bấm "Tạo ba nền AI". Theo dõi tác vụ ngay ở S24. Bắt đầu phiên mới sau khi cả ba nền đã dựng xong.
 
 Mẹo:
 - Người xem tham gia miễn phí bằng bình luận và thả tim; quà chỉ thêm hiệu ứng. Không hứa tặng quà sẽ được phù hộ; câu đọc dùng "tùy hỷ".

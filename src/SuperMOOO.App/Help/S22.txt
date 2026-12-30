@@ -3,6 +3,8 @@ Chiến dịch đăng tự động
 Dùng để:
 Tự chọn video từ Kho thành phẩm (S21), chia lượt giữa các kênh và đăng theo khung giờ đã đặt. Mỗi chiến dịch có quy tắc chọn video, kênh đích, khung giờ, giới hạn bài/ngày, cách xử lý khi trễ lịch, mức tự động và điều kiện tự dừng. Có thể tự đặt sản xuất thêm video (Talkshow S03, video vẽ tay S18) khi kho sắp hết.
 
+Bản Rust lập lịch, duyệt bài và chuyển bài phiên web đến hạn sang đăng thủ công ở S14. Bài video YouTube và TikTok API đến hạn được đưa vào hàng đợi tải lên. Đặt sản xuất đang được chuyển sang Rust.
+
 Các bước:
 1. Bấm "Thêm chiến dịch" (đầu màn), đặt tên, múi giờ lịch đăng, trọng số chia lượt (chiến dịch chung kênh chia lượt theo tỉ lệ này) và mức tự động: "Chỉ gợi ý" (không tạo bài, bạn xem trước rồi tự đăng), "Cần duyệt" (tạo bài chờ bạn duyệt từng bài) hoặc "Tự động" (tự đăng trong giới hạn; bài có cảnh báo rủi ro vẫn chờ duyệt). Bấm "Lưu chiến dịch".
 2. Tab "Quy tắc & kênh": thêm quy tắc lọc video theo nguồn, nhãn, ngôn ngữ, thời lượng, tỉ lệ khung rồi tick các kênh đích. Video khớp quy tắc nào thì được đăng lên kênh của quy tắc đó.

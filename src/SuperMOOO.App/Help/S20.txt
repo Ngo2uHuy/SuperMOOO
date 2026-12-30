@@ -10,6 +10,7 @@ Các bước:
 3. Tab "Hỏi đáp thử": chọn sản phẩm và nguồn trả lời, gõ bình luận của khách, bấm "Trả lời". Bấm "Nghe lại" để nghe, "Đưa lên OBS" để phát.
 4. Tab "Phát OBS": chọn nền tảng, khung hình, cách hiển thị và video nền lặp. Bấm "Bật / tắt máy chủ phát", "Sao chép URL".
 5. Trong OBS: thêm Browser Source, dán URL, đặt kích thước đúng như màn hiển thị, bật Control audio via OBS. Bấm "Mở trang quản lý LIVE" để vào trang phát của nền tảng.
+   Trên bản Rust, cuộn xuống phần "Trả lời bình luận" và "Phát OBS" trong cùng màn. Các nút bật và tắt máy chủ phát xuất hiện theo trạng thái hiện tại.
 
 Mẹo:
 - Kéo-thả file video (mp4, mov, webm, mkv, m4v) vào ô clip sản phẩm, clip FAQ và video nền lặp để điền đường dẫn.

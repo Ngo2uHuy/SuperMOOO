@@ -14,6 +14,12 @@ Mẹo:
 - Review/Tóm tắt có AI: bật "Áp dụng bài học từ kênh" để đưa bài học đã duyệt ở S11 → "Bài học từ kênh" vào prompt; đang đăng bài và có tick kênh thì lấy bài học của các kênh đó, không thì của mọi kênh (bấm nút làm mới cạnh dòng "Đang áp dụng…" sau khi đổi kênh).
 - Thư mục tự lấy đúng loại file; liên kết được tải về trước khi xử lý.
 - Video làm bằng ArtCraft dùng được làm nguồn cho mọi chế độ.
+- Bản Rust native có thêm "Điểm nổi bật". Bấm "Xếp pipeline" để chạy.
+- "Tạo & dịch phụ đề" nhận video hoặc audio, xuất SRT, VTT và dữ liệu câu JSON. Chọn phụ đề có sẵn để nhập lời, hoặc để trống để nhận diện thoại. Bật "Gắn phụ đề vào video" để xuất MP4 khi nguồn có hình.
+- "Văn bản → giọng đọc" nhận TXT/DOCX hoặc văn bản dán và xuất WAV. "Xử lý audio" có cắt khoảng lặng, khử nhiễu hoặc xuất mốc lời nói JSON.
+- "Kịch bản → video" nhận TXT/DOCX hoặc văn bản dán. Dùng "Chọn ảnh nền…" hoặc "Chọn video nền…", rồi bật "Gắn phụ đề vào video" nếu cần.
+- Trong bản Rust, bật "Đăng bài sau khi xong", chọn kênh API và "Chờ tôi duyệt" hoặc "Tự đăng theo lịch". Chọn tác vụ trong "Bài đăng của tác vụ" để xem trạng thái và giờ đăng. Dùng "Duyệt bài" hoặc "Huỷ bài đăng" khi có nút tương ứng.
+- Lồng tiếng URL tải nguồn trước khi dựng. Chọn SRT có sẵn hoặc để trống để nhận diện lời. Hàng đợi lưu checkpoint tải, dựng và kiểm tra thành phẩm.
 - App nhớ chế độ, ngôn ngữ, giọng, tỉ lệ khung, độ phân giải, thư mục xuất của lần chạy trước. Đổi ngôn ngữ đích thì danh sách giọng tự nạp lại.
 - Chế độ "Kịch bản → video" có thể dùng video có sẵn làm nền thay ảnh slide.
 - Đăng bài: chế độ review tạo bài nháp chờ bạn bấm "Duyệt đăng" từng bài (có cảnh báo rủi ro thì hỏi lại), automatic tự đăng đúng giờ. Bài cũng hiện ở S14.

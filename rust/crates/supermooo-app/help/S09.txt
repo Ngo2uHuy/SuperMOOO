@@ -1,0 +1,24 @@
+Tải & quét video
+
+Dùng để:
+Tải một video hoặc chọn mục từ danh sách nguồn. Plex Media Server dùng địa chỉ đã lưu và token trong Cài đặt.
+
+Các bước:
+1. Nhập liên kết video và chọn định dạng tải.
+2. Chọn thư mục xuất nếu cần rồi bấm "Chạy công cụ".
+3. Theo dõi tác vụ trên màn này, bấm "Huỷ" khi cần dừng.
+4. Với playlist hoặc trang phim, dán URL vào "Quét nguồn", bấm "Lấy danh sách", rồi chọn mục cần tải.
+5. Nhập TXT, CSV, XLSX hoặc XLSM bằng "Nhập danh sách URL…". Dùng "Lưu Excel mẫu…" để tạo bảng URL mẫu.
+6. Trong "Kho file đã tải", chọn một file rồi bấm "Xem trước" để phát trong SuperMOOO hoặc "Mở file" để dùng trình phát hệ thống.
+
+Mẹo:
+- Đặt đường dẫn yt-dlp và FFmpeg trong Cài đặt & hệ thống nếu app không tự tìm thấy.
+- Với Plex, lưu địa chỉ ở "Plex Media Server" và nhập Plex · Token trong Cài đặt → Nền tảng. Dùng "Mở thư mục" để xem các tập trong mùa phim.
+- Nhập một URL hoặc từ khóa trên mỗi dòng. Có thể chọn Xiaohongshu để tìm ghi chú hoặc khám phá theo chuyên mục. Chọn Weibo trong "Xu hướng / khám phá" để xem hot search.
+- Để quét hồ sơ Instagram, lưu cookie trong Cài đặt → Nền tảng rồi nhập URL hồ sơ hoặc chọn Instagram và nhập tên tài khoản. Xiaohongshu và Weibo cũng có thể yêu cầu cookie.
+- Chọn Kuaishou và "Xu hướng / khám phá" để quét feed Kwai. Có thể dán liên kết video công khai của Kuaishou/Kwai để lấy metadata và đưa vào hàng tải.
+- Có thể lọc theo ngày đăng, sắp xếp và giữ kết quả cũ. "Huỷ quét" giữ những mục đã đọc xong.
+- "Xếp trực tiếp các URL vào tải" nhận tối đa 500 liên kết HTTP/HTTPS khác nhau.
+
+Lưu ý / lỗi thường gặp:
+- ReelShort và Hongguo chỉ hỗ trợ tập có luồng video công khai trên web.

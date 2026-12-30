@@ -11,6 +11,13 @@ Các bước:
 
 5. Tác vụ đã xong: chọn rồi bấm "Mở file kết quả" hoặc "Mở thư mục". "Thử lại tất cả lỗi" chạy lại từ bước lỗi mọi tác vụ lỗi trong danh sách đang hiện; "Huỷ tất cả" (có xác nhận) huỷ mọi tác vụ đang chạy/chờ trong danh sách đang hiện.
 
+Bản Rust hiện tại:
+- Tác vụ media, lồng tiếng và giọng/audio dùng hàng đợi theo lane và ưu tiên; thao tác ngắn có slot Media riêng.
+- "Huỷ" áp dụng cho cả job Rust đang chờ và đang chạy. "Thử lại" chạy lại toàn bộ job, dùng lại cache đã có; chưa có chạy tiếp từ bước lỗi.
+- Tác vụ bị gián đoạn có thể phát sinh phí giữ ở "Chờ thử lại"; bấm "Thử lại" rồi "Xác nhận thử lại" để chạy lại. "Để sau" giữ nguyên trạng thái.
+- "Mở thư mục kết quả" mở thư mục chứa file trong kết quả tác vụ. Job .NET chưa được hỗ trợ được giữ nguyên, không tự chạy hoặc đổi trạng thái.
+- Bộ lọc và thao tác hàng loạt đầy đủ của màn Tác vụ đang được chuyển tiếp.
+
 Mẹo:
 - Tiến trình con được tắt hẳn khi huỷ.
 - Cột Loại và Trạng thái hiển thị tên tiếng Việt. Mở từ ô "Đang chờ"/"Lỗi hôm nay" ở Tổng quan thì danh sách đã lọc sẵn; đổi lại "Tất cả" ở ô Trạng thái.

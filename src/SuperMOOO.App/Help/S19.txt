@@ -5,9 +5,10 @@ Biến video người nói và lời thoại (giọng đọc TTS hoặc file aud
 
 Các bước:
 1. Lần đầu: vào Cài đặt -> Avatar khớp môi, bấm "Cài MuseTalk" (cần Python 3.10, khoảng 5,8 GB) hoặc "Nhập từ AILive" nếu đã cài ở AILive.
+   Bản Rust dùng lại MuseTalk đã cài trong cùng thư mục dữ liệu. Bấm "Làm mới" để kiểm tra thành phần.
 2. Bấm "Thêm video" để chọn video avatar (MP4/MOV/WebM/MKV, tối đa 250 MB và 3 phút, người nhìn thẳng, rõ mặt).
 3. Chọn avatar, bấm "Dò mặt trước" (chọn độ dài lời thoại dự kiến). Việc này chạy một lần và được lưu, các lần dựng sau nhanh hơn.
-4. Nhập lời thoại (hoặc bấm "Gợi ý lời thoại" sau khi nhập tên sản phẩm và thông tin đã xác thực), chọn giọng và tốc độ. Hoặc chọn "Dùng file audio" rồi bấm "Chọn...".
+4. Nhập lời thoại (hoặc bấm "Gợi ý lời thoại" sau khi nhập tên sản phẩm và thông tin đã xác thực), chọn giọng và tốc độ. Hoặc chọn "Dùng file audio" rồi chọn file lời thoại ("Chọn audio" trên bản Rust).
    Chọn được nhiều file cùng lúc: mỗi file một video. Với lời thoại gõ tay, bật "Mỗi đoạn (cách nhau một dòng trống) là một video" để xếp nhiều video cho cùng avatar.
    File audio nhận wav, mp3, m4a, aac, flac, ogg (tối đa 3 phút); app tự chuyển về WAV 16 kHz mono bằng ffmpeg trước khi khớp môi.
 5. Xem thời gian ước tính, bấm "Tạo video". Theo dõi ở khung Tác vụ bên phải; chọn tác vụ đã xong để xem video.

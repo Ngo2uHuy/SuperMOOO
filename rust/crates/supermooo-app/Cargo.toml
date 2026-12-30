@@ -1,0 +1,26 @@
+[package]
+name = "supermooo-app"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+supermooo-workflows = { path = "../supermooo-workflows" }
+supermooo-core = { path = "../supermooo-core" }
+supermooo-data = { path = "../supermooo-data" }
+supermooo-infrastructure = { path = "../supermooo-infrastructure" }
+supermooo-media = { path = "../supermooo-media" }
+supermooo-ai = { path = "../supermooo-ai" }
+supermooo-publishing = { path = "../supermooo-publishing" }
+eframe.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+chrono.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# eframe's wgpu feature selects the renderer but leaves platform backends disabled.
+wgpu = { version = "27.0.1", default-features = false, features = ["dx12"] }
+
+[lints]
+workspace = true

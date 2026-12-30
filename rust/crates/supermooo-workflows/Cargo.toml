@@ -1,0 +1,22 @@
+[package]
+name = "supermooo-workflows"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+supermooo-core = { path = "../supermooo-core" }
+supermooo-data = { path = "../supermooo-data" }
+supermooo-ai = { path = "../supermooo-ai" }
+supermooo-media = { path = "../supermooo-media" }
+supermooo-infrastructure = { path = "../supermooo-infrastructure" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = { version = "0.41", features = ["escape-html"] }
+regex = "1.13"
+
+[lints]
+workspace = true

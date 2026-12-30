@@ -1,0 +1,18 @@
+Phòng thu giọng
+Dùng để:
+Đọc văn bản thành WAV bằng model native đã cài và nghe thử chất giọng.
+Các bước:
+1. Chọn Model, Ngôn ngữ đọc và Giọng. Mỗi danh sách có ô tìm kiếm; bấm "Làm mới danh sách giọng" khi cài thêm model.
+2. Bấm "Nạp câu mẫu" hoặc nhập văn bản. "Nghe thử giọng đang chọn" đọc câu mẫu và phát audio sau khi tạo xong.
+3. Mở "Chất giọng" để chỉnh Cao độ, Độ ấm và Độ sáng. "Lưu chất giọng" lưu theo giọng đang chọn; thay chất giọng không cần tổng hợp lại bản cache gốc.
+4. Bấm "Xuất giọng đọc WAV…", chọn nơi lưu. Hộp lưu hỏi trước nếu thay file đã có.
+5. Mở "Tạo audio từ kịch bản", chọn tốc độ, cao độ, định dạng và preset hiệu ứng rồi bấm "Tạo audio từ kịch bản…". App gộp câu thành khối khoảng 300 ký tự, giữ thẻ nghỉ và xuất WAV/MP3/FLAC.
+6. Tiến độ tác vụ và "Huỷ tạo giọng" hiện ngay trên màn. "Nghe audio vừa tạo" phát WAV mới nhất; "Dừng nghe" ngừng phát.
+7. Mở "Clone giọng", nhập tên, chọn audio mẫu 3–30 giây và chép đúng lời nói trong mẫu, rồi "Tạo giọng clone". Chọn giọng clone rồi "Xoá giọng clone đang chọn…" để xoá sau khi xác nhận.
+Mẹo:
+- Vina-TTS Micro chỉ đọc tiếng Việt; các ngôn ngữ khác dùng model tốt nhất tương ứng. Lỗi khi chạy không đổi sang model khác.
+- Các giọng clone cũ được đọc từ voice_profile. Clone tiếng Việt dùng Vina-TTS Micro, các ngôn ngữ khác dùng model của ngôn ngữ đó.
+- Giọng dựng sẵn của OmniVoice và các model cần mẫu dùng giọng neo để giữ người nói giữa các câu. Neo ngắn cũ được nối thêm, giữ audio cũ.
+- Thẻ cảm xúc đã biết được chuyển đúng cú pháp của từng model; thẻ không hỗ trợ bị bỏ.
+Lưu ý / lỗi thường gặp:
+- Bản Rust hiện có luồng native, cloud và clone OmniVoice/Vina-TTS Micro. Xử lý audio nguồn, batch nhiều file và đóng gói dự án chưa chuyển xong.

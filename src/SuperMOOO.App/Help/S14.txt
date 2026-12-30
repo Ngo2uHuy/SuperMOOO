@@ -6,6 +6,7 @@ Soạn bài cho nhiều kênh/trang (YouTube, Facebook, Instagram, TikTok), đă
 Các bước:
 1. Tab "Soạn bài": kéo thả media, bấm "Video" để chọn nhiều video hoặc "Ảnh / carousel" để nhập 1–35 ảnh thành một bài. "Chọn từ thư viện" dùng lại nội dung trong kho, "Thêm tệp" đưa vào danh sách. Mỗi video/album là một bài trên mỗi kênh đã chọn. Bấm ← để đổi thứ tự bài, "Bỏ chọn" chỉ gỡ khỏi bản soạn.
 2. Chọn tài khoản ở cột phải. Nhập nội dung Chung hoặc Theo nền tảng; để trống nội dung riêng để dùng nội dung chung. Mở "Tuỳ chọn riêng từng kênh / quyền riêng tư" để sửa riêng và chọn chế độ hiển thị (Facebook/Instagram cần Công khai). Dùng {câu 1|câu 2} để tạo biến thể; bật xáo trộn hashtag nếu cần.
+3. Bật "Dùng lịch phía nền tảng khi hẹn giờ" cho YouTube hoặc Facebook nếu muốn nền tảng tự công khai đúng giờ. Lịch native yêu cầu giờ đăng cách hiện tại ít nhất 15 phút. Khi tắt, app tự điều phối bài tới giờ đăng.
 3. TikTok: chọn "Gửi vào hộp thư" hoặc "Đăng trực tiếp"; với Direct Post bấm "Lấy thông tin tài khoản TikTok", chọn ai được xem, công bố nội dung thương mại (nếu có) và đồng ý Music Usage Confirmation.
 4. YouTube (tuỳ chọn): mở "YouTube: đa ngôn ngữ, thumbnail, phụ đề, bình luận đầu" để chọn ngôn ngữ của video, ảnh thumbnail, file phụ đề theo từng ngôn ngữ và bình luận đầu tiên. Bấm "Dịch tiêu đề/mô tả" để AI tạo bản dịch theo các mã ngôn ngữ đã nhập (trống = ngôn ngữ của hồ sơ thị trường các tài khoản đã chọn ở S23); sửa lại từng bản trước khi đăng.
 5. Chọn Đăng ngay, Hẹn giờ cố định hoặc Rải trong khung giờ (giờ Việt Nam). Rải giờ dùng khoảng giãn cách tối thiểu/tối đa; không đủ chỗ thì báo lỗi. Có thể lặp hằng ngày/hằng tuần với số đợt hữu hạn, tối đa 200 lượt mỗi lần. Bấm "Xem trước lịch", rồi "Thêm vào hàng đợi" hoặc "Lưu nháp". Lưu nháp chỉ lưu đợt đầu, chưa đăng. Cảnh báo trùng/rủi ro vẫn cần xác nhận.
@@ -23,6 +24,8 @@ Mẹo:
 - Thumbnail, phụ đề và bình luận đầu được gửi sau khi YouTube xử lý xong video. Thumbnail cần kênh đã bật thumbnail tuỳ chỉnh (xác minh số điện thoại). Phụ đề và bình luận cần bật "Xin quyền phụ đề và bình luận YouTube" ở Cài đặt → Đăng bài rồi kết nối lại tài khoản. Lỗi ở các bước này không làm hỏng bài: xem mục "đã đăng: việc cần xem thêm" ở tab "Hôm nay & cần xử lý". API không ghim được bình luận: vào YouTube Studio ghim tay. Video riêng tư/đang chờ giờ công khai có thể bị chặn bình luận.
 - Hồ sơ thị trường có "Khối affiliate" thì đoạn đó tự nối vào cuối mô tả lúc upload (bỏ qua nếu mô tả đã chứa đoạn đó hoặc vượt giới hạn độ dài của nền tảng). Bấm "Tải danh sách" để lấy model; có thể nhập tên. API key và máy chủ dùng từ Cài đặt, lựa chọn không đổi AI chung.
 - Tác vụ tải lên hiện ở tab "Hàng đợi tải lên" ngay trong S14. Bấm "Soạn bài" ở Kho thành phẩm (S21) thì S14 mở thẳng tab "Soạn bài" với video đó.
+- Bản Rust có thể bấm "Đăng qua YouTube API" trên publication YouTube để dùng upload resumable và tự tiếp tục từ session đã lưu. Cần tài khoản YouTube API đã kết nối ở S23.
+- Sau khi upload, app tự hỏi trạng thái xử lý YouTube định kỳ và cập nhật publication thành "Đã đăng" hoặc "Lỗi".
 - Bài do chiến dịch (S22) tạo cũng hiện ở tab "Bài đăng"/"Lịch"; bài chờ duyệt duyệt ở S22 (tab "Chờ duyệt").
 - Bài "Không xác định" (không chắc video đã lên): kiểm tra trên nền tảng rồi chọn "Đánh dấu đã đăng" (dán URL video), "Đăng lại" (có thể trùng) hoặc "Bỏ qua bài". App không tự upload lại để tránh đăng trùng.
 - "Để YouTube tự công khai đúng giờ": upload sớm ở chế độ riêng tư, cần hẹn sau ít nhất 15 phút.
@@ -45,3 +48,26 @@ Lưu ý / lỗi thường gặp:
 - Xoá metadata, chèn logo và tự cắt tỉ lệ tạo bản xử lý trong cache/publish-media, không ghi đè nguồn. Tỉ lệ: TikTok/video Instagram 9:16, ảnh Instagram 4:5, YouTube 16:9, Facebook 1:1. Không bật thì giữ tệp gốc.
 - Ảnh Facebook Page: tối đa 10 JPG/PNG; Instagram: tối đa 10 JPEG và cần media host; TikTok: tối đa 35 JPEG/WebP và cần media host HTTPS có domain/prefix đã xác minh trong TikTok Developer Portal. YouTube không hỗ trợ bài ảnh qua luồng này. Khi bật xử lý media, ảnh được chuyển thành JPEG.
 - Nhiều ảnh chọn cùng lượt tạo carousel theo thứ tự file nhận từ hộp chọn. Video không được trộn vào album ảnh; video được tạo thành bài riêng.
+
+Bản Rust native hiện tại:
+Dùng để:
+Soạn bài cho kênh đích đã đồng bộ, đăng qua API, hẹn giờ và xem hiệu quả đăng bài.
+
+Các bước:
+1. Bấm "Làm mới kênh và bài đăng" để nạp destination và publication từ SQLite.
+2. Chọn video thành phẩm hoặc bấm "Ảnh / carousel", rồi chọn kênh đích và nhập tiêu đề, mô tả, quyền riêng tư.
+3. Với kênh TikTok API, mở "Tuỳ chọn TikTok". Để đăng trực tiếp, bấm "Lấy thông tin tài khoản TikTok", tự chọn quyền riêng tư trong các lựa chọn trả về và xác nhận điều khoản âm nhạc. Bấm "Tạo nháp publication" để lưu.
+4. Xem các bản nháp trong phần "Bài đăng". Bấm nút đăng qua API của nền tảng hoặc nhập giờ Việt Nam và bấm "Hẹn giờ qua API". Xác nhận để thực hiện.
+5. Mở "Hiệu quả đăng bài". Bấm "Đồng bộ thống kê ngay" để xếp tác vụ đến hạn. Sau khi tác vụ chạy xong, chọn kỳ, nền tảng và cách nhóm rồi bấm "Tải báo cáo".
+
+Mẹo:
+- Request CLI tương đương: `supermooo-app.exe --run-publish-draft request.json`, với `videoPath`, `destinationId`, `title`, `description`, `privacy`.
+- Tạo nháp lưu bài vào SQLite. Khi tải lên, app lưu phiên upload để có thể tiếp tục và tự kiểm tra trạng thái xử lý.
+- "Huỷ lịch" áp dụng cho bài chưa vào hàng đợi. Khi đến giờ, tác vụ hiện ngay trong S14. Bài API do chiến dịch tạo cũng được đưa vào hàng đợi.
+- Bài nháp từ S08 dùng nút "Duyệt bài Auto Reup" để xác nhận quyền sử dụng và đưa bài vào lịch.
+- TikTok Inbox cần quyền `video.upload`. Khi video vào hộp thư, bạn có 24 giờ để hoàn tất trong ứng dụng TikTok. Direct Post cần quyền `video.publish` và xác nhận sử dụng nhạc. Ứng dụng TikTok chưa qua audit chỉ đăng được với quyền riêng tư `SELF_ONLY`.
+- Facebook Page nhận tối đa 10 ảnh JPG/PNG. Instagram nhận tối đa 10 ảnh JPEG và cần media host HTTPS trong S16. Chọn Công khai khi soạn bài ảnh.
+- Đặt giới hạn ở S16 → "Ngân sách thống kê đăng bài". Dấu — trong báo cáo nghĩa là chưa có số liệu.
+- Sau khi tải báo cáo, có thể chọn chiến dịch hoặc nguồn rồi tải lại. "Xuất CSV" lưu các dòng báo cáo đang xem.
+- "Cảnh báo kênh" ghi nhận tỉ lệ đăng lỗi hoặc lượt xem/phát bất thường. Mặc định app chỉ cảnh báo. S16 → "Ngân sách thống kê đăng bài" có tuỳ chọn tự tạm dừng chiến dịch đăng lên kênh đó.
+- "YouTube theo quốc gia" dùng quyền YouTube Analytics và một lượt ngân sách thống kê. Doanh thu và RPM cần cấp thêm quyền Doanh thu YouTube.

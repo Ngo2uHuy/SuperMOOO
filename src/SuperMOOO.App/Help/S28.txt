@@ -36,3 +36,10 @@ Lưu ý / lỗi thường gặp:
 - Không tìm thấy khoảng lặng phù hợp khi tách: giảm "Chương tối thiểu" hoặc "Khoảng lặng tối thiểu", hoặc nâng ngưỡng dB (vd. -30).
 - Nền ảnh mà chưa chọn ảnh (và chương không có ảnh riêng) thì video báo lỗi; chọn ảnh, đổi sang màu hoặc bỏ chọn Video MP4.
 - File kết quả đang mở trong trình phát khác có thể không ghi đè được; đóng file rồi dựng lại.
+
+Bản Rust native:
+- Mở hoặc lưu dự án .audiobook.json của WPF. "Thêm file…" và kéo-thả hỗ trợ audio, video, TXT, EPUB và DOCX.
+- Sau khi "Chuẩn bị lời (pha 1)", sửa ô "Lời đọc" rồi bấm "Đọc & dựng (pha 2)". Có thể "Chuẩn bị lại chương này" để xử lý riêng một chương.
+- Khi xuất lại, Rust chọn hậu tố mới nếu tên đã có trên đĩa. Bản xuất trước vẫn mở được từ thư mục thành phẩm.
+- Bật "Tự dọn file tạm sau khi xuất xong" để xoá cache dựng trong thư mục render của dự án khi xuất thành công.
+- Bấm "Tải danh sách giọng" và tìm theo tên hoặc nhập ID giọng đã dùng trong dự án.

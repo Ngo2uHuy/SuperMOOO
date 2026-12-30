@@ -1,0 +1,19 @@
+[package]
+name = "supermooo-media"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+supermooo-core = { path = "../supermooo-core" }
+supermooo-data = { path = "../supermooo-data" }
+supermooo-infrastructure = { path = "../supermooo-infrastructure" }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+quick-xml = "0.41"
+regex = "1.13"
+
+[lints]
+workspace = true

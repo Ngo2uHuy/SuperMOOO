@@ -42,3 +42,23 @@ Lưu ý / lỗi thường gặp:
 - Dịch tiêu đề lỗi: bài vẫn được đăng với tiêu đề gốc, cột "Ghi chú" của video ghi cảnh báo.
 - Tuyến quét nguồn chưa sẵn sàng (VPN rớt, sai quốc gia, đang bận đăng bài): luồng ghi "Bỏ lần quét này…" và thử lại sau vài phút, không quét bằng mạng khác. Tuyến VPN cả máy được giữ suốt lần quét nên bài đăng dùng tuyến khác phải chờ.
 - Bài dạng Album ảnh / Slideshow (Photo Carousel) trên TikTok: chỉ có nhạc nền và ảnh tĩnh, không có luồng video để Reup. Luồng tự động bỏ qua nếu chọn "Chỉ Video". Ở bảng tác vụ hoặc cột "Ghi chú" sẽ hiển thị đầy đủ link nguồn và lý do, có thể chuột phải vào dòng tác vụ để sao chép hoặc mở link nguồn trên trình duyệt.
+
+Bản Rust native hiện tại (đang chuyển đổi):
+Dùng để:
+Theo dõi kênh, lọc video, tải hoặc dựng thành phẩm và đưa bài vào lịch đăng.
+
+Các bước:
+1. Bấm "Luồng mới", chọn nền tảng và nhập mỗi URL kênh trên một dòng.
+2. Đặt lịch quét, phạm vi video cũ và bộ lọc. Mở "Xử lý và đầu ra" để chọn tải gốc, preset, lồng tiếng, review hoặc tóm tắt. Chọn "Xuất cho", thư mục và mẫu tên tệp.
+3. Mở "Đăng bài và kênh đích", chọn chế độ đăng, kênh, hồ sơ và lịch. Bấm "Xem trước nguồn" để xem kết quả lọc và lịch dự kiến cho video đầu tiên.
+4. Bấm "Lưu luồng", "Bật luồng" và "Quét ngay" hoặc đợi chu kỳ. Theo dõi "Video của luồng", bấm "Thử lại" nếu xử lý lỗi.
+5. Với bài chờ duyệt, bấm "Duyệt đăng" trong S08 hoặc "Duyệt bài Auto Reup" ở S14 và xác nhận quyền sử dụng video.
+
+Mẹo:
+- Có thể quét kênh YouTube, TikTok, Instagram, Facebook, Bilibili, Weibo hoặc Xiaohongshu. Instagram có chu kỳ tối thiểu 15 phút. Xiaohongshu chỉ lấy ghi chú được nguồn đánh dấu là video.
+- Trong "Bộ lọc và lịch quét", chọn "Mạng khi quét nguồn" để dùng tuyến S23 khi xem trước hoặc quét. Tuyến lỗi hoặc đang bận sẽ dời lượt quét tối đa 5 phút. Bước tải video dùng tuyến chung của ứng dụng trong Cài đặt & hệ thống.
+- "Xem trước nguồn" của kênh YouTube dùng RSS khi chọn Tất cả và không lọc theo ngày, thời lượng hay lượt xem. Nếu RSS lỗi hoặc rỗng, app chuyển sang yt-dlp. Quét định kỳ tiếp tục dùng yt-dlp để lấy nhiều hơn 15 video.
+- Luồng mới được lưu ở trạng thái tắt. Thành phẩm mặc định nằm trong AutoReup.
+- Xử lý xong có thể gửi thông báo Telegram qua Bot Token và Chat ID đã lưu trong S26. Video dưới 48 MB có thể gửi kèm.
+- Bài có lỗi kiểm tra thành phẩm chuyển sang chờ duyệt. Cùng video nguồn và kênh đích chỉ tạo một bài.
+- Rust đọc luồng, cấu hình xử lý video, lịch sử và hồ sơ thị trường WPF.

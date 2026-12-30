@@ -1,0 +1,30 @@
+Cài đặt & hệ thống
+
+Dùng để:
+Đổi Model AI, API key, mạng, giao diện, đường dẫn công cụ và OAuth client trên tài khoản Windows hiện tại.
+
+Các bước:
+1. Chọn giao diện theo hệ thống, sáng hoặc tối để lưu ngay.
+2. Nhập đường dẫn công cụ nếu cần rồi bấm "Lưu đường dẫn công cụ". Để trống để app tự tìm.
+3. Trong "Đăng bài · OAuth client", chọn nền tảng, nhập Client ID và Client Secret rồi bấm "Lưu OAuth client".
+4. Chọn quyền tùy chọn và callback rồi bấm "Lưu quyền & callback". Đăng ký đúng URL callback hiển thị với nền tảng, sau đó kết nối tài khoản ở S23.
+5. Mở "Model AI & dịch phụ đề", chọn nhà cung cấp và model LLM/ASR, bộ dịch và URL local/OpenAI-compatible nếu dùng, rồi bấm "Lưu Model AI". ASR cloud gửi âm thanh tới OpenAI, Groq hoặc Gemini. Chọn Whisper local để nhận diện trên máy.
+6. Mở "API key (DPAPI)", chọn nhà cung cấp, nhập key rồi bấm "Thêm API key". Danh sách chỉ hiển thị hint và trạng thái; "Xoá key" yêu cầu xác nhận.
+7. Mở "Mạng: Proxy / VPN", điền hồ sơ và bấm "Lưu proxy", sau đó "Dùng proxy"; hoặc chọn VPN Windows rồi "Kết nối VPN". "Kiểm tra IP thật" gửi yêu cầu qua tuyến đang chọn. "Kết nối trực tiếp" trở về tuyến trực tiếp.
+8. Mở "TTS local (C++)", chọn backend, cổng riêng, luồng CPU và mức dùng RAM rồi "Lưu TTS local". Mỗi ngôn ngữ dùng một model cố định. Tiếng Việt dùng Vina-TTS Micro. "Kiểm tra model TTS" đọc trạng thái đã cài. "Dừng server TTS của Rust" chỉ dừng tiến trình do bản Rust tạo khi không còn tác vụ.
+9. Mở "Sao lưu & khôi phục" → "Dung lượng", chọn "Nhóm cache", bấm "Dọn cache" rồi xác nhận. "Tất cả" giữ thư mục cache của tác vụ. File của bài chờ đăng được giữ khi dọn mọi nhóm.
+
+Mẹo:
+- Facebook và Instagram dùng chung App ID và App Secret của Meta.
+- Client Secret được mã hoá bằng DPAPI, không hiển thị lại trong giao diện.
+- Thông tin OAuth cũ được đọc bằng cùng kho lưu của bản C#.
+- Quyền bổ sung chỉ có hiệu lực sau khi kết nối lại; nền tảng có thể yêu cầu duyệt app trước khi cấp quyền.
+- Meta Development thường dùng localhost. Khi đang lưu luồng trình duyệt nhúng, bấm "Dùng trình duyệt hệ thống" rồi lưu để dùng luồng callback hiện có.
+- Tuyến mạng chỉ giữ trong phiên. Mở lại app bắt đầu trực tiếp; VPN chạy bằng ứng dụng riêng phải bật trong ứng dụng đó. "Nạp lại cài đặt AI/mạng" cũng làm mới danh sách VPN, chỉ dùng khi đã lưu Model AI.
+- Cấu hình TTS áp dụng từ lượt đọc tiếp theo. Server Rust dùng file cấu hình riêng trong native_tts/rust, không ghi đè server.json của bản WPF; nếu đang dùng hai app thì chọn cổng TTS khác nhau. Chế độ hiệu năng tự động có thể điều chỉnh số luồng và chế độ tiết kiệm RAM.
+- Bộ dịch tự động chọn LLM có key hợp lệ (local/OpenAI-compatible luôn dùng LLM), rồi Hy-MT2 đã cài, cuối cùng Google miễn phí. Dịch và kiểm tra provider cloud cần Internet; lỗi khi chạy được báo, không đổi backend giữa tác vụ.
+- Thêm key chỉ kiểm tra định dạng. Key bị provider từ chối được đánh dấu rejected; key hết quota hoặc bị giới hạn tốc độ được nghỉ tạm và chuyển sang key kế tiếp.
+
+Lưu ý / lỗi thường gặp:
+- DPAPI cần đúng tài khoản Windows đã lưu secret.
+- Bản Rust chưa chuyển đầy đủ các nhóm cài đặt của bản WPF.

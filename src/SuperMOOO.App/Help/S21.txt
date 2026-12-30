@@ -3,6 +3,8 @@ Kho thành phẩm
 Dùng để:
 Giữ danh sách video đã làm xong để đăng: video từ các pipeline của app (Talkshow, video vẽ tay, avatar, reup...), từ thư mục theo dõi (VideoC...) và file bạn tự thêm. App chống trùng bằng sha256, không chép file vào kho (chỉ ghi đường dẫn), nên đừng xoá hay đổi tên file khi còn bài chờ đăng.
 
+Trên bản Rust, dùng tab "Kho đăng bài" để thêm file video, sửa thông tin và chuyển sang S14. Tab "File thành phẩm" hiển thị cả kết quả âm thanh và các file xuất khác.
+
 Các bước:
 1. Tab "Kho video": bấm "Thêm file…", "Thêm thư mục…" hoặc "Nhập CSV/Excel…" (các nút ở đầu màn) để nhập video (cột path bắt buộc; thêm title, caption, tags, language, ai, reup nếu cần). Video làm xong ở S03/S18/S19/S06/S08... tự vào kho kèm tiêu đề, caption, nhãn.
 2. Lọc theo nguồn, trạng thái hoặc gõ từ khoá rồi chọn một dòng. Danh sách chia trang 50 video, ảnh nhỏ chỉ lấy khi dòng hiện ra.
@@ -24,3 +26,17 @@ Lưu ý / lỗi thường gặp:
 - "Không nhập được video vào kho" xuất hiện ở hộp Cần xử lý của S14: xem chi tiết đường dẫn và lý do (checksum không khớp manifest, định dạng không hỗ trợ...).
 - Trùng/gần trùng chỉ so được khung hình khi có ffmpeg và đọc được thời lượng; không thì chỉ so sha256.
 - Xoá nguồn theo dõi không xoá video đã nhập và không xoá file trên đĩa.
+
+Bản Rust native hiện tại (đang chuyển đổi):
+Dùng để:
+Xem các file thành phẩm Rust đã ghi vào lịch sử `media_file`.
+
+Các bước:
+1. Mở màn để tải danh sách file TTS, audio xử lý và video localize.
+2. Gõ tên file hoặc thao tác vào ô lọc để tìm nhanh.
+3. Bấm "Mở thư mục" để mở thư mục chứa thành phẩm.
+4. Dùng "Làm mới kho thành phẩm" sau khi một tác vụ vừa hoàn tất.
+
+Mẹo:
+- File được đăng ký theo đường dẫn, loại thao tác và kích thước; ghi lại cùng đường dẫn sẽ cập nhật bản ghi cũ.
+- Các tính năng nhập thư mục/CSV, thumbnail, chống trùng video và liên kết trực tiếp với S14/S22 đang được chuyển tiếp.

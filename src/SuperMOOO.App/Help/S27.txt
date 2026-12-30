@@ -39,3 +39,17 @@ Lưu ý / lỗi thường gặp:
 - Chữ hiện thành ô vuông nghĩa là máy thiếu font cho ngôn ngữ đó: nhập tên font khác có sẵn trong Windows vào ô Font.
 - Chỉ dùng video, bài hát và hình ảnh mình có quyền sử dụng; video karaoke đăng lại lên nền tảng có thể bị khiếu nại bản quyền bài hát.
 - Link tải lỗi (riêng tư, cần đăng nhập, bị chặn vùng): tải bằng S09 rồi chọn file đã tải.
+
+S27 trong bản Rust
+
+Dùng để:
+Tách giọng từ một file video hoặc audio trên máy, soát lời và dựng karaoke hai dòng tô theo từng từ.
+
+Các bước:
+1. Bấm “Chọn video hoặc audio…”, chọn ngôn ngữ và chế độ tách giọng. Dán lời mỗi dòng một câu, chọn TXT/LRC hoặc để trống để dùng Whisper.
+2. Bấm “Chuẩn bị lời”. Xem “Mốc lời và từ cần soát”, rồi sửa nội dung trong ô lời. Có thể dùng “Mở lời” với file JSON đã chuẩn bị.
+3. Chọn nền, màu, tốc độ, tone và mốc lệch lời. Bấm “Dựng video karaoke”. Sau khi hoàn tất, mở video trong khung xem trước hoặc mở thư mục đầu ra để lấy MP4, WAV, ASS và LRC.
+
+Mẹo:
+- Với file âm thanh, chọn ảnh, video khác hoặc màu nền.
+- Có thể sửa lời và dựng lại bằng mốc đã lưu. Mỗi lượt xuất có thư mục thành phẩm riêng.

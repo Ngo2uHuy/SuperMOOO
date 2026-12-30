@@ -28,3 +28,22 @@ Mẹo:
 Lưu ý / lỗi thường gặp:
 - "Mẫu đồ hoạ không khởi động được": mẫu lỗi trên máy này, thử mẫu khác. Máy không có Edge thì lần đầu app tải Chromium (cần mạng).
 - Chèn lớp phủ cần có video và vạch đỏ đặt trước cuối video.
+
+Bản Rust native hiện tại:
+Dùng để:
+Cắt, xếp clip và trộn video, lời đọc, nhạc nền, phụ đề, lớp phủ và đồ hoạ HyperFrames.
+
+Các bước:
+1. Chọn track, chọn file hoặc nhập đường dẫn. Có thể kéo thả file vào màn hình.
+2. Kéo thân clip để đổi vị trí, kéo mép để cắt. Bật “Bắt dính” để khớp mốc với các clip khác hoặc vạch phát. Chọn clip để sửa thuộc tính, chia hoặc bỏ clip.
+3. Chọn mẫu HyperFrames, lọc theo nhóm hoặc tên, chỉnh các field rồi bấm “Xem trước” hoặc “Dựng và chèn”. Track và playhead được giữ tại lúc bấm.
+4. Bấm “Lưu” để lưu .aivtimeline, “Xem trước 360p” để kiểm tra và “Xuất video” để tạo thành phẩm. Tác vụ và cảnh báo QA hiển thị ở cuối màn.
+
+Mẹo:
+- Đồ hoạ trong suốt xuất MOV ProRes 4444 vào track Lớp phủ. Đồ hoạ có nền xuất MP4.
+- WebM alpha có thể nạp trực tiếp vào track Lớp phủ.
+- Bản xem trước dựng ở nửa độ phân giải, 15 khung/giây và không tự chèn clip.
+
+Lưu ý / lỗi thường gặp:
+- Muốn chèn lớp phủ cần có video và playhead nằm trong thời lượng video.
+- Mỗi mẫu HyperFrames dùng field mặc định riêng. File ảnh của field phải là ảnh local hợp lệ.
